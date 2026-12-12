@@ -1,4 +1,4 @@
-// Nội dung 8 trang thông tin (/trang/:slug) — MỘT nguồn dùng chung cho:
+// Nội dung các trang thông tin (/trang/:slug) — MỘT nguồn dùng chung cho:
 //   - giao diện (src/app/info/page.tsx — mỗi trang một bố cục riêng)
 //   - máy chủ (server/seo.js — tiêu đề, mô tả, H1, nội dung dựng sẵn, dữ liệu có cấu trúc cho Google)
 // File JS thuần (không TypeScript) để server đọc trực tiếp. Thông tin doanh nghiệp lấy từ brand-data.js.
@@ -10,7 +10,7 @@ import { BRAND_DATA as BRAND } from '../lib/brand-data.js';
 
 const tel = BRAND.hotline.replace(/\s/g, '');
 
-export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'dieu-khoan', 'lien-he'];
+export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chung-nhan', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'dieu-khoan', 'lien-he'];
 
 /** Sản phẩm giới thiệu trên trang "Về Việt Cam" — trỏ tới trang sản phẩm thật. */
 export const ABOUT_PRODUCTS = [
@@ -40,6 +40,110 @@ export const INFO_PAGES = {
       { icon: 'shield', title: 'Kèm quyền lợi bảo hiểm', text: 'Túi 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong 01 tháng.' },
     ],
     koc: 'Việt Cam mở chương trình affiliate cho KOC, reviewer và cộng tác viên: hoa hồng 8% cho CTV và 12% cho KOC, kèm bảng theo dõi click, đơn hàng và thu nhập.',
+  },
+
+  'chung-nhan': {
+    title: 'Giấy chứng nhận & đối tác',
+    nav: 'Chứng nhận & đối tác',
+    seoTitle: 'Giấy chứng nhận đối tác & kết quả kiểm nghiệm gạo | Việt Cam',
+    description:
+      'Giấy chứng nhận đối tác chiến lược của Việt Cam với Bảo hiểm MIC Đông Sài Gòn, Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh và phiếu kết quả kiểm nghiệm gạo ST, Nàng Hoa 9, Tím Than tại CASE-SMQ.',
+    kicker: 'Minh bạch',
+    lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: đối tác bảo hiểm, đối tác chiến lược và phiếu kết quả kiểm nghiệm gạo.',
+    image: '/images/hero-3.jpg',
+    imageAlt: 'Bông lúa chín trĩu hạt',
+    company: 'Công ty Cổ phần Xuất nhập khẩu Đầu tư Thương mại Dịch vụ Việt Cam',
+    groups: [
+      {
+        id: 'doi-tac',
+        title: 'Đối tác chiến lược',
+        intro: 'Việt Cam được các đơn vị dưới đây xác nhận là đối tác chiến lược. Hai đối tác bảo hiểm là nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.',
+        docs: [
+          {
+            id: 'mic-dong-sai-gon',
+            kind: 'Giấy chứng nhận',
+            title: 'Đối tác chiến lược — Bảo hiểm MIC Đông Sài Gòn',
+            issuer: 'Công ty Bảo hiểm MIC Đông Sài Gòn (Tổng Công ty Cổ phần Bảo hiểm Quân đội)',
+            date: '2026-11-01',
+            summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm MIC 360.',
+            link: { href: '/bao-hiem', label: 'Xem chương trình bảo hiểm' },
+            pages: ['mic-1'],
+          },
+          {
+            id: 'bao-minh-ben-nghe',
+            kind: 'Giấy chứng nhận',
+            title: 'Đối tác chiến lược — Bảo Minh Bến Nghé',
+            issuer: 'Công ty Bảo Minh Bến Nghé (Tổng Công ty Cổ phần Bảo Minh)',
+            date: '2026-11-30',
+            summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm của Bảo Minh Bến Nghé. Kèm Phụ lục 1: danh sách sản phẩm bảo hiểm hợp tác triển khai (Hợp đồng hợp tác số 03/2026/HĐHT/BMBNg-VietCam).',
+            link: { href: '/bao-hiem', label: 'Xem chương trình bảo hiểm' },
+            pages: ['baominh-1', 'baominh-2', 'baominh-3', 'baominh-4'],
+          },
+          {
+            id: 'mitsubishi-truong-chinh',
+            kind: 'Giấy xác nhận',
+            title: 'Đối tác chiến lược — Mitsubishi Ô tô Trường Chinh',
+            issuer: 'Công ty Cổ phần Ô tô Trường Chinh',
+            date: '2026-12-04',
+            summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm ô tô cùng Mitsubishi Ô tô Trường Chinh.',
+            pages: ['oto-1'],
+          },
+        ],
+      },
+      {
+        id: 'kiem-nghiem',
+        title: 'Kết quả kiểm nghiệm gạo',
+        intro: 'Phiếu kết quả thử nghiệm do Trung tâm Dịch vụ Phân tích Thí nghiệm và Tiêu chuẩn Đo lường Chất lượng TP.HCM (CASE-SMQ), chi nhánh Cần Thơ cấp ngày 20/10/2026. Mỗi mẫu kiểm 29 chỉ tiêu: độc tố vi nấm (aflatoxin, ochratoxin A…), kim loại nặng (asen, chì, cadimi), dư lượng thuốc bảo vệ thực vật và vi sinh vật. Phiếu được đăng đầy đủ các trang, đúng như bản gốc.',
+        docs: [
+          {
+            id: 'kiem-nghiem-st-lua-tom',
+            kind: 'Phiếu kết quả thử nghiệm',
+            title: 'Gạo ST lúa tôm',
+            issuer: 'CASE-SMQ — Chi nhánh Cần Thơ · Mã mẫu MM22610.011807442',
+            date: '2026-10-20',
+            summary: 'Mẫu gạo ST lúa tôm đựng trong túi nhựa kín, ép chân không; 29 chỉ tiêu kiểm nghiệm.',
+            link: { href: '/san-pham/gao-st25-lua-tom-5kg', label: 'Xem Gạo ST25' },
+            pages: ['kiemnghiem-5', 'kiemnghiem-6', 'kiemnghiem-7'],
+          },
+          {
+            id: 'kiem-nghiem-nang-hoa-9',
+            kind: 'Phiếu kết quả thử nghiệm',
+            title: 'Gạo Ngọc Đào (Gạo Nàng Hoa 9)',
+            issuer: 'CASE-SMQ — Chi nhánh Cần Thơ · Mã mẫu MM22610.011807443',
+            date: '2026-10-20',
+            summary: 'Mẫu gạo Nàng Hoa 9 đựng trong túi nhựa kín, ép chân không; 29 chỉ tiêu kiểm nghiệm.',
+            link: { href: '/san-pham/gao-nang-hoa-9-5kg', label: 'Xem Gạo Nàng Hoa 9' },
+            pages: ['kiemnghiem-9', 'kiemnghiem-10', 'kiemnghiem-11'],
+          },
+          {
+            id: 'kiem-nghiem-tim-than',
+            kind: 'Phiếu kết quả thử nghiệm',
+            title: 'Gạo tím than lứt đen',
+            issuer: 'CASE-SMQ — Chi nhánh Cần Thơ · Mã mẫu MM22610.011807441',
+            date: '2026-10-20',
+            summary: 'Mẫu gạo tím than lứt đen đựng trong túi nhựa kín, ép chân không; 29 chỉ tiêu kiểm nghiệm.',
+            link: { href: '/san-pham/gao-tim-than-2kg', label: 'Xem Gạo Tím Than' },
+            pages: ['kiemnghiem-1', 'kiemnghiem-2', 'kiemnghiem-3'],
+          },
+        ],
+      },
+      {
+        id: 'vung-nguyen-lieu',
+        title: 'Hợp tác xã trồng lúa',
+        intro: 'Các mẫu gạo trên do Hợp tác xã Nông nghiệp Xanh Việt Nam (phường Ngã Năm, thành phố Cần Thơ) gửi kiểm nghiệm. Ngành nghề kinh doanh chính của hợp tác xã là trồng lúa.',
+        docs: [
+          {
+            id: 'htx-nong-nghiep-xanh',
+            kind: 'Giấy chứng nhận đăng ký hợp tác xã',
+            title: 'Hợp tác xã Nông nghiệp Xanh Việt Nam',
+            issuer: 'Phòng Kinh tế, Hạ tầng và Đô thị phường Ngã Năm · Mã số HTX 2200827337',
+            date: '2026-09-10',
+            summary: 'Giấy chứng nhận đăng ký hợp tác xã (đăng ký lần đầu 24/12/2025, thay đổi lần 1 ngày 10/09/2026) và giấy xác nhận ngành nghề kinh doanh — ngành chính: trồng lúa. Thông tin cá nhân của người đại diện đã được che.',
+            pages: ['htx-1', 'htx-2', 'htx-3', 'htx-4'],
+          },
+        ],
+      },
+    ],
   },
 
   'chuong-trinh-bao-hiem': {
@@ -212,6 +316,17 @@ export const INFO_PAGES = {
     ],
   },
 };
+
+/** Đường dẫn ảnh một trang giấy tờ (đã xuất sẵn trong public/images/chung-nhan). */
+export function certImage(page, thumb) {
+  return '/images/chung-nhan/' + page + (thumb ? '-thumb' : '') + '.jpg';
+}
+
+/** Ngày ISO → dd/mm/yyyy. */
+export function viDate(iso) {
+  const [y, m, d] = String(iso).split('-');
+  return d + '/' + m + '/' + y;
+}
 
 /** Câu hỏi thường gặp dạng phẳng — dùng cho dữ liệu có cấu trúc FAQPage. */
 export function faqItems() {

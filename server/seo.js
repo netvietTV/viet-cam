@@ -15,7 +15,7 @@ import { mapProduct } from './routes/catalog.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
-import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems } from '../src/constants/info-content.js';
+import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
 
 const HTML_ROUTES = [/^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
@@ -452,6 +452,18 @@ function infoBodyHtml(slug, page) {
     html += h2('Quy trình đổi trả') + '<ol>' + page.steps.map((x) => '<li>' + escapeHtml(x.title + ' — ' + x.text) + '</li>').join('') + '</ol>';
   } else if (slug === 'dieu-khoan') {
     html += page.sections.map((x, i) => h2('Điều ' + (i + 1) + '. ' + x.h) + p(x.p)).join('');
+  } else if (slug === 'chung-nhan') {
+    html += h2('Thông tin pháp lý') + p(page.company + ' — mã số thuế ' + B.taxId + '. ' + B.companyLabel + ': ' + B.companyAddress + '.');
+    for (const g of page.groups) {
+      html += '<section id="' + g.id + '">' + h2(g.title) + p(g.intro);
+      for (const d of g.docs) {
+        html += '<article id="' + d.id + '"><h3>' + escapeHtml(d.kind + ': ' + d.title) + '</h3>' +
+          p(d.issuer + ' — ngày ' + viDate(d.date)) + p(d.summary) +
+          d.pages.map((pg, i) => '<a href="' + certImage(pg) + '"><img src="' + certImage(pg, true) + '" alt="' + escapeHtml(d.kind + ' — ' + d.title + (d.pages.length > 1 ? ', trang ' + (i + 1) : '')) + '" width="360" height="509" loading="lazy"></a>').join('') +
+          (d.link ? '<p><a href="' + d.link.href + '">' + escapeHtml(d.link.label) + '</a></p>' : '') + '</article>';
+      }
+      html += '</section>';
+    }
   } else if (slug === 'lien-he') {
     html += list(page.channels.map((c) => c.label + ': ' + c.value + ' — ' + c.note));
     html += page.places.map((x) => h2(x.label) + p(x.address + (x.extra ? '. ' + x.extra : ''))).join('');
@@ -477,6 +489,24 @@ function infoPage(origin, template, slug) {
     ld.push(jsonLd(organizationLd(origin)));
   } else if (slug === 'lien-he') {
     ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'ContactPage', name: page.title, url: canonical, about: { '@id': origin + '/#organization' } }));
+    ld.push(jsonLd(organizationLd(origin)));
+  } else if (slug === 'chung-nhan') {
+    const docs = page.groups.flatMap((g) => g.docs);
+    ld.push(jsonLd({
+      '@context': 'https://schema.org', '@type': 'CollectionPage', name: page.title, url: canonical, description: page.description,
+      about: { '@id': origin + '/#organization' },
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: docs.map((d, i) => ({
+          '@type': 'ListItem', position: i + 1,
+          item: {
+            '@type': 'DigitalDocument', name: d.kind + ': ' + d.title, description: d.summary, dateCreated: d.date,
+            url: canonical + '#' + d.id, image: absolute(origin, certImage(d.pages[0])),
+            author: { '@type': 'Organization', name: d.issuer.split(' · ')[0] },
+          },
+        })),
+      },
+    }));
     ld.push(jsonLd(organizationLd(origin)));
   } else {
     ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, url: canonical, description: page.description }));

@@ -8,6 +8,8 @@ import {
   ABOUT_PRODUCTS,
   INFO_PAGES,
   INFO_PAGE_ORDER,
+  certImage,
+  viDate,
   mapDirectionsUrl,
   mapEmbedUrl,
 } from '../../constants/info-content.js';
@@ -40,6 +42,7 @@ function InfoHero({ page, slug }: { page: AnyPage; slug: string }) {
 function Related({ slug }: { slug: string }) {
   const icons: Record<string, string> = {
     've-chung-toi': 'ear',
+    'chung-nhan': 'parcel',
     'chuong-trinh-bao-hiem': 'shield',
     'tro-giup': 'bowl',
     'van-chuyen': 'truck',
@@ -170,6 +173,7 @@ function About({ page }: { page: AnyPage }) {
           <div><dt>{BRAND.officeLabel}</dt><dd>{BRAND.address}</dd></div>
           <div><dt>Hotline</dt><dd><a href={HOTLINE_HREF}>{BRAND.hotline}</a> · {BRAND.workHours}</dd></div>
           <div><dt>Email</dt><dd><a href={'mailto:' + BRAND.email}>{BRAND.email}</a></dd></div>
+          <div><dt>Giấy tờ</dt><dd><a href="/trang/chung-nhan">Giấy chứng nhận đối tác &amp; kết quả kiểm nghiệm gạo →</a></dd></div>
         </dl>
       </section>
     </>
@@ -395,6 +399,139 @@ function Contact({ page }: { page: AnyPage }) {
   );
 }
 
+// ------------------------------------------------------------------ Giấy chứng nhận & đối tác
+type CertDoc = { id: string; kind: string; title: string; issuer: string; date: string; summary: string; link?: { href: string; label: string }; pages: string[] };
+
+/** Xem giấy tờ toàn màn hình: lật trang bằng nút/phím ←→, đóng bằng Esc hoặc bấm nền. */
+function DocViewer({ doc, onClose }: { doc: CertDoc; onClose: () => void }) {
+  const [index, setIndex] = React.useState(0);
+  const total = doc.pages.length;
+  const closeRef = React.useRef<HTMLButtonElement | null>(null);
+  React.useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      else if (event.key === 'ArrowRight') setIndex((i) => Math.min(total - 1, i + 1));
+      else if (event.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1));
+    };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      prevFocus?.focus?.();
+    };
+  }, []);
+  const page = doc.pages[index];
+  return (
+    <div className="cert-viewer" role="dialog" aria-modal="true" aria-label={doc.title} onClick={(event: any) => event.target === event.currentTarget && onClose()}>
+      <div className="cert-viewer-bar">
+        <div className="cert-viewer-title">
+          <small>{doc.kind}</small>
+          <b>{doc.title}</b>
+        </div>
+        {total > 1 ? <span className="cert-viewer-count">{'Trang ' + (index + 1) + '/' + total}</span> : null}
+        <a className="cert-viewer-btn" href={certImage(page)} target="_blank" rel="noopener" aria-label="Mở ảnh gốc">
+          <Icon name="external-link" size={18} />
+        </a>
+        <button ref={closeRef} type="button" className="cert-viewer-btn" aria-label="Đóng" onClick={onClose}>
+          <Icon name="x" size={20} />
+        </button>
+      </div>
+      <div className="cert-viewer-stage" onClick={(event: any) => event.target === event.currentTarget && onClose()}>
+        {total > 1 ? (
+          <button type="button" className="cert-viewer-nav prev" aria-label="Trang trước" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+            <Icon name="chevron-left" size={26} />
+          </button>
+        ) : null}
+        <img key={page} src={certImage(page)} alt={doc.title + ' — trang ' + (index + 1)} width={1100} height={1556} />
+        {total > 1 ? (
+          <button type="button" className="cert-viewer-nav next" aria-label="Trang sau" disabled={index === total - 1} onClick={() => setIndex(index + 1)}>
+            <Icon name="chevron-right" size={26} />
+          </button>
+        ) : null}
+      </div>
+      {total > 1 ? (
+        <div className="cert-viewer-thumbs">
+          {doc.pages.map((p, i) => (
+            <button key={p} type="button" className={i === index ? 'on' : ''} aria-label={'Trang ' + (i + 1)} onClick={() => setIndex(i)}>
+              <img src={certImage(p, true)} alt="" width={60} height={85} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CertCard({ doc, onOpen }: { doc: CertDoc; onOpen: (doc: CertDoc) => void }) {
+  return (
+    <article className="cert-card" id={doc.id}>
+      <button type="button" className="cert-thumb" onClick={() => onOpen(doc)} aria-label={'Xem ' + doc.kind.toLowerCase() + ': ' + doc.title}>
+        <img src={certImage(doc.pages[0], true)} alt={doc.kind + ' — ' + doc.title} loading="lazy" width={360} height={509} />
+        {doc.pages.length > 1 ? <span className="cert-pages">{doc.pages.length + ' trang'}</span> : null}
+        <span className="cert-zoom"><Icon name="zoom-in" size={18} /> Xem giấy tờ</span>
+      </button>
+      <div className="cert-info">
+        <span className="cert-kind">{doc.kind}</span>
+        <h3>{doc.title}</h3>
+        <p className="cert-issuer">{doc.issuer}</p>
+        <p className="cert-date"><Icon name="calendar" size={13} /> <time dateTime={doc.date}>{viDate(doc.date)}</time></p>
+        <p className="cert-summary">{doc.summary}</p>
+        <div className="cert-actions">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpen(doc)}>
+            <Icon name="file-text" size={15} /> Xem giấy tờ
+          </button>
+          {doc.link ? (
+            <a className="cert-link" href={doc.link.href}>
+              {doc.link.label} <Icon name="arrow-right" size={14} />
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Certificates({ page }: { page: AnyPage }) {
+  const [open, setOpen] = React.useState<CertDoc | null>(null);
+  const counts = page.groups.map((g: AnyPage) => g.docs.length);
+  return (
+    <>
+      <section className="cert-intro">
+        <div>
+          <h2>Thông tin pháp lý</h2>
+          <p>
+            {page.company} — mã số thuế {BRAND.taxId}. {BRAND.companyLabel}: {BRAND.companyAddress}.
+          </p>
+        </div>
+        <nav className="cert-toc" aria-label="Mục lục giấy tờ">
+          {page.groups.map((g: AnyPage, i: number) => (
+            <a key={g.id} href={'#' + g.id}>
+              <b>{counts[i]}</b>
+              <span>{g.title}</span>
+            </a>
+          ))}
+        </nav>
+      </section>
+      {page.groups.map((g: AnyPage) => (
+        <section key={g.id} id={g.id} className="cert-group" aria-labelledby={g.id + '-h'}>
+          <h2 id={g.id + '-h'}>{g.title}</h2>
+          <p className="cert-lead">{g.intro}</p>
+          <div className={'cert-grid' + (g.docs.length === 1 ? ' one' : '')}>
+            {g.docs.map((doc: CertDoc) => (
+              <CertCard key={doc.id} doc={doc} onOpen={setOpen} />
+            ))}
+          </div>
+        </section>
+      ))}
+      {open ? <DocViewer doc={open} onClose={() => setOpen(null)} /> : null}
+    </>
+  );
+}
+
 const LAYOUTS: Record<string, (props: { page: AnyPage }) => any> = {
   've-chung-toi': About,
   'chuong-trinh-bao-hiem': Insurance,
@@ -404,6 +541,7 @@ const LAYOUTS: Record<string, (props: { page: AnyPage }) => any> = {
   'bao-mat': Privacy,
   'dieu-khoan': Terms,
   'lien-he': Contact,
+  'chung-nhan': Certificates,
 };
 
 export default function InfoPage({ params }: PageProps) {
