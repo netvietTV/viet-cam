@@ -9,6 +9,7 @@ import { errorMessage } from '../../lib/api.ts';
 import { navigate } from '../../lib/format.ts';
 import { toast } from '../../features/toast/store.ts';
 import type { Category, PageProps, Product, ProductListResponse } from '../../types/index.ts';
+import { setSeo } from '../../lib/seo.ts';
 
 interface CatalogBundle {
   list: ProductListResponse;
@@ -41,6 +42,13 @@ export default function CatalogPage({ params, query }: PageProps) {
   const [extra, setExtra] = React.useState<Product[]>([]);
   const [moreOverride, setMoreOverride] = React.useState<boolean | null>(null);
   const [loadingMore, setLoadingMore] = React.useState(false);
+
+  // Tiêu đề tab / mô tả cho trang danh mục khi khách chuyển trang trong ứng dụng (lần tải đầu server đã gắn sẵn).
+  React.useEffect(() => {
+    if (!data || !params.category) return;
+    const cat = (data.categories || []).find((c) => c.slug === params.category);
+    if (cat) setSeo({ title: cat.name + ' | Việt Cam', description: 'Mua ' + cat.name.toLowerCase() + ' Việt Cam — giao 1–3 ngày toàn quốc, kiểm tra trước khi thanh toán.' });
+  }, [data, params.category]);
 
   if (loading && !data) return <LoadingRow text="Đang tải…" />;
   if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;

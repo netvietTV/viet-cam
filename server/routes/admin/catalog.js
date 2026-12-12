@@ -312,10 +312,206 @@ async function adjustStock(request, env) {
   return json({ ok: true, stock: Number((after && after.stock) || 0), delta });
 }
 
+// ------------------------------------------------------------------ nhập sản phẩm từ file (CSV / Excel)
+// Trình duyệt đọc file thành các dòng { id, name, category, price, ... } (chuỗi thô), server kiểm tra
+// từng dòng. dryRun = true → chỉ trả bản xem trước; false → ghi các dòng HỢP LỆ trong MỘT giao dịch
+// (lỗi giữa chừng thì không dòng nào được ghi). Ô trống khi cập nhật = giữ nguyên giá trị cũ.
+
+const IMPORT_MAX_ROWS = 500;
+
+const intCell = (value) => {
+  const raw = String(value === null || value === undefined ? '' : value).trim();
+  if (!raw) return { empty: true };
+  const digits = raw.replace(/[^\d-]/g, '');
+  if (!/^-?\d+$/.test(digits)) return { error: true };
+  return { value: Number(digits) };
+};
+
+const kgCell = (value) => {
+  const raw = String(value === null || value === undefined ? '' : value).trim().toLowerCase().replace(/kg$/, '').trim();
+  if (!raw) return { empty: true };
+  const n = Number(raw.replace(',', '.'));
+  if (!Number.isFinite(n) || n <= 0 || n > 1000) return { error: true };
+  return { value: Math.round(n * 100) / 100 };
+};
+
+const activeCell = (value) => {
+  const raw = String(value === null || value === undefined ? '' : value).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+  if (!raw) return { empty: true };
+  if (['1', 'co', 'yes', 'true', 'hien', 'hien thi', 'dang hien thi', 'dang ban'].includes(raw)) return { value: 1 };
+  if (['0', 'khong', 'no', 'false', 'an', 'da an', 'ngung ban'].includes(raw)) return { value: 0 };
+  return { error: true };
+};
+
+const keyName = (value) => String(value || '').trim().toLowerCase().normalize('NFC');
+
+async function importProducts(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const input = Array.isArray(body && body.rows) ? body.rows : null;
+  if (!input || !input.length) return bad('File không có dòng dữ liệu nào');
+  if (input.length > IMPORT_MAX_ROWS) return bad('Mỗi lần nhập tối đa ' + IMPORT_MAX_ROWS + ' dòng (file có ' + input.length + ' dòng)');
+  const dryRun = body.dryRun !== false;
+
+  const [{ results: products }, { results: categories }] = await Promise.all([
+    env.DB.prepare('SELECT id, name, category_slug, brand, price, price_old, thumb, badge, short, description, stock, active, weight_kg, images FROM products').all(),
+    env.DB.prepare('SELECT slug, name FROM categories').all(),
+  ]);
+  const byId = new Map((products || []).map((p) => [p.id, p]));
+  const byName = new Map();
+  for (const p of products || []) { if (!byName.has(keyName(p.name))) byName.set(keyName(p.name), p); }
+  const catBySlug = new Map((categories || []).map((c) => [c.slug, c.slug]));
+  const catByName = new Map((categories || []).map((c) => [keyName(c.name), c.slug]));
+
+  const seen = new Map();
+  const preview = [];
+  for (let i = 0; i < input.length; i += 1) {
+    const raw = input[i] || {};
+    const rowNo = Number(raw.__row) || i + 2;
+    const errors = [];
+    const id = cleanText(raw.id, 80);
+    const name = cleanText(raw.name, 160);
+    if (!id && !name) { preview.push({ row: rowNo, action: 'skip', name: '', errors: [], changes: [] }); continue; }
+
+    const existing = (id && byId.get(id)) || (!id && name ? byName.get(keyName(name)) : null) || null;
+    if (id && !byId.get(id)) {
+      preview.push({ row: rowNo, action: 'error', id: '', name, errors: ['Không có sản phẩm mã "' + id + '" (để trống cột Mã SP nếu muốn tạo mới)'], changes: [] });
+      continue;
+    }
+    const dupKey = existing ? 'id:' + existing.id : 'name:' + keyName(name);
+    if (seen.has(dupKey)) errors.push('Trùng với dòng ' + seen.get(dupKey) + ' trong file');
+    else seen.set(dupKey, rowNo);
+
+    const next = {};
+    const changes = [];
+    const setField = (key, label, value, oldValue) => {
+      next[key] = value;
+      if (existing && String(oldValue ?? '') !== String(value ?? '')) changes.push(label);
+    };
+
+    if (name) setField('name', 'tên', name, existing && existing.name);
+    else if (!existing) errors.push('Thiếu tên sản phẩm');
+
+    const catRaw = cleanText(raw.category, 80);
+    if (catRaw) {
+      const slug = catBySlug.get(catRaw) || catByName.get(keyName(catRaw));
+      if (!slug) errors.push('Danh mục "' + catRaw + '" không tồn tại');
+      else setField('category_slug', 'danh mục', slug, existing && existing.category_slug);
+    } else if (!existing) errors.push('Thiếu danh mục');
+
+    const price = intCell(raw.price);
+    if (price.error || (!price.empty && price.value <= 0)) errors.push('Giá bán không hợp lệ');
+    else if (!price.empty) setField('price', 'giá', price.value, existing && existing.price);
+    else if (!existing) errors.push('Thiếu giá bán');
+
+    const priceOld = intCell(raw.priceOld);
+    if (priceOld.error || (!priceOld.empty && priceOld.value < 0)) errors.push('Giá gốc không hợp lệ');
+    else if (!priceOld.empty) setField('price_old', 'giá gốc', priceOld.value > 0 ? priceOld.value : null, existing && existing.price_old);
+
+    const stock = intCell(raw.stock);
+    if (stock.error || (!stock.empty && (stock.value < 0 || stock.value > 100000))) errors.push('Tồn kho phải từ 0 đến 100.000');
+    else if (!stock.empty) setField('stock', 'tồn kho', stock.value, existing && existing.stock);
+
+    const kg = kgCell(raw.weightKg);
+    if (kg.error) errors.push('Khối lượng (kg) không hợp lệ');
+    else if (!kg.empty) setField('weight_kg', 'khối lượng', kg.value, existing && existing.weight_kg !== null && existing.weight_kg !== undefined ? Number(existing.weight_kg) : null);
+
+    const active = activeCell(raw.active);
+    if (active.error) errors.push('Trạng thái chỉ nhận "Đang hiển thị" hoặc "Đã ẩn"');
+    else if (!active.empty) setField('active', 'hiển thị', active.value, existing && existing.active);
+
+    const thumb = cleanText(raw.thumb, 500);
+    if (thumb) {
+      if (!(thumb.startsWith('https://') || thumb.startsWith('/api/media/') || thumb.startsWith('/images/'))) errors.push('Link ảnh phải bắt đầu bằng https://');
+      else setField('thumb', 'ảnh', thumb, existing && existing.thumb);
+    } else if (!existing) errors.push('Thiếu link ảnh (sản phẩm mới cần ảnh)');
+
+    for (const [key, col, label, max] of [['brand', 'brand', 'thương hiệu', 60], ['badge', 'badge', 'nhãn', 20], ['short', 'short', 'mô tả ngắn', 300], ['description', 'description', 'mô tả', 4000]]) {
+      const value = cleanText(raw[key], max);
+      if (value) setField(col, label, value, existing && existing[col]);
+    }
+
+    const action = errors.length ? 'error' : existing ? (changes.length ? 'update' : 'same') : 'create';
+    preview.push({
+      row: rowNo, action, id: existing ? existing.id : '', name: name || (existing && existing.name) || '',
+      errors, changes, next, stockBefore: existing ? Number(existing.stock) : null,
+    });
+  }
+
+  const summary = {
+    total: preview.length,
+    create: preview.filter((r) => r.action === 'create').length,
+    update: preview.filter((r) => r.action === 'update').length,
+    same: preview.filter((r) => r.action === 'same' || r.action === 'skip').length,
+    error: preview.filter((r) => r.action === 'error').length,
+  };
+  const publicRows = preview.map(({ next, ...rest }) => rest);
+  if (dryRun) return json({ dryRun: true, summary, rows: publicRows });
+  if (!summary.create && !summary.update) return bad('Không có dòng hợp lệ nào để nhập', 422, { summary, rows: publicRows });
+
+  const now = nowSeconds();
+  const maxRow = await env.DB.prepare('SELECT COALESCE(MAX(sort_index), 0) AS m FROM products').first();
+  let sort = Number((maxRow && maxRow.m) || 0);
+  const statements = [];
+  const created = [];
+  for (const r of preview) {
+    if (r.action === 'create') {
+      const n = r.next;
+      const id = 'sp-' + now.toString(36) + '-' + r.row;
+      sort += 1;
+      const stockValue = n.stock !== undefined ? n.stock : 0;
+      statements.push(env.DB.prepare(
+        `INSERT INTO products (id, slug, name, category_slug, brand, price, price_old, flash_price, is_flash,
+          thumb, images, badge, short, description, sold, rating, review_count, stock, active, sort_index, created_at, weight_kg)
+         VALUES (?,?,?,?,?,?,?,NULL,0,?,?,?,?,?,0,5,0,?,?,?,?,?)`,
+      ).bind(
+        id, id, n.name, n.category_slug, n.brand || 'Việt Cam', n.price, n.price_old || null,
+        n.thumb, JSON.stringify([n.thumb]), n.badge || '', n.short || '', n.description || n.short || '',
+        stockValue, n.active !== undefined ? n.active : 0, sort, now, n.weight_kg !== undefined ? n.weight_kg : null,
+      ));
+      statements.push(env.DB.prepare(
+        `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
+         VALUES (?,?,?,'import',?,?,?,?)`,
+      ).bind(crypto.randomUUID(), id, n.name, stockValue, stockValue, 'Tồn kho khởi tạo (nhập từ file)', now));
+      created.push(id);
+    } else if (r.action === 'update') {
+      const n = { ...r.next };
+      const stockValue = n.stock;
+      delete n.stock;
+      // Ghi sổ kho TRƯỚC khi đặt tồn mới: qty = mới − hiện tại (đọc trong cùng giao dịch).
+      if (stockValue !== undefined && stockValue !== r.stockBefore) {
+        statements.push(env.DB.prepare(
+          `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
+           SELECT ?, id, name, 'adjust', ? - stock, ?, ?, ? FROM products WHERE id = ?`,
+        ).bind(crypto.randomUUID(), stockValue, stockValue, 'Kiểm kê (nhập từ file)', now, r.id));
+        statements.push(env.DB.prepare('UPDATE products SET stock = ? WHERE id = ?').bind(stockValue, r.id));
+      }
+      if (n.thumb) {
+        const old = byId.get(r.id);
+        n.images = JSON.stringify(galleryOf(parseImages(old && old.images).filter((u) => u !== (old && old.thumb)), n.thumb));
+      }
+      const cols = Object.keys(n);
+      if (cols.length) {
+        statements.push(env.DB.prepare('UPDATE products SET ' + cols.map((c) => c + ' = ?').join(', ') + ' WHERE id = ?')
+          .bind(...cols.map((c) => n[c]), r.id));
+      }
+    }
+  }
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    console.error('[import] failed', String((error && error.message) || error));
+    return bad('Nhập thất bại, không dòng nào được lưu. Vui lòng thử lại.', 500);
+  }
+  await cacheDel(env, CACHE_KEYS);
+  return json({ ok: true, summary, rows: publicRows, created });
+}
+
 export async function handle(request, env, segments) {
   const url = new URL(request.url);
 
   if (segments[0] === 'products') {
+    if (segments[1] === 'import' && !segments[2] && request.method === 'POST') return importProducts(request, env);
     if (!segments[1] && request.method === 'GET') return listProducts(request, env, url);
     if (!segments[1] && request.method === 'POST') return createProduct(request, env);
     if (segments[1] && request.method === 'PATCH') return updateProduct(request, env, segments[1], url);

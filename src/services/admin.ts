@@ -38,6 +38,7 @@ import type {
   StaffMember,
   StaffResponse,
   VouchersResponse,
+  VoucherPayload,
   AdminPost,
   AdminPostsResponse,
   AdminPostCategory,
@@ -251,6 +252,34 @@ export const fetchVouchers = (): Promise<VouchersResponse> => get<VouchersRespon
 
 export const setVoucherActive = (code: string, active: boolean): Promise<{ ok: boolean; active: boolean }> =>
   patch<{ ok: boolean; active: boolean }>('/admin/vouchers/' + encodeURIComponent(code), { active });
+
+export const createVoucher = (body: VoucherPayload): Promise<{ ok: boolean; code: string }> =>
+  post<{ ok: boolean; code: string }>('/admin/vouchers', body);
+
+export const saveVoucher = (code: string, body: VoucherPayload): Promise<{ ok: boolean }> =>
+  put<{ ok: boolean }>('/admin/vouchers/' + encodeURIComponent(code), body);
+
+export interface ImportPreviewRow {
+  row: number;
+  action: 'create' | 'update' | 'same' | 'skip' | 'error';
+  id?: string;
+  name: string;
+  errors: string[];
+  changes: string[];
+}
+export interface ImportResponse {
+  dryRun?: boolean;
+  ok?: boolean;
+  summary: { total: number; create: number; update: number; same: number; error: number };
+  rows: ImportPreviewRow[];
+}
+
+/** Nhập sản phẩm: dryRun = true chỉ xem trước, false = ghi các dòng hợp lệ. */
+export const importProducts = (rows: Record<string, string>[], dryRun: boolean): Promise<ImportResponse> =>
+  post<ImportResponse>('/admin/products/import', { rows, dryRun });
+
+export const deleteVoucher = (code: string): Promise<{ ok: boolean }> =>
+  del<{ ok: boolean }>('/admin/vouchers/' + encodeURIComponent(code));
 
 // ---------------------------------------------------------------- nội dung
 

@@ -526,6 +526,16 @@ const EXTRA_MIGRATIONS = [
       ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS per_customer_limit INTEGER;
       ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    id: 55,
+    // v55 — chặn vượt giới hạn lượt dùng mã ngay trong DB: hai khách dùng lượt cuối cùng lúc thì
+    //  giao dịch thứ hai thất bại (giống products_stock_nonneg cho tồn kho).
+    sql: `DO $do$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'vouchers_usage_cap') THEN
+          ALTER TABLE vouchers ADD CONSTRAINT vouchers_usage_cap CHECK (usage_limit IS NULL OR used_count <= usage_limit);
+        END IF;
+      END $do$;`,
+  },
 ];
 
 export async function migrate(env) {

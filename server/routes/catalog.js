@@ -1,5 +1,8 @@
 import { json, bad, cleanText, clampInt, number, cacheGet, cacheSet, checkRateLimit } from '../lib/http.js';
 import { requireUser } from '../lib/auth.js';
+import { VOUCHER_AVAILABLE_SQL } from './orders.js';
+
+const nowSec = () => Math.floor(Date.now() / 1000);
 
 const EFFECTIVE_PRICE = 'CASE WHEN is_flash = 1 AND flash_price IS NOT NULL THEN flash_price ELSE price END';
 
@@ -95,7 +98,9 @@ async function handleHome(env) {
     env.DB.prepare(
       "SELECT * FROM products WHERE active = 1 AND category_slug = 'qua-tang' ORDER BY sort_index ASC LIMIT 4",
     ).all(),
-    env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE active = 1 ORDER BY min_order ASC LIMIT 4').all(),
+    // Chỉ hiện mã đang dùng được (đã bắt đầu, chưa hết hạn, còn lượt) — trước đây mã hết hạn vẫn hiện.
+    env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE ' + VOUCHER_AVAILABLE_SQL + ' ORDER BY min_order ASC LIMIT 4')
+      .bind(nowSec(), nowSec()).all(),
     env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM products WHERE active = 1) AS products,
               (SELECT COUNT(*) FROM app_users) AS customers,
@@ -176,8 +181,8 @@ async function handleDetail(env, id) {
     env.DB.prepare(
       'SELECT * FROM products WHERE active = 1 AND category_slug = ? AND id <> ? ORDER BY sold DESC LIMIT 6',
     ).bind(row.category_slug, id).all(),
-    env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE active = 1 AND min_order <= ? ORDER BY value DESC LIMIT 3')
-      .bind(row.price).all(),
+    env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE ' + VOUCHER_AVAILABLE_SQL + ' AND min_order <= ? ORDER BY value DESC LIMIT 3')
+      .bind(nowSec(), nowSec(), row.price).all(),
   ]);
 
   return json({

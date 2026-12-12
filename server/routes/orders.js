@@ -1,6 +1,6 @@
 import { can } from '../lib/roles.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
-import { requireUser } from '../lib/auth.js';
+import { requireUser, currentUser } from '../lib/auth.js';
 
 const FREE_SHIP_THRESHOLD = 500000;
 const SHIPPING_OPTIONS = {
@@ -15,15 +15,42 @@ export function shippingFeeFor(method, subtotal) {
   return subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_OPTIONS.standard.fee;
 }
 
-export async function validateVoucher(env, code, subtotal) {
+/** Điều kiện SQL "mã đang dùng được": bật, trong khung thời gian, còn lượt. Dùng chung cho danh sách công khai. */
+export const VOUCHER_AVAILABLE_SQL =
+  'active = 1 AND (starts_at IS NULL OR starts_at <= ?) AND (expires_at IS NULL OR expires_at > ?) AND (usage_limit IS NULL OR used_count < usage_limit)';
+
+/**
+ * Kiểm tra mã giảm giá. userId (nếu có) để áp giới hạn lượt dùng mỗi khách — đếm các đơn
+ * chưa huỷ của khách đó đã dùng mã.
+ */
+export async function validateVoucher(env, code, subtotal, userId) {
   const clean = cleanText(code, 30).toUpperCase();
   if (!clean) return { ok: false, discount: 0, error: '' };
   const row = await env.DB.prepare(
-    'SELECT code, kind, value, max_discount, min_order, label, active, expires_at FROM vouchers WHERE code = ?',
+    `SELECT code, kind, value, max_discount, min_order, label, active, expires_at, starts_at,
+            usage_limit, per_customer_limit, used_count FROM vouchers WHERE code = ?`,
   ).bind(clean).first();
   if (!row || !row.active) return { ok: false, discount: 0, error: 'Mã giảm giá không tồn tại' };
-  if (row.expires_at && Number(row.expires_at) * 1000 < Date.now()) {
+  const now = Math.floor(Date.now() / 1000);
+  if (row.starts_at && Number(row.starts_at) > now) {
+    return {
+      ok: false, discount: 0,
+      error: 'Mã giảm giá áp dụng từ ' + new Date(Number(row.starts_at) * 1000).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
+    };
+  }
+  if (row.expires_at && Number(row.expires_at) <= now) {
     return { ok: false, discount: 0, error: 'Mã giảm giá đã hết hạn' };
+  }
+  if (row.usage_limit !== null && row.usage_limit !== undefined && Number(row.used_count || 0) >= Number(row.usage_limit)) {
+    return { ok: false, discount: 0, error: 'Mã giảm giá đã hết lượt sử dụng' };
+  }
+  if (userId && row.per_customer_limit) {
+    const used = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM orders WHERE user_id = ? AND voucher_code = ? AND status <> 'cancelled'",
+    ).bind(userId, row.code).first();
+    if (Number((used && used.n) || 0) >= Number(row.per_customer_limit)) {
+      return { ok: false, discount: 0, error: 'Bạn đã dùng hết lượt cho mã này' };
+    }
   }
   if (subtotal < Number(row.min_order || 0)) {
     return { ok: false, discount: 0, error: 'Đơn hàng chưa đạt giá trị tối thiểu ' + Number(row.min_order).toLocaleString('vi-VN') + '₫' };
@@ -131,7 +158,12 @@ async function createOrder(request, env) {
   }
 
   const shippingFee = shippingFeeFor(shippingMethod, subtotal);
-  const voucher = await validateVoucher(env, body.voucher, subtotal);
+  const voucher = await validateVoucher(env, body.voucher, subtotal, user.id);
+  if (cleanText(body.voucher, 30) && !voucher.ok) {
+    // Khách đã nhập mã nhưng mã không còn hợp lệ (hết hạn/hết lượt giữa lúc thanh toán) → báo lại,
+    // không tự bỏ giảm giá rồi tính tiền cao hơn số khách đã thấy.
+    return bad(voucher.error || 'Mã giảm giá không hợp lệ', 422);
+  }
   const discount = voucher.ok ? voucher.discount : 0;
   const total = Math.max(0, subtotal + shippingFee - discount);
 
@@ -186,6 +218,10 @@ async function createOrder(request, env) {
       ).bind(crypto.randomUUID(), -line.qty, 'Bán theo đơn ' + code, createdAt, line.id),
     ),
   ];
+  // Tính lượt dùng mã trong CÙNG giao dịch; ràng buộc vouchers_usage_cap làm cả đơn thất bại nếu vượt giới hạn.
+  if (voucher.ok) {
+    statements.push(env.DB.prepare('UPDATE vouchers SET used_count = used_count + 1 WHERE code = ?').bind(voucher.code));
+  }
 
   try {
     await env.DB.batch(statements);
@@ -197,6 +233,9 @@ async function createOrder(request, env) {
         const grouped = await itemsFor(env, [existing.id]);
         return json({ order: formatOrder(existing, grouped[existing.id] || []), duplicate: true });
       }
+    }
+    if (/vouchers_usage_cap/i.test(msg)) {
+      return bad('Mã giảm giá vừa hết lượt sử dụng. Vui lòng bỏ mã hoặc chọn mã khác.', 409);
     }
     if (/products_stock_nonneg|check constraint/i.test(msg)) {
       return bad('Một sản phẩm trong giỏ vừa hết hàng. Vui lòng kiểm tra lại giỏ hàng.', 409);
@@ -265,7 +304,10 @@ export async function handle(request, env, segments, url) {
     let body;
     try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
     const subtotal = Number(body.subtotal) || 0;
-    const result = await validateVoucher(env, body.code, subtotal);
+    // Đăng nhập không bắt buộc ở bước kiểm tra mã; nếu có thì áp luôn giới hạn mỗi khách.
+    let userId = null;
+    try { const u = await currentUser(request, env); userId = u ? u.id : null; } catch (_) { userId = null; }
+    const result = await validateVoucher(env, body.code, subtotal, userId);
     if (!result.ok) return bad(result.error || 'Mã giảm giá không hợp lệ', 422);
     return json({ code: result.code, discount: result.discount, label: result.label });
   }

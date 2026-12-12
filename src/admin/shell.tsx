@@ -16,6 +16,7 @@ import { ShippingModule } from '../features/admin/shipping.tsx';
 import { MarketingModule } from '../features/admin/marketing.tsx';
 import { ContentModule } from '../features/admin/content.tsx';
 import { PostsModule } from '../features/admin/posts.tsx';
+import { QrToolModule } from '../features/admin/qr-tool.tsx';
 import { AgentsModule } from '../features/admin/agents.tsx';
 import { ProgramsModule } from '../features/admin/programs.tsx';
 import { QrModule } from '../features/admin/qr.tsx';
@@ -54,6 +55,7 @@ const MODULES: ModuleDef[] = [
   { key: 'marketing', label: 'Marketing', icon: 'megaphone', group: 'Tăng trưởng', render: () => <MarketingModule /> },
   { key: 'banner', label: 'Banner trang chủ', icon: 'gallery-horizontal', group: 'Tăng trưởng', render: () => <BannersModule /> },
   { key: 'bai-viet', label: 'Bài viết', icon: 'newspaper', group: 'Tăng trưởng', render: () => <PostsModule /> },
+  { key: 'tao-qr', label: 'Tạo mã QR', icon: 'scan-qr-code', group: 'Tăng trưởng', render: () => <QrToolModule /> },
   { key: 'noi-dung', label: 'Trang thông tin', icon: 'file-text', group: 'Tăng trưởng', render: () => <ContentModule /> },
   { key: 'dai-ly', label: 'Đại lý & KOC', icon: 'handshake', group: 'Tăng trưởng', render: () => <AgentsModule /> },
   { key: 'chuong-trinh', label: 'Chương trình bảo hiểm', icon: 'shield', group: 'Bảo hiểm', render: () => <ProgramsModule /> },

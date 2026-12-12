@@ -7,18 +7,15 @@ import { useLoad } from '../../hooks/use-load.ts';
 import {
   createCampaign,
   fetchCampaigns,
-  fetchVouchers,
-  setVoucherActive,
   updateCampaign,
 } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { formatDate } from '../../lib/format.ts';
-import { money } from '../../lib/money.ts';
 import { CHANNEL_LABEL, CAMPAIGN_STATUS, labelOf } from './labels.ts';
 import { compactMoney, percent } from './format.ts';
 import { Chip, EmptyRow, ExportBar, Kpi, Meter, Modal, ModuleHead, Pager, collectAll } from './ui.tsx';
-import type { Campaign, CampaignsResponse, VouchersResponse } from '../../types/admin.ts';
+import type { Campaign, CampaignsResponse } from '../../types/admin.ts';
+import { VouchersPanel } from './vouchers.tsx';
 
 const CHANNELS = ['facebook', 'tiktok', 'google', 'zalo', 'email', 'kol', 'offline'];
 const STATUSES = ['planned', 'running', 'paused', 'ended'];
@@ -139,7 +136,6 @@ export function MarketingModule() {
   const [modal, setModal] = React.useState<{ campaign: Campaign | null } | null>(null);
 
   const { data, error, loading, reload } = useLoad<CampaignsResponse>(() => fetchCampaigns(1), []);
-  const vouchers = useLoad<VouchersResponse>(() => fetchVouchers(), []);
 
   React.useEffect(() => {
     if (!data) return;
@@ -166,15 +162,6 @@ export function MarketingModule() {
     }
   };
 
-  const toggleVoucher = async (code: string, active: boolean) => {
-    try {
-      await setVoucherActive(code, active);
-      toast(active ? 'Đã bật mã ' + code : 'Đã tạm dừng mã ' + code, 'ok');
-      vouchers.reload();
-    } catch (toggleError) {
-      toast(errorMessage(toggleError), 'err');
-    }
-  };
 
   const summary = data.summary;
 
@@ -266,41 +253,7 @@ export function MarketingModule() {
           <Pager page={page} hasMore={hasMore} loading={loadingMore} onMore={loadMore} total={data.total} />
         </section>
 
-        <section className="adm-panel">
-          <div className="adm-panel-head">
-            <h2>Mã giảm giá</h2>
-            {vouchers.data ? <span className="tiny muted">{vouchers.data.vouchers.length + ' mã'}</span> : null}
-          </div>
-          <div className="adm-panel-body">
-            {vouchers.loading && !vouchers.data ? (
-              <p className="tiny muted">Đang tải…</p>
-            ) : (
-              <div className="adm-list">
-                {(vouchers.data ? vouchers.data.vouchers : []).map((voucher) => (
-                  <div className="adm-list-row" key={voucher.code}>
-                    <span style={{ minWidth: 0 }}>
-                      <b className="adm-code">{voucher.code}</b>
-                      <div className="tiny muted">
-                        {voucher.label || (voucher.kind === 'percent' ? 'Giảm ' + voucher.value + '%' : money(voucher.value))}
-                        {voucher.minOrder ? ' · từ ' + money(voucher.minOrder) : ''}
-                        {voucher.expiresAt ? ' · đến ' + formatDate(voucher.expiresAt) : ''}
-                      </div>
-                    </span>
-                    <button
-                      className={'btn btn-sm ' + (voucher.active ? 'btn-ghost' : 'btn-green')}
-                      type="button"
-                      data-voucher={voucher.code}
-                      onClick={() => toggleVoucher(voucher.code, !voucher.active)}
-                    >
-                      {voucher.active ? 'Tạm dừng' : 'Bật'}
-                    </button>
-                  </div>
-                ))}
-                {vouchers.data && !vouchers.data.vouchers.length ? <p className="tiny muted">Chưa có mã giảm giá.</p> : null}
-              </div>
-            )}
-          </div>
-        </section>
+        <VouchersPanel />
       </div>
 
       {modal ? (

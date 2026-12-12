@@ -91,7 +91,7 @@ async function updateOrderStatus(request, env, code) {
   const status = cleanText(body.status, 20);
   if (!STATUSES.includes(status)) return bad('Trạng thái không hợp lệ');
 
-  const order = await env.DB.prepare('SELECT id, status FROM orders WHERE code = ?').bind(code).first();
+  const order = await env.DB.prepare('SELECT id, status, voucher_code FROM orders WHERE code = ?').bind(code).first();
   if (!order) return bad('Đơn hàng không tồn tại', 404);
   if (order.status === status) return json({ ok: true, status, issued: 0, restocked: 0 });
   // Đơn đã huỷ là trạng thái cuối: hàng đã nhập lại kho, mở lại sẽ làm lệch tồn kho.
@@ -119,6 +119,12 @@ async function updateOrderStatus(request, env, code) {
         ).bind('cancel-' + item.id, item.qty, 'Huỷ đơn ' + code + ' — nhập lại kho', nowSeconds(), item.product_id),
       );
       restocked += Number(item.qty) || 0;
+    }
+    // Trả lại lượt dùng mã giảm giá của đơn huỷ (để khách / khách khác dùng lại).
+    if (order.voucher_code) {
+      statements.push(
+        env.DB.prepare('UPDATE vouchers SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?').bind(order.voucher_code),
+      );
     }
     // Suất bảo hiểm của đơn huỷ mà khách CHƯA kích hoạt → huỷ theo (suất đã kích hoạt giữ nguyên để xử lý tay).
     statements.push(

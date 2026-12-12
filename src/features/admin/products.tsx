@@ -20,6 +20,7 @@ import { money } from '../../lib/money.ts';
 import { EmptyRow, ExportBar, Modal, ModuleHead, Pager, SearchBox, collectAll, confirmDialog } from './ui.tsx';
 import type { AdminProduct, AdminProductsResponse } from '../../types/admin.ts';
 import type { Category } from '../../types/index.ts';
+import { ProductImportModal } from './product-import.tsx';
 
 interface FormState {
   name: string;
@@ -350,6 +351,7 @@ export function ProductsModule() {
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [modal, setModal] = React.useState<{ product: AdminProduct | null } | null>(null);
+  const [importing, setImporting] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState<'' | 'active' | 'hidden'>('');
   const [toggling, setToggling] = React.useState<Record<string, boolean>>({});
 
@@ -442,24 +444,34 @@ export function ProductsModule() {
           filename="vietcam-san-pham"
           title="Danh mục sản phẩm"
           columns={[
+            // Tên cột trùng với cột của chức năng "Nhập file" → xuất, sửa trong Excel, nhập lại được ngay.
+            { key: 'id', label: 'Mã SP' },
             { key: 'name', label: 'Sản phẩm' },
             { key: 'category', label: 'Danh mục' },
             { key: 'price', label: 'Giá bán', type: 'number' },
+            { key: 'priceOld', label: 'Giá gốc', type: 'number' },
             { key: 'stock', label: 'Tồn kho', type: 'number' },
+            { key: 'weightKg', label: 'Khối lượng (kg)', type: 'number' },
             { key: 'sold', label: 'Đã bán', type: 'number' },
             { key: 'active', label: 'Trạng thái' },
           ]}
           items={rows}
           mapRow={(product) => ({
+            id: product.id,
             name: product.name,
             category: product.categorySlug,
             price: product.price,
+            priceOld: product.priceOld || '',
             stock: product.stock,
+            weightKg: product.weightKg || '',
             sold: product.sold,
             active: product.active ? 'Đang hiển thị' : 'Đã ẩn',
           })}
           loadAll={() => collectAll((page) => fetchAdminProducts(page, applied, statusFilter), 'products')}
         />
+        <button className="btn btn-ghost btn-sm" type="button" id="import-products" onClick={() => setImporting(true)}>
+          <Icon name="upload" size={15} /> Nhập file
+        </button>
         <button className="btn btn-sm" type="button" id="add-product" onClick={() => setModal({ product: null })}>
           <Icon name="plus" size={15} /> Thêm sản phẩm
         </button>
@@ -557,6 +569,15 @@ export function ProductsModule() {
         <Pager page={page} hasMore={hasMore} loading={loadingMore} onMore={loadMore} total={data.total} />
       </section>
 
+      {importing ? (
+        <ProductImportModal
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            setImporting(false);
+            reload();
+          }}
+        />
+      ) : null}
       {modal ? (
         <ProductForm
           product={modal.product}

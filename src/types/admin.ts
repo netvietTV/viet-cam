@@ -335,6 +335,26 @@ export interface AdminVoucher {
   label: string;
   active: boolean;
   expiresAt: number;
+  startsAt: number;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  usedCount: number;
+  /** running | scheduled | expired | exhausted | paused — tính ở server theo giờ hiện tại. */
+  status: string;
+}
+
+export interface VoucherPayload {
+  code?: string;
+  label: string;
+  kind: string;
+  value: number;
+  maxDiscount: number | null;
+  minOrder: number;
+  startsAt: number | null;
+  expiresAt: number | null;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  active: boolean;
 }
 
 export interface VouchersResponse {

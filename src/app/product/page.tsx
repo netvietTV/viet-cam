@@ -3,6 +3,7 @@ import { ProductGrid, kgLabel } from '../../components/product-card.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
+import { setSeo } from '../../lib/seo.ts';
 import { useStore } from '../../hooks/use-store.ts';
 import { submitReview as submitReviewApi, fetchProduct } from '../../services/catalog.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
@@ -26,6 +27,17 @@ export default function ProductPage({ params }: PageProps) {
   const [rating, setRating] = React.useState(5);
   const [reviewText, setReviewText] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!data || !data.product) return;
+    const p = data.product;
+    setSeo({
+      title: /việt cam/i.test(p.name) ? p.name : p.name + ' | Việt Cam',
+      description: p.short || p.name,
+      image: p.thumb,
+      type: 'product',
+    });
+  }, [data]);
 
   if (loading && !data) return <LoadingRow text="Đang tải…" />;
   if (error || !data) return <PageError message={error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh'} />;
