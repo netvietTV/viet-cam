@@ -1,0 +1,39 @@
+// Quyền của nhân viên đang đăng nhập, theo phân hệ (/admin/<key>). Bảng quyền do server trả về ở
+// /api/auth/me (server/lib/roles.js) — UI chỉ dùng để ẩn menu / nút; server vẫn kiểm tra lại.
+
+import { getSession } from '../features/auth/store.ts';
+
+export function permissionOf(key: string): 'r' | 'w' | undefined {
+  const perms = getSession().permissions || {};
+  return perms[key];
+}
+
+export function canRead(key: string): boolean {
+  return !!permissionOf(key);
+}
+
+export function canWrite(key: string): boolean {
+  return permissionOf(key) === 'w';
+}
+
+/** Tên hiển thị của từng quyền (khớp server/lib/roles.js MODULE_KEYS). */
+export const PERMISSION_LABELS: Record<string, string> = {
+  dashboard: 'Tổng quan',
+  'san-pham': 'Sản phẩm',
+  'ton-kho': 'Tồn kho',
+  'don-hang': 'Đơn hàng',
+  'thanh-toan': 'Xác nhận thanh toán',
+  'khach-hang': 'Khách hàng',
+  'van-chuyen': 'Vận chuyển',
+  marketing: 'Marketing & mã giảm giá',
+  'noi-dung': 'Nội dung',
+  'dai-ly': 'Đại lý & KOC',
+  'chuong-trinh': 'Chương trình bảo hiểm',
+  qr: 'QR & suất bảo hiểm',
+  'phi-bao-hiem': 'Phí bảo hiểm',
+  'doi-soat': 'Đối soát',
+  'bao-cao': 'Báo cáo',
+  'nhan-vien': 'Nhân viên & phân quyền',
+  'nhat-ky': 'Nhật ký thao tác',
+  'sao-luu': 'Sao lưu dữ liệu',
+};

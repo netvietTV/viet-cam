@@ -12,6 +12,12 @@ export const PREMIUM_STATUS: Record<string, { label: string; tone: string }> = {
   paid: { label: 'Đã thanh toán', tone: 'green' },
 };
 
+export const PAYMENT_STATUS: Record<string, { label: string; tone: string }> = {
+  unpaid: { label: 'Chưa thu', tone: 'red' },
+  paid: { label: 'Đã thu', tone: 'green' },
+  refunded: { label: 'Đã hoàn tiền', tone: 'grey' },
+};
+
 export const SHIPMENT_STATUS: Record<string, { label: string; tone: string }> = {
   pending: { label: 'Chờ lấy hàng', tone: 'grey' },
   picked: { label: 'Đã lấy hàng', tone: 'blue' },
@@ -61,6 +67,8 @@ export const MOVEMENT_KIND: Record<string, string> = {
   import: 'Nhập kho',
   export: 'Xuất kho',
   adjust: 'Điều chỉnh',
+  sale: 'Bán hàng',
+  cancel: 'Huỷ đơn — nhập lại',
 };
 
 export const CONTENT_TYPE: Record<string, string> = {

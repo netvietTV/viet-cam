@@ -90,9 +90,11 @@ export async function currentUser(request, env) {
   if (!userId) return null;
   try {
     const row = await env.DB.prepare(
-      'SELECT id, email, name, phone, role, ref_code, is_affiliate, tier, commission_rate, social, created_at FROM app_users WHERE id = ?',
+      'SELECT id, email, name, phone, role, status, ref_code, is_affiliate, tier, commission_rate, social, created_at FROM app_users WHERE id = ?',
     ).bind(userId).first();
-    return row || null;
+    // Tài khoản bị khoá: token cũ hết hiệu lực ngay, không phải chờ hết hạn.
+    if (!row || row.status === 'locked') return null;
+    return row;
   } catch (_) {
     return null;
   }

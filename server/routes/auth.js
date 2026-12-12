@@ -1,5 +1,7 @@
 import { json, bad, cleanText, checkRateLimit, clientIp, isOwner } from '../lib/http.js';
 import { hashPassword, verifyPassword, issueSession, currentUser } from '../lib/auth.js';
+import { isStaffRole, permissionsFor, ROLE_LABELS } from '../lib/roles.js';
+import { writeAudit } from '../lib/audit.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 
@@ -64,7 +66,24 @@ export async function handle(request, env, segments) {
     const user = await env.DB.prepare('SELECT * FROM app_users WHERE email = ?').bind(email).first();
     if (!user) return bad('Email hoặc mật khẩu không đúng', 401);
     const ok = await verifyPassword(password, user.salt, user.password_hash);
-    if (!ok) return bad('Email hoặc mật khẩu không đúng', 401);
+    const staff = isStaffRole(user.role);
+    if (!ok) {
+      // Đăng nhập sai vào tài khoản nhân viên → ghi nhật ký (dấu hiệu dò mật khẩu).
+      if (staff) {
+        await writeAudit(env, request, {
+          actor: { id: user.id, email: user.email, role: user.role },
+          module: 'auth', action: 'Đăng nhập sai', summary: 'Đăng nhập sai mật khẩu', status: 401,
+        });
+      }
+      return bad('Email hoặc mật khẩu không đúng', 401);
+    }
+    if (user.status === 'locked') return bad('Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.', 403);
+    if (staff) {
+      await writeAudit(env, request, {
+        actor: { id: user.id, email: user.email, role: user.role },
+        module: 'auth', action: 'Đăng nhập', summary: 'Đăng nhập khu quản trị',
+      });
+    }
 
     const token = await issueSession(env, user.id);
     return json({ token, user: publicUser(user) });
@@ -72,8 +91,20 @@ export async function handle(request, env, segments) {
 
   if (is('auth') && segments[1] === 'me' && request.method === 'GET') {
     const user = await currentUser(request, env);
-    if (!user) return json({ user: null, isAdmin: isOwner(env) });
-    return json({ user: publicUser(user), isAdmin: isOwner(env) || user.role === 'admin' });
+    if (!user) {
+      return isOwner(env)
+        ? json({ user: null, isAdmin: true, role: 'admin', roleLabel: ROLE_LABELS.admin, permissions: permissionsFor('admin') })
+        : json({ user: null, isAdmin: false });
+    }
+    const role = isOwner(env) ? 'admin' : user.role;
+    const staff = isStaffRole(role);
+    return json({
+      user: publicUser(user),
+      isAdmin: staff,
+      role,
+      roleLabel: ROLE_LABELS[role] || role,
+      permissions: staff ? permissionsFor(role) : {},
+    });
   }
 
   return null;

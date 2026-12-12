@@ -76,7 +76,15 @@ Hãy báo khách đổi mật khẩu, hoặc chỉ chuyển dữ liệu khi chư
 - Link cũ dạng `/#/...` (đã chia sẻ, **mã QR đã in trên túi gạo**) tự chuyển sang đường dẫn mới.
 - `/quan-tri` cũ tự chuyển sang `/admin`.
 
+## Phân quyền & nhật ký
+- Tài khoản nhân viên tạo ở **/admin/nhan-vien** (chỉ Quản trị hệ thống). 7 chức vụ: Quản trị hệ thống, Ban quản lý,
+  Bán hàng, Kho vận, Kế toán, Bảo hiểm, Marketing. Bảng quyền khai báo ở `server/lib/roles.js` và hiển thị ngay trên trang.
+- Server kiểm tra quyền cho mọi API `/api/admin/*` (`server/routes/admin.js`); UI chỉ ẩn menu/nút cho gọn.
+- Mọi thao tác thay đổi dữ liệu, thao tác bị từ chối, đăng nhập (đúng/sai) của nhân viên và mỗi lần tải sao lưu được ghi vào
+  `audit_logs` — xem ở **/admin/nhat-ky**. Trigger Postgres chặn UPDATE/DELETE bảng này.
+- Tài khoản quản trị đầu tiên: `npm run admin -- <email>`.
+
 ## Khác biệt so với bản Nexrall
-- Không còn "chủ app" của Nexrall: quyền quản trị là `app_users.role = 'admin'`.
+- Không còn "chủ app" của Nexrall: quyền vào `/admin` theo `app_users.role` (xem mục Phân quyền).
 - `/api/__cron` vẫn trả về rỗng (chưa có việc định kỳ). Khi cần thì dùng Vercel Cron.
 - Ảnh cũ nằm trên kho của Nexrall (`pub-…r2.dev`) vẫn hiển thị vì là link công khai. Ảnh mới upload vào Supabase Storage.

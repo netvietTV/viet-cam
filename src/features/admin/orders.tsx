@@ -1,33 +1,45 @@
-// Phân hệ 4 — Đơn hàng: lọc theo trạng thái, đổi trạng thái (tự cấp suất bảo hiểm khi xác nhận).
+// Phân hệ 4 — Đơn hàng: lọc theo trạng thái / thanh toán, đổi trạng thái (tự cấp suất bảo hiểm khi
+// xác nhận, huỷ thì tự nhập lại kho), kế toán xác nhận đã thu tiền.
 
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { fetchAdminOrders, setOrderStatus } from '../../services/admin.ts';
+import { fetchAdminOrders, setOrderPayment, setOrderStatus } from '../../services/admin.ts';
+import { canWrite } from '../../admin/perms.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { ORDER_STATUSES, PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { compactMoney } from './format.ts';
-import { EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { PAYMENT_STATUS, labelOf } from './labels.ts';
 import type { AdminOrder, AdminOrdersResponse } from '../../types/admin.ts';
 
 function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (next: string) => void }) {
   const [saving, setSaving] = React.useState(false);
 
+  const editable = canWrite('don-hang') && order.status !== 'cancelled';
+
   const change = async (event: any) => {
     const next = event.target.value;
+    if (
+      next === 'cancelled' &&
+      !window.confirm('Huỷ đơn ' + order.code + '?\n\nHàng sẽ được nhập lại kho và suất bảo hiểm chưa kích hoạt của đơn bị huỷ. Đơn đã huỷ không mở lại được.')
+    ) {
+      event.target.value = order.status;
+      return;
+    }
     setSaving(true);
     try {
-      const result = await setOrderStatus(order.code, next);
-      toast(
-        result.issued > 0
-          ? 'Đã cập nhật đơn ' + order.code + ' · cấp ' + result.issued + ' suất bảo hiểm'
-          : 'Đã cập nhật đơn ' + order.code,
-        'ok',
-      );
+      const result: any = await setOrderStatus(order.code, next);
+      const extra = [
+        result.issued > 0 ? 'cấp ' + result.issued + ' suất bảo hiểm' : '',
+        result.restocked > 0 ? 'nhập lại kho ' + result.restocked + ' sản phẩm' : '',
+        result.voidedPolicies > 0 ? 'huỷ ' + result.voidedPolicies + ' suất bảo hiểm' : '',
+      ].filter(Boolean);
+      toast('Đã cập nhật đơn ' + order.code + (extra.length ? ' · ' + extra.join(' · ') : ''), 'ok');
       onChanged(next);
     } catch (updateError) {
       toast(errorMessage(updateError), 'err');
@@ -42,7 +54,8 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
       className="select"
       data-status={order.code}
       value={order.status}
-      disabled={saving}
+      disabled={saving || !editable}
+      title={!editable ? (order.status === 'cancelled' ? 'Đơn đã huỷ' : 'Bạn chỉ có quyền xem') : undefined}
       onChange={change}
       style={{ padding: '6px 8px', fontSize: 12.5, width: 'auto' }}
     >
@@ -55,8 +68,81 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
   );
 }
 
+function PaymentCell({ order, onChanged }: { order: AdminOrder; onChanged: () => void }) {
+  const [saving, setSaving] = React.useState(false);
+  const state = labelOf(PAYMENT_STATUS, order.paymentStatus || 'unpaid');
+  const editable = canWrite('thanh-toan');
+
+  const update = async (next: string) => {
+    let ref = '';
+    if (next === 'paid') {
+      const input = window.prompt(
+        'Xác nhận đã thu ' + money(order.total) + ' cho đơn ' + order.code + '.\nMã giao dịch / ghi chú (có thể để trống):',
+        '',
+      );
+      if (input === null) return;
+      ref = input.trim();
+    } else if (next === 'refunded') {
+      const input = window.prompt('Đánh dấu đã hoàn tiền đơn ' + order.code + '.\nMã giao dịch hoàn / ghi chú:', '');
+      if (input === null) return;
+      ref = input.trim();
+    } else if (!window.confirm('Chuyển đơn ' + order.code + ' về "Chưa thu"?')) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await setOrderPayment(order.code, next, ref);
+      toast('Đã cập nhật thanh toán đơn ' + order.code, 'ok');
+      onChanged();
+    } catch (updateError) {
+      toast(errorMessage(updateError), 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="tiny">
+      <Chip tone={state.tone}>{state.label}</Chip>
+      <div className="muted" style={{ marginTop: 3 }}>{PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}</div>
+      {order.paymentStatus === 'paid' || order.paymentStatus === 'refunded' ? (
+        <div className="muted" title={order.paidBy ? 'Xác nhận bởi ' + order.paidBy : undefined}>
+          {(order.paidAt ? formatDate(order.paidAt, true) : '') + (order.paymentRef ? ' · ' + order.paymentRef : '')}
+        </div>
+      ) : null}
+      {editable ? (
+        <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
+            <button className="btn btn-ghost btn-sm" type="button" disabled={saving} data-pay={order.code} onClick={() => update('paid')}>
+              Xác nhận đã thu
+            </button>
+          ) : null}
+          {order.paymentStatus === 'paid' ? (
+            <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={() => update('refunded')}>
+              Hoàn tiền
+            </button>
+          ) : null}
+          {order.paymentStatus !== 'unpaid' ? (
+            <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={() => update('unpaid')}>
+              Bỏ xác nhận
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const PAYMENT_FILTERS: [string, string][] = [
+  ['', 'Mọi thanh toán'],
+  ['unpaid', 'Chưa thu'],
+  ['paid', 'Đã thu'],
+  ['refunded', 'Đã hoàn tiền'],
+];
+
 export function OrdersModule({ initialStatus = '' }: { initialStatus?: string }) {
   const [status, setStatus] = React.useState(initialStatus);
+  const [payment, setPayment] = React.useState('');
   const [input, setInput] = React.useState('');
   const [applied, setApplied] = React.useState('');
   const [page, setPage] = React.useState(1);
@@ -64,8 +150,8 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
 
-  const key = status + '|' + applied;
-  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied), [key]);
+  const key = status + '|' + applied + '|' + payment;
+  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment), [key]);
 
   React.useEffect(() => {
     if (!data) return;
@@ -81,7 +167,7 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const result = await fetchAdminOrders(next, status, applied);
+      const result = await fetchAdminOrders(next, status, applied, payment);
       setRows((current) => [...current, ...(result.orders || [])]);
       setPage(next);
       setHasMore(!!result.hasMore);
@@ -110,7 +196,9 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
             { key: 'phone', label: 'Điện thoại' },
             { key: 'address', label: 'Địa chỉ' },
             { key: 'total', label: 'Giá trị', type: 'number' },
-            { key: 'payment', label: 'Thanh toán' },
+            { key: 'payment', label: 'Hình thức' },
+            { key: 'paymentStatus', label: 'Thanh toán' },
+            { key: 'paymentRef', label: 'Mã giao dịch' },
             { key: 'status', label: 'Trạng thái' },
             { key: 'createdAt', label: 'Ngày' },
           ]}
@@ -121,6 +209,8 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
             address: order.address,
             total: order.total,
             payment: PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod,
+            paymentStatus: labelOf(PAYMENT_STATUS, order.paymentStatus || 'unpaid').label,
+            paymentRef: order.paymentRef || '',
             status: STATUS_MAP[order.status] ? STATUS_MAP[order.status].label : order.status,
             createdAt: formatDate(order.createdAt, true),
           }))}
@@ -131,7 +221,7 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
         <Kpi label="Doanh thu (bộ lọc)" value={compactMoney(data.summary.revenue)} tone="accent" icon="trending-up" />
         <Kpi label="Chờ xác nhận" value={data.summary.pending} tone="dark" icon="clock" />
         <Kpi label="Đang giao" value={data.summary.shipping} tone="blue" icon="truck" />
-        <Kpi label="Số đơn" value={data.total} icon="shopping-cart" />
+        <Kpi label="Chưa thu tiền" value={compactMoney(data.summary.unpaid || 0)} tone="dark" icon="wallet" />
       </div>
 
       <div className="adm-tabs">
@@ -143,6 +233,18 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
             {label}
           </button>
         ))}
+        <select
+          className="select"
+          id="adm-order-payment"
+          value={payment}
+          onChange={(event: any) => setPayment(event.target.value)}
+          style={{ marginLeft: 'auto', width: 'auto', padding: '6px 8px', fontSize: 12.5 }}
+          aria-label="Lọc theo thanh toán"
+        >
+          {PAYMENT_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
       </div>
 
       <section className="adm-panel adm-table-tight">
@@ -175,7 +277,9 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
                     <b>{money(order.total)}</b>
                     {order.commission ? <div className="tiny" style={{ color: 'var(--green-600)' }}>{'HH ' + money(order.commission)}</div> : null}
                   </td>
-                  <td className="tiny">{PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}</td>
+                  <td>
+                    <PaymentCell order={order} onChanged={reload} />
+                  </td>
                   <td>
                     <StatusSelect order={order} onChanged={(next) => patchRow(order.code, next)} />
                   </td>
@@ -191,6 +295,7 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
 
       <p className="adm-note">
         <Icon name="info" size={13} /> Khi đơn chuyển sang “Đã xác nhận” hoặc “Hoàn thành”, hệ thống tự cấp suất bảo hiểm cho các túi gạo hợp lệ của đơn.
+        Huỷ đơn tự nhập lại kho. Trạng thái thanh toán do kế toán xác nhận, độc lập với trạng thái giao hàng.
       </p>
     </>
   );

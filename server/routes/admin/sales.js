@@ -5,6 +5,37 @@ import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { STATUSES } from '../orders.js';
 import { activeProgram, issueForProgram } from '../../lib/insurance.js';
 
+const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
+
+/**
+ * Kế toán xác nhận thanh toán — tách khỏi trạng thái giao hàng: đơn COD "hoàn thành" chưa chắc
+ * tiền đã về, đơn chuyển khoản có thể đã thu trước khi giao. Lưu người xác nhận + mã giao dịch.
+ */
+async function updatePayment(request, env, code, guard) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const status = cleanText(body.status, 12);
+  if (!PAYMENT_STATUSES.includes(status)) return bad('Trạng thái thanh toán không hợp lệ');
+  const ref = cleanText(body.ref, 80);
+
+  const order = await env.DB.prepare('SELECT code, status, payment_status FROM orders WHERE code = ?').bind(code).first();
+  if (!order) return bad('Đơn hàng không tồn tại', 404);
+  if (status === 'paid' && order.status === 'cancelled') return bad('Đơn đã huỷ — không xác nhận thu tiền. Nếu khách đã trả, chọn "Đã hoàn tiền" sau khi hoàn.', 409);
+  if (status === 'refunded' && order.payment_status !== 'paid') return bad('Chỉ hoàn tiền được cho đơn đã thanh toán', 409);
+
+  const who = guard && guard.user ? guard.user.email : 'owner';
+  await env.DB.prepare(
+    'UPDATE orders SET payment_status = ?, paid_at = ?, payment_ref = ?, paid_by = ? WHERE code = ?',
+  ).bind(
+    status,
+    status === 'unpaid' ? null : nowSeconds(),
+    status === 'unpaid' ? null : ref || null,
+    status === 'unpaid' ? null : who,
+    code,
+  ).run();
+  return json({ ok: true, paymentStatus: status });
+}
+
 const SHIP_STATUSES = ['pending', 'picked', 'in_transit', 'delivered', 'returned', 'cancelled'];
 
 async function listOrders(request, env, url) {
@@ -15,6 +46,8 @@ async function listOrders(request, env, url) {
   const clauses = [];
   const binds = [];
   if (STATUSES.includes(status)) { clauses.push('status = ?'); binds.push(status); }
+  const payment = cleanText(url.searchParams.get('payment'), 12);
+  if (PAYMENT_STATUSES.includes(payment)) { clauses.push('payment_status = ?'); binds.push(payment); }
   if (q) { clauses.push('(code LIKE ? OR name LIKE ? OR phone LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 
@@ -25,7 +58,8 @@ async function listOrders(request, env, url) {
     env.DB.prepare(
       `SELECT COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total ELSE 0 END),0) AS revenue,
               COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END),0) AS pending,
-              COALESCE(SUM(CASE WHEN status = 'shipping' THEN 1 ELSE 0 END),0) AS shipping
+              COALESCE(SUM(CASE WHEN status = 'shipping' THEN 1 ELSE 0 END),0) AS shipping,
+              COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'unpaid' THEN total ELSE 0 END),0) AS unpaid
        FROM orders WHERE ${where}`,
     ).bind(...binds).first(),
   ]);
@@ -34,13 +68,16 @@ async function listOrders(request, env, url) {
   return json({
     orders: (rows.results || []).map((o) => ({
       code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
-      paymentMethod: o.payment_method, status: o.status, createdAt: o.created_at,
+      paymentMethod: o.payment_method, paymentStatus: o.payment_status || 'unpaid',
+      paidAt: o.paid_at || null, paymentRef: o.payment_ref || '', paidBy: o.paid_by || '',
+      status: o.status, createdAt: o.created_at,
       commission: o.commission || 0, refCode: o.ref_code || '',
     })),
     summary: {
       revenue: Number((sumRow && sumRow.revenue) || 0),
       pending: Number((sumRow && sumRow.pending) || 0),
       shipping: Number((sumRow && sumRow.shipping) || 0),
+      unpaid: Number((sumRow && sumRow.unpaid) || 0),
     },
     total,
     page,
@@ -54,8 +91,53 @@ async function updateOrderStatus(request, env, code) {
   const status = cleanText(body.status, 20);
   if (!STATUSES.includes(status)) return bad('Trạng thái không hợp lệ');
 
-  const result = await env.DB.prepare('UPDATE orders SET status = ? WHERE code = ?').bind(status, code).run();
-  if (!result.meta || result.meta.changes === 0) return bad('Đơn hàng không tồn tại', 404);
+  const order = await env.DB.prepare('SELECT id, status FROM orders WHERE code = ?').bind(code).first();
+  if (!order) return bad('Đơn hàng không tồn tại', 404);
+  if (order.status === status) return json({ ok: true, status, issued: 0, restocked: 0 });
+  // Đơn đã huỷ là trạng thái cuối: hàng đã nhập lại kho, mở lại sẽ làm lệch tồn kho.
+  if (order.status === 'cancelled') return bad('Đơn đã huỷ không thể mở lại. Vui lòng tạo đơn mới.', 409);
+
+  let restocked = 0;
+  let voidedPolicies = 0;
+  if (status === 'cancelled') {
+    // Huỷ đơn → trả hàng về kho + ghi sổ kho, trong MỘT giao dịch. Mã phiếu kho cố định theo
+    // (đơn, dòng hàng) nên hai lần bấm huỷ cùng lúc không thể nhập lại kho hai lần: lần thứ hai
+    // vướng khoá chính và cả giao dịch bị huỷ.
+    const { results: items } = await env.DB.prepare(
+      'SELECT id, product_id, qty FROM order_items WHERE order_id = ?',
+    ).bind(order.id).all();
+    const statements = [
+      env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?').bind(status, code, order.status),
+    ];
+    for (const item of items || []) {
+      statements.push(
+        env.DB.prepare('UPDATE products SET stock = stock + ?, sold = GREATEST(sold - ?, 0) WHERE id = ?')
+          .bind(item.qty, item.qty, item.product_id),
+        env.DB.prepare(
+          `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
+           SELECT ?, id, name, 'cancel', ?, stock, ?, ? FROM products WHERE id = ?`,
+        ).bind('cancel-' + item.id, item.qty, 'Huỷ đơn ' + code + ' — nhập lại kho', nowSeconds(), item.product_id),
+      );
+      restocked += Number(item.qty) || 0;
+    }
+    // Suất bảo hiểm của đơn huỷ mà khách CHƯA kích hoạt → huỷ theo (suất đã kích hoạt giữ nguyên để xử lý tay).
+    statements.push(
+      env.DB.prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE order_code = ? AND status = 'issued'").bind(code),
+    );
+    try {
+      const results = await env.DB.batch(statements);
+      const last = results && results[results.length - 1];
+      voidedPolicies = Number((last && last.meta && last.meta.changes) || 0);
+    } catch (error) {
+      const msg = String((error && error.message) || '');
+      if (/duplicate|unique|already exists/i.test(msg)) return bad('Đơn hàng đã được huỷ trước đó', 409);
+      throw error;
+    }
+  } else {
+    const result = await env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?')
+      .bind(status, code, order.status).run();
+    if (!result.meta || result.meta.changes === 0) return bad('Đơn hàng vừa được người khác cập nhật, vui lòng tải lại', 409);
+  }
 
   await cacheDel(env, CACHE_KEYS);
 
@@ -74,7 +156,7 @@ async function updateOrderStatus(request, env, code) {
     }
   }
 
-  return json({ ok: true, status, issued });
+  return json({ ok: true, status, issued, restocked, voidedPolicies });
 }
 
 async function listCustomers(request, env, url) {
@@ -232,10 +314,13 @@ async function updateShipment(request, env, id) {
   return json({ ok: true, status });
 }
 
-export async function handle(request, env, segments, url) {
+export async function handle(request, env, segments, url, guard) {
   if (segments[0] === 'orders') {
     if (!segments[1] && request.method === 'GET') return listOrders(request, env, url);
-    if (segments[1] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1]);
+    if (segments[1] && segments[2] === 'payment' && request.method === 'PATCH') {
+      return updatePayment(request, env, segments[1], guard);
+    }
+    if (segments[1] && !segments[2] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1]);
   }
 
   if (segments[0] === 'customers' && !segments[1] && request.method === 'GET') {

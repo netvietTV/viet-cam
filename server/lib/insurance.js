@@ -62,18 +62,23 @@ export async function issueForProgram(env, programId) {
     return { ok: true, created: 0, skipped: 0, note: 'Chương trình đã hết thời gian.' };
   }
 
+  const minBagKg = Number(program.min_bag_kg || 0);
   const [usedRow, budgetRow, orderRes, existingRes, agentRes] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
     env.DB.prepare('SELECT COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
     env.DB.prepare(
+      // Chỉ đếm túi đạt khối lượng tối thiểu của chương trình (min_bag_kg). Sản phẩm chưa khai báo
+      // khối lượng KHÔNG được tính khi chương trình có điều kiện kg — thà thiếu suất còn hơn cấp sai.
       `SELECT o.code AS order_code, o.id AS order_id, o.name, o.phone, o.email, o.ref_code,
-              COALESCE(SUM(i.qty),0) AS bags, MIN(i.name) AS product_name
+              COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags,
+              MIN(i.name) AS product_name
        FROM orders o JOIN order_items i ON i.order_id = o.id
+       LEFT JOIN products p ON p.id = i.product_id
        WHERE o.status IN ('confirmed','shipping','completed')
        GROUP BY o.id
        ORDER BY o.created_at DESC
        LIMIT ?`,
-    ).bind(MAX_ORDERS_PER_RUN).all(),
+    ).bind(minBagKg, minBagKg, MAX_ORDERS_PER_RUN).all(),
     env.DB.prepare('SELECT order_code, COUNT(*) AS n FROM insurance_policies WHERE program_id = ? GROUP BY order_code')
       .bind(program.id).all(),
     env.DB.prepare('SELECT code FROM agents').all(),

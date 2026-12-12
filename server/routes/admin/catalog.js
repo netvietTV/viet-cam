@@ -24,6 +24,8 @@ function productPayload(body) {
     short: cleanText(body.short, 300),
     description: cleanText(body.description, 4000),
     stock,
+    // Khối lượng tịnh một đơn vị (kg) — dùng cho điều kiện bảo hiểm "túi từ X kg". Trống = chưa khai báo.
+    weightKg: (() => { const w = number(body.weightKg, 0); return w > 0 && w <= 1000 ? Math.round(w * 100) / 100 : null; })(),
     // 1 = hiển thị trên cửa hàng, 0 = ẩn. Không gửi → giữ mặc định (tạo mới: hiển thị).
     active: body.active === undefined || body.active === null ? 1 : body.active === false || Number(body.active) === 0 ? 0 : 1,
   };
@@ -61,6 +63,7 @@ async function listProducts(request, env, url) {
       price: p.price, priceOld: p.price_old, flashPrice: p.flash_price, thumb: p.thumb,
       stock: p.stock, sold: p.sold, active: p.active !== 0, badge: p.badge || '',
       short: p.short || '', description: p.description || '',
+      weightKg: p.weight_kg === null || p.weight_kg === undefined ? null : Number(p.weight_kg),
     })),
     total,
     counts: { all, active: shown, hidden: all - shown },
@@ -88,12 +91,12 @@ async function createProduct(request, env) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO products (id, slug, name, category_slug, brand, price, price_old, flash_price, is_flash,
-        thumb, images, badge, short, description, sold, rating, review_count, stock, active, sort_index, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,5,0,?,?,?,?)`,
+        thumb, images, badge, short, description, sold, rating, review_count, stock, active, sort_index, created_at, weight_kg)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,5,0,?,?,?,?,?)`,
     ).bind(
       id, id, data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice, data.isFlash,
       data.thumb, JSON.stringify([data.thumb]), data.badge, data.short, data.description || data.short,
-      data.stock, data.active, Number((maxRow && maxRow.m) || 0) + 1, now,
+      data.stock, data.active, Number((maxRow && maxRow.m) || 0) + 1, now, data.weightKg,
     ),
     env.DB.prepare(
       `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
@@ -131,14 +134,15 @@ async function updateProduct(request, env, id, url) {
     description: body.description !== undefined ? body.description : existing.description,
     stock: body.stock !== undefined ? body.stock : existing.stock,
     active: body.active !== undefined ? body.active : existing.active,
+    weightKg: body.weightKg !== undefined ? body.weightKg : existing.weight_kg,
   });
 
   await env.DB.prepare(
     `UPDATE products SET name = ?, category_slug = ?, brand = ?, price = ?, price_old = ?, flash_price = ?,
-      is_flash = ?, thumb = ?, badge = ?, short = ?, description = ?, stock = ?, active = ? WHERE id = ?`,
+      is_flash = ?, thumb = ?, badge = ?, short = ?, description = ?, stock = ?, active = ?, weight_kg = ? WHERE id = ?`,
   ).bind(
     data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice,
-    data.isFlash, data.thumb, data.badge, data.short, data.description, data.stock, data.active, id,
+    data.isFlash, data.thumb, data.badge, data.short, data.description, data.stock, data.active, data.weightKg, id,
   ).run();
 
   await cacheDel(env, CACHE_KEYS);
@@ -258,19 +262,29 @@ async function adjustStock(request, env) {
   const delta = next - current;
   if (kind !== 'adjust' && qty === 0) return bad('Số lượng phải lớn hơn 0');
 
-  await env.DB.batch([
-    env.DB.prepare('UPDATE products SET stock = ? WHERE id = ?').bind(next, productId),
-    env.DB.prepare(
-      `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
-       VALUES (?,?,?,?,?,?,?,?)`,
-    ).bind(
-      crypto.randomUUID(), productId, product.name, kind, delta, next,
-      cleanText(body.note, 200) || (kind === 'adjust' ? 'Điều chỉnh tồn kho' : ''), nowSeconds(),
-    ),
-  ]);
+  // Nhập / xuất cộng trừ TƯƠNG ĐỐI trên DB (không ghi đè bằng số đã đọc) để không làm mất các đơn
+  // bán ra xen giữa lúc đọc và lúc ghi; kiểm kê (adjust) mới đặt số tuyệt đối.
+  const note = cleanText(body.note, 200) || (kind === 'adjust' ? 'Điều chỉnh tồn kho' : '');
+  try {
+    await env.DB.batch([
+      kind === 'adjust'
+        ? env.DB.prepare('UPDATE products SET stock = ? WHERE id = ?').bind(next, productId)
+        : env.DB.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').bind(delta, productId),
+      env.DB.prepare(
+        `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
+         SELECT ?, id, name, ?, ?, stock, ?, ? FROM products WHERE id = ?`,
+      ).bind(crypto.randomUUID(), kind, delta, note, nowSeconds(), productId),
+    ]);
+  } catch (error) {
+    if (/products_stock_nonneg|check constraint/i.test(String((error && error.message) || ''))) {
+      return bad('Không đủ tồn kho để xuất (vừa có đơn bán ra). Vui lòng tải lại và thử lại.', 409);
+    }
+    throw error;
+  }
 
+  const after = await env.DB.prepare('SELECT stock FROM products WHERE id = ?').bind(productId).first();
   await cacheDel(env, CACHE_KEYS);
-  return json({ ok: true, stock: next, delta });
+  return json({ ok: true, stock: Number((after && after.stock) || 0), delta });
 }
 
 export async function handle(request, env, segments) {

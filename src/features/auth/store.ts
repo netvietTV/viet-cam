@@ -40,7 +40,14 @@ export async function refreshSession(force = false): Promise<SessionState> {
   let next: SessionState;
   try {
     const data = await authService.fetchMe();
-    next = { user: data.user || null, isAdmin: !!data.isAdmin, loaded: true };
+    next = {
+      user: data.user || null,
+      isAdmin: !!data.isAdmin,
+      loaded: true,
+      role: data.role,
+      roleLabel: data.roleLabel,
+      permissions: data.permissions || {},
+    };
   } catch (_) {
     next = { user: null, isAdmin: false, loaded: true };
   }

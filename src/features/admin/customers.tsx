@@ -104,7 +104,7 @@ export function CustomersModule() {
                   <td>
                     <div className="bold" style={{ fontSize: 12.5 }}>{customer.name}</div>
                     <div className="tiny muted">
-                      {customer.role === 'admin' ? 'Quản trị' : customer.isAffiliate ? 'CTV · ' + customer.tier : 'Khách lẻ'}
+                      {customer.role !== 'customer' ? 'Nhân viên' : customer.isAffiliate ? 'CTV · ' + customer.tier : 'Khách lẻ'}
                       {customer.refCode ? ' · ' + customer.refCode : ''}
                     </div>
                   </td>

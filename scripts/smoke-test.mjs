@@ -134,6 +134,78 @@ try {
   check('export có bảng orders', dump && dump.tables && Array.isArray(dump.tables.orders));
   check('export không lộ password_hash', dump && dump.tables && !(dump.tables.app_users || []).some((u) => 'password_hash' in u));
 
+  // ---------- thanh toán ----------
+  await call('kế toán xác nhận đã thu', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid', ref: 'SMOKE-CK' });
+  const paidList = await call('lọc đơn đã thu', 'GET', '/admin/orders?payment=paid&q=' + orderCode);
+  check('đơn hiện trong bộ lọc "Đã thu"', (paidList.orders || []).some((o) => o.code === orderCode && o.paymentRef === 'SMOKE-CK'));
+  await call('bỏ xác nhận thanh toán', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'unpaid' });
+  await call('hoàn tiền khi chưa thu bị chặn', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'refunded' }, { expect: [409] });
+
+  // ---------- kho: bán ghi sổ, huỷ nhập lại ----------
+  const saleRows = await sql`SELECT qty FROM inventory_movements WHERE kind = 'sale' AND note = ${'Bán theo đơn ' + orderCode}`;
+  check('bán hàng ghi sổ kho', saleRows.length === 1 && Number(saleRows[0].qty) === -2, JSON.stringify(saleRows));
+  const [{ stock: before }] = await sql`SELECT stock FROM products WHERE id = ${productId}`;
+  const cancel = await call('huỷ đơn', 'PATCH', '/admin/orders/' + orderCode, { status: 'cancelled' });
+  const [{ stock: after }] = await sql`SELECT stock FROM products WHERE id = ${productId}`;
+  check('huỷ đơn nhập lại kho', Number(after) === Number(before) + 2 && cancel.restocked === 2, before + ' → ' + after);
+  const cancelRows = await sql`SELECT qty FROM inventory_movements WHERE kind = 'cancel' AND product_id = ${productId}`;
+  check('huỷ đơn ghi sổ kho', cancelRows.length === 1 && Number(cancelRows[0].qty) === 2);
+  await call('mở lại đơn đã huỷ bị chặn', 'PATCH', '/admin/orders/' + orderCode, { status: 'confirmed' }, { expect: [409] });
+  const voided = await sql`SELECT COUNT(*)::int AS n FROM insurance_policies WHERE order_code = ${orderCode} AND status = 'issued'`;
+  check('suất BH chưa kích hoạt của đơn huỷ bị huỷ theo', voided[0].n === 0);
+
+  // ---------- chống bán vượt tồn ----------
+  await call('kiểm kê còn 1 túi', 'POST', '/admin/inventory', { productId, kind: 'adjust', qty: 1, note: 'smoke' });
+  const buyOne = (key) => fetch(BASE + '/api/orders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({
+      items: [{ id: productId, qty: 1 }], name: 'Smoke Test', phone: '0900000000', email,
+      province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi',
+      shipping: 'standard', payment: 'cod', idempotencyKey: key,
+    }),
+  }).then((r) => r.status);
+  const race = await Promise.all([buyOne('smoke-race1-' + run), buyOne('smoke-race2-' + run), buyOne('smoke-race3-' + run)]);
+  const [{ stock: raceStock }] = await sql`SELECT stock FROM products WHERE id = ${productId}`;
+  check('3 khách mua túi cuối cùng lúc → chỉ 1 đơn', race.filter((s) => s === 201).length === 1 && Number(raceStock) === 0, race.join(',') + ' stock=' + raceStock);
+
+  // ---------- phân quyền theo bộ phận ----------
+  const adminToken = token;
+  const me = await call('admin /auth/me', 'GET', '/auth/me');
+  check('admin có quyền nhân viên', me.permissions && me.permissions['nhan-vien'] === 'w');
+  const staffEmail = 'smoke-' + run + '-kho@test.local';
+  const newStaff = await call('tạo tài khoản kho', 'POST', '/admin/staff', { email: staffEmail, name: 'Kho Smoke', phone: '0900000002', role: 'warehouse' });
+  check('tạo nhân viên trả mật khẩu 1 lần', newStaff.password && newStaff.password.length >= 10);
+  await call('tạo trùng email nhân viên → 409', 'POST', '/admin/staff', { email: staffEmail, name: 'X', role: 'sales' }, { expect: [409] });
+  await call('admin tự khoá chính mình bị chặn', 'PATCH', '/admin/staff/' + me.user.id, { status: 'locked' }, { expect: [409] });
+
+  const staffLogin = await call('nhân viên kho đăng nhập', 'POST', '/auth/login', { email: staffEmail, password: newStaff.password }, { auth: false });
+  token = staffLogin.token;
+  const staffMe = await call('kho /auth/me', 'GET', '/auth/me');
+  check('kho: quyền tồn kho = thao tác, đơn hàng = chỉ xem', staffMe.isAdmin && staffMe.permissions['ton-kho'] === 'w' && staffMe.permissions['don-hang'] === 'r' && !staffMe.permissions['nhan-vien']);
+  await call('kho xem tồn kho', 'GET', '/admin/inventory');
+  await call('kho nhập kho', 'POST', '/admin/inventory', { productId, kind: 'import', qty: 5, note: 'smoke kho' });
+  await call('kho xem đơn hàng', 'GET', '/admin/orders');
+  await call('kho đổi trạng thái đơn → 403', 'PATCH', '/admin/orders/' + orderCode, { status: 'completed' }, { expect: [403] });
+  await call('kho xác nhận thanh toán → 403', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid' }, { expect: [403] });
+  await call('kho xem nhân viên → 403', 'GET', '/admin/staff', undefined, { expect: [403] });
+  await call('kho tải sao lưu → 403', 'GET', '/admin/export', undefined, { expect: [403] });
+
+  token = adminToken;
+  const denied = await call('admin xem nhật ký bị từ chối', 'GET', '/admin/audit?denied=1&q=' + encodeURIComponent(staffEmail));
+  check('nhật ký ghi thao tác bị từ chối của kho', (denied.logs || []).length >= 3, JSON.stringify(denied).slice(0, 140));
+  const okLogs = await call('admin xem nhật ký', 'GET', '/admin/audit?q=' + encodeURIComponent(staffEmail));
+  check('nhật ký ghi đăng nhập + nhập kho', (okLogs.logs || []).some((l) => l.module === 'auth') && (okLogs.logs || []).some((l) => l.module === 'inventory' && l.status === 200));
+  let tamperBlocked = false;
+  try { await sql`UPDATE audit_logs SET summary = 'sửa' WHERE actor_email = ${staffEmail}`; } catch (_) { tamperBlocked = true; }
+  check('không sửa được nhật ký (kể cả bằng SQL)', tamperBlocked);
+
+  const staffId = newStaff.staff && newStaff.staff.id;
+  await call('khoá tài khoản kho', 'PATCH', '/admin/staff/' + staffId, { status: 'locked' });
+  token = staffLogin.token;
+  await call('token cũ của tài khoản bị khoá hết hiệu lực', 'GET', '/admin/inventory', undefined, { expect: [401] });
+  await call('tài khoản bị khoá không đăng nhập được', 'POST', '/auth/login', { email: staffEmail, password: newStaff.password }, { expect: [403], auth: false });
+  token = adminToken;
+
   // ---------- giới hạn tần suất ----------
   let blocked = false;
   for (let i = 0; i < 12 && !blocked; i++) {

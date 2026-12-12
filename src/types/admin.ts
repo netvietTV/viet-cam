@@ -68,6 +68,7 @@ export interface AdminProduct {
   badge: string;
   short: string;
   description: string;
+  weightKg: number | null;
 }
 
 export interface AdminProductsResponse {
@@ -127,6 +128,10 @@ export interface AdminOrder {
   address: string;
   total: number;
   paymentMethod: string;
+  paymentStatus: string;
+  paidAt: number | null;
+  paymentRef: string;
+  paidBy: string;
   status: string;
   createdAt: number;
   commission: number;
@@ -135,7 +140,57 @@ export interface AdminOrder {
 
 export interface AdminOrdersResponse {
   orders: AdminOrder[];
-  summary: { revenue: number; pending: number; shipping: number };
+  summary: { revenue: number; pending: number; shipping: number; unpaid: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// -------------------------------------------------------------- nhân viên & nhật ký
+
+export interface StaffMember {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  role: string;
+  roleLabel: string;
+  status: 'active' | 'locked';
+  createdAt: number;
+  lastActiveAt: number | null;
+}
+
+export interface StaffRole {
+  key: string;
+  label: string;
+  permissions: Record<string, 'r' | 'w'>;
+}
+
+export interface StaffResponse {
+  staff: StaffMember[];
+  roles: StaffRole[];
+  modules: string[];
+}
+
+export interface AuditLog {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  actorRole: string;
+  actorRoleLabel: string;
+  module: string;
+  action: string;
+  target: string;
+  summary: string;
+  detail: string;
+  ip: string;
+  status: number;
+  createdAt: number;
+}
+
+export interface AuditResponse {
+  logs: AuditLog[];
+  modules: string[];
   total: number;
   page: number;
   hasMore: boolean;
@@ -279,6 +334,7 @@ export interface InsuranceProgram {
   benefitAmount: number;
   durationDays: number;
   minBags: number;
+  minBagKg: number;
   startsAt: number;
   endsAt: number;
   terms: string;

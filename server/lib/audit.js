@@ -1,0 +1,110 @@
+// Nhật ký thao tác (audit trail) — ai, lúc nào, làm gì, trên đối tượng nào.
+//
+// Ghi TỰ ĐỘNG ở router quản trị cho mọi request thay đổi dữ liệu (POST/PATCH/PUT/DELETE), kể cả
+// request bị từ chối vì thiếu quyền — để phát hiện người cố làm việc ngoài phạm vi. Bảng audit_logs
+// chỉ cho thêm (trigger Postgres chặn UPDATE/DELETE), không có API sửa/xoá.
+
+import { clientIp } from './http.js';
+
+const SENSITIVE_KEYS = /password|passwd|token|secret|salt|hash/i;
+const MAX_DETAIL = 4000;
+
+const MODULE_LABELS = {
+  products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
+  customers: 'Khách hàng', shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá',
+  content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
+  premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
+  export: 'Sao lưu', auth: 'Đăng nhập',
+};
+
+const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
+
+/** Bỏ mật khẩu / token khỏi dữ liệu trước khi lưu, cắt ngắn chuỗi dài. */
+export function sanitize(value, depth = 0) {
+  if (value === null || value === undefined) return value;
+  if (depth > 4) return '…';
+  if (Array.isArray(value)) return value.slice(0, 50).map((item) => sanitize(item, depth + 1));
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = SENSITIVE_KEYS.test(key) ? '***' : sanitize(item, depth + 1);
+    }
+    return out;
+  }
+  if (typeof value === 'string' && value.length > 300) return value.slice(0, 300) + '…';
+  return value;
+}
+
+/** Câu mô tả riêng cho các thao tác hay gặp: "<module> <METHOD> <có id?>". */
+const SPECIFIC = {
+  'products POST': 'Thêm sản phẩm',
+  'products PATCH id': 'Sửa sản phẩm',
+  'upload POST': 'Tải ảnh lên',
+  'inventory POST': 'Nhập / xuất / kiểm kê kho',
+  'orders PATCH id': 'Đổi trạng thái đơn',
+  'shipments POST': 'Tạo vận đơn',
+  'shipments PATCH id': 'Cập nhật vận đơn',
+  'campaigns POST': 'Tạo chiến dịch',
+  'campaigns PATCH id': 'Sửa chiến dịch',
+  'vouchers PATCH id': 'Sửa mã giảm giá',
+  'content PATCH id': 'Sửa nội dung',
+  'programs POST': 'Tạo chương trình bảo hiểm',
+  'programs PATCH id': 'Sửa chương trình bảo hiểm',
+  'policies PATCH id': 'Sửa suất bảo hiểm',
+  'agents POST': 'Thêm đại lý',
+  'agents PATCH id': 'Sửa đại lý',
+  'reconciliations POST': 'Tạo phiếu đối soát',
+  'reconciliations PATCH id': 'Cập nhật đối soát',
+  'staff POST': 'Thêm nhân viên',
+  'staff PATCH id': 'Cập nhật nhân viên',
+  'export GET': 'Tải bản sao lưu dữ liệu',
+};
+
+export function describe(method, rest, url) {
+  const head = rest[0] || '';
+  const label = MODULE_LABELS[head] || head;
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr'].includes(part)).join('/');
+  let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
+  if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
+  if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
+  if (head === 'programs' && rest[2] === 'issue') summary = 'Cấp suất bảo hiểm';
+  if (head === 'policies' && rest[2] === 'qr') summary = 'Tạo lại mã QR';
+  if (head === 'premiums' && rest[1] === 'pay') summary = 'Ghi nhận thanh toán phí bảo hiểm';
+  if (head === 'orders' && rest[2] === 'payment') summary = 'Cập nhật thanh toán đơn';
+  if (head === 'staff' && rest[2] === 'reset-password') summary = 'Đặt lại mật khẩu nhân viên';
+  if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
+  const action = summary;
+  if (target && !['pay'].includes(target)) summary += ' ' + target;
+  return { module: head || 'admin', action, target, summary };
+}
+
+/**
+ * Ghi một dòng nhật ký. Không bao giờ ném lỗi ra ngoài: hỏng nhật ký không được làm hỏng
+ * nghiệp vụ, nhưng được log ra console để vận hành phát hiện.
+ */
+export async function writeAudit(env, request, entry) {
+  try {
+    const actor = entry.actor || null;
+    let detail = entry.detail === undefined ? null : JSON.stringify(sanitize(entry.detail));
+    if (detail && detail.length > MAX_DETAIL) detail = detail.slice(0, MAX_DETAIL) + '…';
+    await env.DB.prepare(
+      `INSERT INTO audit_logs (id, actor_id, actor_email, actor_role, module, action, target, summary, detail, ip, status, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(
+      crypto.randomUUID(),
+      actor ? actor.id : null,
+      actor ? actor.email : entry.email || null,
+      actor ? actor.role : null,
+      entry.module,
+      entry.action,
+      entry.target || null,
+      String(entry.summary || '').slice(0, 300),
+      detail,
+      clientIp(request) || null,
+      entry.status || 200,
+      Math.floor(Date.now() / 1000),
+    ).run();
+  } catch (error) {
+    console.error('[audit] write failed: ' + String((error && error.message) || error));
+  }
+}

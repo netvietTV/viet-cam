@@ -37,6 +37,7 @@ function ProgramForm({
     benefitAmount: program ? String(program.benefitAmount) : '30000000',
     durationDays: program ? String(program.durationDays) : '30',
     minBags: program ? String(program.minBags) : '1',
+    minBagKg: program ? String(program.minBagKg || 0) : '0',
     terms: program ? program.terms : '',
   });
   const [error, setError] = React.useState('');
@@ -61,6 +62,7 @@ function ProgramForm({
       benefitAmount: Number(form.benefitAmount),
       durationDays: Number(form.durationDays),
       minBags: Number(form.minBags),
+      minBagKg: Number(form.minBagKg) || 0,
       terms: form.terms.trim(),
     };
     try {
@@ -142,6 +144,14 @@ function ProgramForm({
         <div className="field">
           <label htmlFor="pg-minbags">Số túi tối thiểu / đơn</label>
           <input className="input" id="pg-minbags" type="number" min={1} {...field('minBags')} />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="pg-minkg">Khối lượng tối thiểu mỗi túi (kg)</label>
+        <input className="input" id="pg-minkg" type="number" min={0} step="0.5" {...field('minBagKg')} />
+        <div className="tiny muted">
+          0 = túi nào cũng được tính một suất. Ví dụ nhập 5 → chỉ túi từ 5kg trở lên được cấp suất; sản phẩm
+          chưa khai báo khối lượng sẽ không được tính.
         </div>
       </div>
       <div className="field">

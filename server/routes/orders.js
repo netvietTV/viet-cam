@@ -1,3 +1,4 @@
+import { can } from '../lib/roles.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser } from '../lib/auth.js';
 
@@ -47,6 +48,8 @@ function formatOrder(row, items) {
     discount: row.discount,
     total: row.total,
     paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status || 'unpaid',
+    paidAt: row.paid_at || null,
     status: row.status,
     voucherCode: row.voucher_code || '',
     commission: row.commission || 0,
@@ -168,9 +171,19 @@ async function createOrder(request, env) {
         'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty) VALUES (?,?,?,?,?,?,?)',
       ).bind(crypto.randomUUID(), id, line.id, line.name, line.thumb, line.price, line.qty),
     ),
+    // Trừ kho KHÔNG kèm điều kiện "stock >= qty": ràng buộc CHECK (stock >= 0) trong DB làm cả giao
+    // dịch thất bại khi hai khách cùng mua túi cuối — trước đây lệnh UPDATE chỉ "không trừ được"
+    // nhưng đơn vẫn được tạo (bán vượt tồn kho).
     ...lines.map((line) =>
-      env.DB.prepare('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ? AND stock >= ?')
-        .bind(line.qty, line.qty, line.id, line.qty),
+      env.DB.prepare('UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ?')
+        .bind(line.qty, line.qty, line.id),
+    ),
+    // Ghi sổ kho cho mỗi dòng hàng bán ra → sổ nhập/xuất luôn khớp với tồn kho.
+    ...lines.map((line) =>
+      env.DB.prepare(
+        `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
+         SELECT ?, id, name, 'sale', ?, stock, ?, ? FROM products WHERE id = ?`,
+      ).bind(crypto.randomUUID(), -line.qty, 'Bán theo đơn ' + code, createdAt, line.id),
     ),
   ];
 
@@ -185,6 +198,9 @@ async function createOrder(request, env) {
         return json({ order: formatOrder(existing, grouped[existing.id] || []), duplicate: true });
       }
     }
+    if (/products_stock_nonneg|check constraint/i.test(msg)) {
+      return bad('Một sản phẩm trong giỏ vừa hết hàng. Vui lòng kiểm tra lại giỏ hàng.', 409);
+    }
     console.error('[orders] create failed', msg);
     return bad('Không tạo được đơn hàng, vui lòng thử lại', 500);
   }
@@ -192,7 +208,7 @@ async function createOrder(request, env) {
   const order = {
     id, code, name, phone, email, address, note,
     subtotal, shippingFee, discount, total,
-    paymentMethod: payment, status: 'pending',
+    paymentMethod: payment, paymentStatus: 'unpaid', status: 'pending',
     voucherCode: voucher.ok ? voucher.code : '',
     commission, createdAt,
     items: lines.map((l) => ({ productId: l.id, name: l.name, thumb: l.thumb, price: l.price, qty: l.qty })),
@@ -232,7 +248,7 @@ async function orderDetail(request, env, code) {
 
   const row = await env.DB.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first();
   if (!row) return bad('Không tìm thấy đơn hàng', 404);
-  if (row.user_id !== user.id && user.role !== 'admin' && !isOwner(env)) {
+  if (row.user_id !== user.id && !can(user.role, 'don-hang', 'r') && !isOwner(env)) {
     return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
   const grouped = await itemsFor(env, [row.id]);

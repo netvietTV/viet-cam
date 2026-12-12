@@ -1,4 +1,4 @@
-// Khung trang quản trị — sidebar 14 phân hệ + topbar. Mỗi phân hệ có đường dẫn riêng
+// Khung trang quản trị — sidebar các phân hệ (lọc theo quyền của chức vụ) + topbar. Mỗi phân hệ có đường dẫn riêng
 // (/admin, /admin/san-pham, /admin/don-hang?status=pending…) để deep-link được.
 // Nội dung từng phân hệ nằm ở src/features/admin/*.
 
@@ -21,6 +21,11 @@ import { QrModule } from '../features/admin/qr.tsx';
 import { PremiumsModule } from '../features/admin/premiums.tsx';
 import { ReconciliationModule } from '../features/admin/reconciliation.tsx';
 import { ReportsModule } from '../features/admin/reports.tsx';
+import { StaffModule } from '../features/admin/staff.tsx';
+import { AuditModule } from '../features/admin/audit.tsx';
+import { BackupModule } from '../features/admin/backup.tsx';
+import { getSession } from '../features/auth/store.ts';
+import { canRead, permissionOf } from './perms.ts';
 import type { PublicUser } from '../types/index.ts';
 
 interface ModuleDef {
@@ -52,9 +57,12 @@ const MODULES: ModuleDef[] = [
   { key: 'phi-bao-hiem', label: 'Phí bảo hiểm', icon: 'receipt', group: 'Bảo hiểm', render: () => <PremiumsModule /> },
   { key: 'doi-soat', label: 'Đối soát', icon: 'scale', group: 'Tài chính', render: () => <ReconciliationModule /> },
   { key: 'bao-cao', label: 'Báo cáo', icon: 'table', group: 'Tài chính', render: () => <ReportsModule /> },
+  { key: 'nhan-vien', label: 'Nhân viên & phân quyền', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
+  { key: 'nhat-ky', label: 'Nhật ký thao tác', icon: 'scroll-text', group: 'Hệ thống', render: () => <AuditModule /> },
+  { key: 'sao-luu', label: 'Sao lưu dữ liệu', icon: 'database-backup', group: 'Hệ thống', render: () => <BackupModule /> },
 ];
 
-const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính'];
+const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính', 'Hệ thống'];
 
 export function moduleHref(key: string): string {
   return key === 'dashboard' ? '/admin' : '/admin/' + key;
@@ -71,8 +79,14 @@ interface ShellProps {
 }
 
 export function AdminShell({ moduleKey, query, user }: ShellProps) {
-  const currentKey = isModuleKey(moduleKey) ? moduleKey : 'dashboard';
-  const current = MODULES.find((module) => module.key === currentKey) || MODULES[0];
+  // Chỉ hiện phân hệ mà chức vụ được xem. Mở thẳng link của phân hệ không có quyền → báo rõ.
+  const visible = MODULES.filter((module) => canRead(module.key));
+  const requestedKey = isModuleKey(moduleKey) ? moduleKey : 'dashboard';
+  const allowed = canRead(requestedKey);
+  const current = (allowed ? MODULES.find((module) => module.key === requestedKey) : null) || visible[0] || MODULES[0];
+  const currentKey = current.key;
+  const readOnly = allowed && permissionOf(currentKey) === 'r';
+  const roleLabel = getSession().roleLabel || '';
 
   const onLogout = () => {
     logout();
@@ -92,7 +106,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
 
         <div className="adm-nav-wrap">
           {GROUPS.map((group) => {
-            const items = MODULES.filter((module) => module.group === group);
+            const items = visible.filter((module) => module.group === group);
             if (!items.length) return null;
             return (
               <React.Fragment key={group}>
@@ -130,7 +144,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           <div>
             <h1>{current.label}</h1>
             <div className="crumb">
-              {'Quản trị · ' + current.group + ' · ' + (user ? user.email : 'quản trị viên')}
+              {'Quản trị · ' + current.group + ' · ' + (user ? user.email : 'quản trị viên') + (roleLabel ? ' (' + roleLabel + ')' : '')}
             </div>
           </div>
           <div className="adm-toolbar">
@@ -140,8 +154,21 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           </div>
         </header>
 
-        <div className="adm-body" id={'view-' + current.key}>
-          {current.render(query)}
+        <div className={'adm-body' + (readOnly ? ' adm-ro' : '')} id={'view-' + current.key}>
+          {!allowed ? (
+            <div className="adm-readonly" role="alert" id="adm-denied">
+              <Icon name="lock" size={14} /> Tài khoản của bạn không có quyền truy cập mục này. Đang hiển thị “{current.label}”.
+            </div>
+          ) : readOnly ? (
+            <div className="adm-readonly" id="adm-readonly">
+              <Icon name="eye" size={14} /> Chế độ chỉ xem — chức vụ của bạn không được thay đổi dữ liệu ở mục này.
+            </div>
+          ) : null}
+          {!visible.length ? (
+            <p>Tài khoản chưa được cấp quyền nào. Vui lòng liên hệ quản trị viên.</p>
+          ) : (
+            current.render(query)
+          )}
         </div>
       </div>
     </div>

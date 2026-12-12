@@ -381,6 +381,51 @@ const EXTRA_MIGRATIONS = [
           WHEN 'vietcam-bao-hiem' THEN 'shield-plus'
           ELSE icon END`,
   },
+  {
+    id: 50,
+    // v50 — phân quyền theo bộ phận + nhật ký thao tác + trạng thái thanh toán + chống bán vượt tồn.
+    //  - app_users.status: 'active' | 'locked' (khoá tài khoản nhân viên nghỉ việc mà không xoá lịch sử).
+    //  - audit_logs: CHỈ được thêm — trigger chặn UPDATE/DELETE, kể cả từ code server.
+    //  - orders.payment_*: kế toán xác nhận đã thu tiền, độc lập với trạng thái giao hàng.
+    //  - products.weight_kg + insurance_programs.min_bag_kg: điều kiện "túi từ X kg" cho bảo hiểm.
+    //  - CHECK stock >= 0: hai khách mua cùng túi cuối → giao dịch thứ hai bị huỷ thay vì bán âm kho.
+    sql: `ALTER TABLE app_users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'unpaid';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at INTEGER;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_ref TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_by TEXT;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS weight_kg REAL;
+      ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS min_bag_kg REAL NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        actor_id TEXT,
+        actor_email TEXT,
+        actor_role TEXT,
+        module TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT,
+        summary TEXT NOT NULL,
+        detail TEXT,
+        ip TEXT,
+        status INTEGER NOT NULL DEFAULT 200,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs (actor_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_audit_module ON audit_logs (module, created_at DESC);
+      CREATE OR REPLACE FUNCTION audit_logs_readonly() RETURNS trigger AS $fn$
+        BEGIN RAISE EXCEPTION 'audit_logs là nhật ký chỉ-thêm, không được sửa hoặc xoá'; END
+      $fn$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS audit_logs_no_change ON audit_logs;
+      CREATE TRIGGER audit_logs_no_change BEFORE UPDATE OR DELETE ON audit_logs
+        FOR EACH ROW EXECUTE FUNCTION audit_logs_readonly();
+      UPDATE products SET stock = 0 WHERE stock < 0;
+      DO $do$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'products_stock_nonneg') THEN
+          ALTER TABLE products ADD CONSTRAINT products_stock_nonneg CHECK (stock >= 0);
+        END IF;
+      END $do$;`,
+  },
 ];
 
 export async function migrate(env) {

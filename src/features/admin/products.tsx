@@ -29,6 +29,7 @@ interface FormState {
   priceOld: string;
   flashPrice: string;
   stock: string;
+  weightKg: string;
   badge: string;
   thumb: string;
   short: string;
@@ -45,6 +46,7 @@ function emptyForm(categories: Category[]): FormState {
     priceOld: '',
     flashPrice: '',
     stock: '100',
+    weightKg: '',
     badge: '',
     thumb: '',
     short: '',
@@ -62,6 +64,7 @@ function formFrom(product: AdminProduct): FormState {
     priceOld: product.priceOld ? String(product.priceOld) : '',
     flashPrice: product.flashPrice ? String(product.flashPrice) : '',
     stock: String(product.stock ?? 0),
+    weightKg: product.weightKg ? String(product.weightKg) : '',
     badge: product.badge || '',
     thumb: product.thumb || '',
     short: product.short || '',
@@ -173,6 +176,7 @@ function ProductForm({
       priceOld: Number(form.priceOld),
       flashPrice: Number(form.flashPrice),
       stock: Number(form.stock),
+      weightKg: form.weightKg ? Number(form.weightKg) : null,
       badge: form.badge.trim(),
       thumb: form.thumb.trim(),
       short: form.short.trim(),
@@ -253,6 +257,12 @@ function ProductForm({
           <label htmlFor="ap-stock">Tồn kho</label>
           <input className="input" id="ap-stock" type="number" min={0} {...field('stock')} />
         </div>
+        <div className="field">
+          <label htmlFor="ap-weight">Khối lượng tịnh (kg)</label>
+          <input className="input" id="ap-weight" type="number" min={0} step="0.1" placeholder="VD: 5" {...field('weightKg')} />
+        </div>
+      </div>
+      <div className="grid-2">
         <div className="field">
           <label htmlFor="ap-badge">Nhãn (tuỳ chọn)</label>
           <input className="input" id="ap-badge" placeholder="BÁN CHẠY" {...field('badge')} />

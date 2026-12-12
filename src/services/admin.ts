@@ -13,6 +13,7 @@ import type {
   AdminProductsResponse,
   AdminVoucher,
   Agent,
+  AuditResponse,
   AgentsResponse,
   Campaign,
   CampaignsResponse,
@@ -31,6 +32,8 @@ import type {
   ReportResponse,
   Shipment,
   ShipmentsResponse,
+  StaffMember,
+  StaffResponse,
   VouchersResponse,
 } from '../types/admin.ts';
 
@@ -74,6 +77,7 @@ export interface ProductPayload {
   description: string;
   /** true = hiển thị trên cửa hàng. */
   active?: boolean;
+  weightKg?: number | null;
 }
 
 export const createProduct = (body: ProductPayload): Promise<{ ok: boolean; id: string }> =>
@@ -143,8 +147,27 @@ export const adjustStock = (body: {
 
 // --------------------------------------------------------------- đơn hàng
 
-export const fetchAdminOrders = (page = 1, status = '', q = ''): Promise<AdminOrdersResponse> =>
-  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q }));
+export const fetchAdminOrders = (page = 1, status = '', q = '', payment = ''): Promise<AdminOrdersResponse> =>
+  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q, payment }));
+
+export const setOrderPayment = (code: string, status: string, ref = ''): Promise<{ ok: boolean; paymentStatus: string }> =>
+  patch<{ ok: boolean; paymentStatus: string }>('/admin/orders/' + encodeURIComponent(code) + '/payment', { status, ref });
+
+// -------------------------------------------------------------- nhân viên & nhật ký
+
+export const fetchStaff = (q = ''): Promise<StaffResponse> => get<StaffResponse>('/admin/staff' + qs({ q }));
+
+export const createStaff = (payload: { email: string; name: string; phone: string; role: string }) =>
+  post<{ staff: StaffMember; password?: string; promoted?: boolean }>('/admin/staff', payload);
+
+export const updateStaff = (id: string, payload: Partial<{ role: string; status: string; name: string; phone: string }>) =>
+  patch<{ staff: StaffMember; removed: boolean }>('/admin/staff/' + encodeURIComponent(id), payload);
+
+export const resetStaffPassword = (id: string) =>
+  post<{ ok: boolean; password: string }>('/admin/staff/' + encodeURIComponent(id) + '/reset-password', {});
+
+export const fetchAudit = (params: { page?: number; q?: string; module?: string; actor?: string; denied?: string; from?: number; to?: number }) =>
+  get<AuditResponse>('/admin/audit' + qs(params as Query));
 
 export const setOrderStatus = (code: string, status: string): Promise<{ ok: boolean; status: string; issued: number }> =>
   patch<{ ok: boolean; status: string; issued: number }>('/admin/orders/' + encodeURIComponent(code), { status });
@@ -230,6 +253,7 @@ export interface ProgramPayload {
   benefitAmount: number;
   durationDays: number;
   minBags: number;
+  minBagKg?: number;
   endsAt?: number;
   terms: string;
 }

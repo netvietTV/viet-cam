@@ -93,15 +93,25 @@ export interface PublicUser {
   commissionRate: number;
 }
 
+/** Quyền theo phân hệ quản trị: 'r' = chỉ xem, 'w' = xem + thao tác. */
+export type PermissionMap = Record<string, 'r' | 'w'>;
+
 export interface SessionState {
   user: PublicUser | null;
+  /** true = nhân viên (mọi bộ phận), được vào /admin. */
   isAdmin: boolean;
   loaded: boolean;
+  role?: string;
+  roleLabel?: string;
+  permissions?: PermissionMap;
 }
 
 export interface MeResponse {
   user: PublicUser | null;
   isAdmin: boolean;
+  role?: string;
+  roleLabel?: string;
+  permissions?: PermissionMap;
 }
 
 export interface AuthResponse {

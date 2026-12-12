@@ -245,7 +245,7 @@ export function InventoryModule() {
                   <td className="tiny muted adm-nowrap">{formatDate(movement.createdAt, true)}</td>
                   <td>{movement.productName}</td>
                   <td>
-                    <Chip tone={movement.kind === 'import' ? 'green' : movement.kind === 'export' ? 'red' : 'blue'}>
+                    <Chip tone={movement.kind === 'import' || movement.kind === 'cancel' ? 'green' : movement.kind === 'export' || movement.kind === 'sale' ? 'red' : 'blue'}>
                       {MOVEMENT_KIND[movement.kind] || movement.kind}
                     </Chip>
                   </td>

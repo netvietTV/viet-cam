@@ -3,13 +3,20 @@
 
 import { bad, cleanText, clampInt, isOwner } from './http.js';
 import { currentUser } from './auth.js';
+import { isStaffRole } from './roles.js';
 
-/** Chủ app (OWNER_ID) hoặc tài khoản trong app_users có role = 'admin'. */
+/**
+ * Ai được vào khu quản trị: chủ app (OWNER_ID — chỉ có khi chạy trên Nexrall) hoặc tài khoản
+ * nhân viên (role thuộc STAFF_ROLES) đang hoạt động. Quyền chi tiết theo phân hệ kiểm tra ở
+ * routes/admin.js bằng roles.js.
+ */
 export async function adminGuard(request, env) {
-  if (isOwner(env)) return { ok: true, user: null };
+  if (isOwner(env)) return { ok: true, user: null, role: 'admin' };
   const user = await currentUser(request, env);
-  if (user && user.role === 'admin') return { ok: true, user };
-  return { ok: false, response: bad('Chỉ quản trị viên mới truy cập được khu vực này', 403) };
+  if (!user) return { ok: false, response: bad('Vui lòng đăng nhập để vào khu quản trị', 401) };
+  if (user.status === 'locked') return { ok: false, response: bad('Tài khoản đã bị khoá', 403) };
+  if (isStaffRole(user.role)) return { ok: true, user, role: user.role };
+  return { ok: false, response: bad('Chỉ nhân viên Việt Cam mới truy cập được khu vực này', 403) };
 }
 
 export function paging(url, size = 20) {

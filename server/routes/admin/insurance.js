@@ -7,6 +7,13 @@ import { issueForProgram, newToken } from '../../lib/insurance.js';
 const POLICY_STATUSES = ['issued', 'activated', 'expired', 'cancelled'];
 const PREMIUM_STATUSES = ['pending', 'paid'];
 const PROGRAM_STATUSES = ['draft', 'active', 'paused', 'ended'];
+
+/** Khối lượng tối thiểu một túi (kg) để được tính suất; 0 = mọi túi đều tính. */
+function minBagKgOf(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 1000) return Number(fallback || 0);
+  return Math.round(n * 100) / 100;
+}
 const AGENT_TYPES = ['dealer', 'koc', 'ctv'];
 
 // ------------------------------------------------------------- chương trình
@@ -34,7 +41,7 @@ async function listPrograms(request, env) {
         id: p.id, code: p.code, name: p.name, partner: p.partner || '', status: p.status,
         quotaTotal, budgetTotal, premiumFee: Number(p.premium_fee || 0),
         benefitAmount: Number(p.benefit_amount || 0), durationDays: Number(p.duration_days || 0),
-        minBags: Number(p.min_bags || 1), startsAt: p.starts_at, endsAt: p.ends_at || 0,
+        minBags: Number(p.min_bags || 1), minBagKg: Number(p.min_bag_kg || 0), startsAt: p.starts_at, endsAt: p.ends_at || 0,
         terms: p.terms || '', createdAt: p.created_at,
         issued, activated: Number(p.activated || 0), premium,
         quotaLeft: Math.max(0, quotaTotal - issued),
@@ -59,15 +66,15 @@ async function createProgram(request, env) {
 
   await env.DB.prepare(
     `INSERT INTO insurance_programs (id, code, name, partner, status, quota_total, budget_total,
-       premium_fee, benefit_amount, duration_days, min_bags, starts_at, ends_at, terms, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       premium_fee, benefit_amount, duration_days, min_bags, starts_at, ends_at, terms, created_at, min_bag_kg)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(
     id, cleanText(body.code, 40).toUpperCase() || shortCode('VC-', 6), name, cleanText(body.partner, 120), status,
     clampInt(body.quotaTotal, 0, 10000000, 0), clampInt(body.budgetTotal, 0, 1000000000000, 0),
     clampInt(body.premiumFee, 0, 100000000, 0), clampInt(body.benefitAmount, 0, 100000000000, 0),
     clampInt(body.durationDays, 1, 3650, 30), clampInt(body.minBags, 1, 1000, 1),
     clampInt(body.startsAt, 0, 4102444800, now), cleanText(body.endsAt, 20) ? clampInt(body.endsAt, 0, 4102444800, 0) : null,
-    cleanText(body.terms, 4000), now,
+    cleanText(body.terms, 4000), now, minBagKgOf(body.minBagKg, 0),
   ).run();
 
   return json({ ok: true, id }, 201);
@@ -86,7 +93,8 @@ async function updateProgram(request, env, id) {
 
   await env.DB.prepare(
     `UPDATE insurance_programs SET name = ?, partner = ?, status = ?, quota_total = ?, budget_total = ?,
-       premium_fee = ?, benefit_amount = ?, duration_days = ?, min_bags = ?, ends_at = ?, terms = ?
+       premium_fee = ?, benefit_amount = ?, duration_days = ?, min_bags = ?, ends_at = ?, terms = ?,
+       min_bag_kg = ?
      WHERE id = ?`,
   ).bind(
     body.name !== undefined ? cleanText(body.name, 160) || existing.name : existing.name,
@@ -100,6 +108,7 @@ async function updateProgram(request, env, id) {
     body.minBags !== undefined ? clampInt(body.minBags, 1, 1000, existing.min_bags) : existing.min_bags,
     body.endsAt !== undefined ? (cleanText(body.endsAt, 20) ? clampInt(body.endsAt, 0, 4102444800, 0) : null) : existing.ends_at,
     body.terms !== undefined ? cleanText(body.terms, 4000) : existing.terms,
+    body.minBagKg !== undefined ? minBagKgOf(body.minBagKg, existing.min_bag_kg) : Number(existing.min_bag_kg || 0),
     id,
   ).run();
 
