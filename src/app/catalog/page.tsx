@@ -111,7 +111,9 @@ export default function CatalogPage({ params, query }: PageProps) {
         <div>
           <h1>{title}</h1>
           <p className="tiny muted" style={{ marginTop: 4 }}>
-            {totalLabel + ' · Gạo do Việt Cam trực tiếp phân phối'}
+            {data.list.total
+              ? totalLabel + ' · Sản phẩm do Việt Cam trực tiếp phân phối'
+              : totalLabel + ' · Danh mục đang được cập nhật'}
           </p>
         </div>
         <div className="row" style={{ gap: 10 }}>

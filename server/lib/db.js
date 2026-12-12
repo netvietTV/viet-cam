@@ -340,6 +340,17 @@ const EXTRA_MIGRATIONS = [
       ('phu-kien-bao-quan', 'Hũ & Phụ kiện bảo quản', 'archive', '#667069', 6)
      ON CONFLICT (slug) DO NOTHING`,
   },
+  {
+    id: 48,
+    // v48 — ba mảng kinh doanh của Việt Cam lên mục "Danh mục nổi bật" ở trang chủ.
+    //  sort_order âm để đứng trước các danh mục gạo mà KHÔNG phải sửa sort_order của chúng.
+    //  Chỉ thêm danh mục (cấu trúc site) — không thêm sản phẩm: sản phẩm là dữ liệu thật của chủ shop.
+    sql: `INSERT INTO categories (slug, name, icon, tint, sort_order) VALUES
+      ('vietcam-credit', 'Việt Cam Credit', 'credit-card', '#E2231A', -3),
+      ('vietcam-dau-tu', 'Việt Cam Đầu Tư', 'trending-up', '#1257A8', -2),
+      ('vietcam-bao-hiem', 'Việt Cam Bảo Hiểm', 'shield-check', '#14A44D', -1)
+     ON CONFLICT (slug) DO NOTHING`,
+  },
 ];
 
 export async function migrate(env) {
