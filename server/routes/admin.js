@@ -10,8 +10,9 @@ import * as sales from './admin/sales.js';
 import * as insurance from './admin/insurance.js';
 import * as marketing from './admin/marketing.js';
 import * as reports from './admin/reports.js';
+import * as dump from './admin/export.js';
 
-const MODULES = [reports, catalog, sales, insurance, marketing];
+const MODULES = [reports, catalog, sales, insurance, marketing, dump];
 
 export async function handle(request, env, segments, url) {
   if (segments[0] !== 'admin') return null;
