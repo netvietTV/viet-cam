@@ -6,7 +6,8 @@ import { PageError } from '../components/page-error.tsx';
 import { CopyButton } from '../components/copy-button.tsx';
 import { useLoad } from '../hooks/use-load.ts';
 import { fetchHome, fetchProducts } from '../services/catalog.ts';
-import { FLASH_TICK_MS, HERO_SLIDES, HERO_INTERVAL_MS, TRUST_ITEMS } from '../constants/home-content.ts';
+import { FLASH_TICK_MS, TRUST_ITEMS } from '../constants/home-content.ts';
+import { FALLBACK_SIDE, HeroBanner } from '../components/hero-banner.tsx';
 import { money } from '../lib/money.ts';
 import { pad2 } from '../lib/format.ts';
 import type { Category, HomeData, Product, Voucher } from '../types/index.ts';
@@ -25,14 +26,7 @@ export default function HomePage() {
     return { home, suggestions: (suggest && suggest.items) || [] };
   }, []);
 
-  const [slide, setSlide] = React.useState(0);
-  const [cycle, setCycle] = React.useState(0);
   const [now, setNow] = React.useState(() => Date.now());
-
-  React.useEffect(() => {
-    const timer = setInterval(() => setSlide((index) => (index + 1) % HERO_SLIDES.length), HERO_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [cycle]);
 
   const flashEndsAt = (data && data.home.flash && data.home.flash.endsAt) || 0;
 
@@ -41,11 +35,6 @@ export default function HomePage() {
     const timer = setInterval(() => setNow(Date.now()), FLASH_TICK_MS);
     return () => clearInterval(timer);
   }, [flashEndsAt]);
-
-  const goToSlide = (index: number) => {
-    setSlide(index);
-    setCycle((value) => value + 1);
-  };
 
   if (loading && !data) return <LoadingRow text="Đang tải…" />;
   if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
@@ -62,62 +51,10 @@ export default function HomePage() {
 
   return (
     <div className="container page">
-      <div className="hero-grid">
-        <div className="hero-main">
-          {HERO_SLIDES.map((item, index) => (
-            <div
-              key={item.title}
-              className={'hero-slide' + (index === slide ? ' active' : '')}
-              data-slide={index}
-              style={{ backgroundImage: 'url(' + item.image + ')' }}
-            >
-              <span className="hero-eyebrow">
-                <span className="dot"></span>
-                {item.eyebrow}
-              </span>
-              <h1 className="hero-title">{item.title}</h1>
-              <p className="hero-sub">{item.sub}</p>
-              <div className="hero-cta">
-                {item.cta.map((cta) => (
-                  <a key={cta.label} className={cta.cls} href={cta.href}>
-                    {cta.label}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ))}
-          <div className="hero-dots">
-            {HERO_SLIDES.map((item, index) => (
-              <button
-                key={item.title}
-                type="button"
-                data-dot={index}
-                className={index === slide ? 'active' : undefined}
-                aria-label={'Banner ' + (index + 1)}
-                onClick={() => goToSlide(index)}
-              ></button>
-            ))}
-          </div>
-        </div>
-        <div className="hero-side">
-          <a className="side-card red" href="/flash-sale">
-            <h3>⚡ Flash Sale mỗi ngày</h3>
-            <p>Giảm tới 62% — số lượng có hạn</p>
-            <span className="go">
-              Săn ngay <Icon name="arrow-right" size={14} />
-            </span>
-            <Icon name="zap" size={96} />
-          </a>
-          <a className="side-card green" href="/affiliate">
-            <h3>KOC &amp; Cộng tác viên</h3>
-            <p>Hoa hồng tới 12% mỗi đơn hàng</p>
-            <span className="go">
-              Tham gia miễn phí <Icon name="arrow-right" size={14} />
-            </span>
-            <Icon name="trending-up" size={96} />
-          </a>
-        </div>
-      </div>
+      <HeroBanner
+        hero={(home.banners && home.banners.hero) || []}
+        side={home.banners ? home.banners.side : FALLBACK_SIDE}
+      />
 
       <div className="trust-strip">
         {TRUST_ITEMS.map((item) => (

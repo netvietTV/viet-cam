@@ -11,9 +11,11 @@ import type {
   AdminOverview,
   AdminProduct,
   AdminProductsResponse,
+  AdminBanner,
   AdminVoucher,
   Agent,
   AuditResponse,
+  BannerPayload,
   AgentsResponse,
   Campaign,
   CampaignsResponse,
@@ -368,3 +370,16 @@ export const activatePolicy = (body: {
 }): Promise<ActivateResponse> => post<ActivateResponse>('/insurance/activate', body);
 
 export type { AdminProduct, AdminVoucher, Agent, Campaign, InsuranceProgram, InsurancePolicy, Reconciliation, Shipment };
+
+// -------------------------------------------------------------- banner trang chủ
+
+export const fetchBanners = (): Promise<{ banners: AdminBanner[] }> => get<{ banners: AdminBanner[] }>('/admin/banners');
+
+export const createBanner = (body: BannerPayload) => post<{ banner: AdminBanner }>('/admin/banners', body);
+
+export const updateBanner = (id: string, body: Partial<BannerPayload>) =>
+  patch<{ banner: AdminBanner }>('/admin/banners/' + encodeURIComponent(id), body);
+
+export const deleteBanner = (id: string) => del<{ ok: boolean }>('/admin/banners/' + encodeURIComponent(id));
+
+export const reorderBanners = (ids: string[]) => post<{ ok: boolean }>('/admin/banners/reorder', { ids });

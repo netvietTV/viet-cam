@@ -25,7 +25,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'noi-dung', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'banner', 'noi-dung', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'nhat-ky', 'sao-luu',
 ];
 
@@ -52,7 +52,7 @@ export const ROLE_PERMISSIONS = {
     'dai-ly': 'r', 'bao-cao': 'r',
   },
   marketing: {
-    dashboard: 'r', 'san-pham': 'r', marketing: 'w', 'noi-dung': 'w', 'dai-ly': 'w', 'khach-hang': 'r',
+    dashboard: 'r', 'san-pham': 'r', marketing: 'w', banner: 'w', 'noi-dung': 'w', 'dai-ly': 'w', 'khach-hang': 'r',
   },
 };
 
@@ -88,7 +88,8 @@ export function modulesForEndpoint(rest, method) {
     case 'reports': return ['bao-cao'];
     case 'reconciliations': return ['doi-soat'];
     case 'products': return ['san-pham'];
-    case 'upload': return ['san-pham', 'noi-dung'];
+    case 'upload': return ['san-pham', 'noi-dung', 'banner'];
+    case 'banners': return ['banner'];
     case 'inventory': return ['ton-kho'];
     case 'orders':
       if (rest[2] === 'payment') return ['thanh-toan'];

@@ -16,8 +16,9 @@ import * as marketing from './admin/marketing.js';
 import * as reports from './admin/reports.js';
 import * as dump from './admin/export.js';
 import * as staff from './admin/staff.js';
+import * as banners from './admin/banners.js';
 
-const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff];
+const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff, banners];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);

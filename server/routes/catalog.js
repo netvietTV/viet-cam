@@ -59,12 +59,30 @@ async function loadCategories(env) {
   return list;
 }
 
+export function mapBanner(b) {
+  return {
+    id: b.id, placement: b.placement, eyebrow: b.eyebrow || '', title: b.title, sub: b.sub || '',
+    image: b.image || '', tone: b.tone || 'red', icon: b.icon || '',
+    cta: [
+      b.cta1_label && b.cta1_href ? { label: b.cta1_label, href: b.cta1_href } : null,
+      b.cta2_label && b.cta2_href ? { label: b.cta2_label, href: b.cta2_href } : null,
+    ].filter(Boolean),
+  };
+}
+
 async function handleHome(env) {
   const cached = await cacheGet(env, 'cache:home');
-  if (cached && cached.categories && cached.flash) return json(cached);
+  if (cached && cached.categories && cached.flash && cached.banners) return json(cached);
 
-  const [categories, flashRes, bestRes, giftRes, voucherRes, statsRes] = await Promise.all([
+  const now = Math.floor(Date.now() / 1000);
+  const [categories, bannerRes, flashRes, bestRes, giftRes, voucherRes, statsRes] = await Promise.all([
     loadCategories(env),
+    // Banner đang bật và trong khung giờ hẹn (nếu có).
+    env.DB.prepare(
+      `SELECT * FROM banners WHERE active = 1
+         AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at >= ?)
+       ORDER BY placement, sort_order ASC, created_at ASC`,
+    ).bind(now, now).all(),
     env.DB.prepare(
       'SELECT * FROM products WHERE active = 1 AND is_flash = 1 ORDER BY sold DESC LIMIT 8',
     ).all(),
@@ -82,8 +100,13 @@ async function handleHome(env) {
     ).first(),
   ]);
 
+  const banners = (bannerRes.results || []).map(mapBanner);
   const payload = {
     categories,
+    banners: {
+      hero: banners.filter((b) => b.placement === 'hero'),
+      side: banners.filter((b) => b.placement === 'side').slice(0, 2),
+    },
     flash: { endsAt: flashEndsAt(), items: (flashRes.results || []).map(mapProduct) },
     bestsellers: (bestRes.results || []).map(mapProduct),
     giftSets: (giftRes.results || []).map(mapProduct),

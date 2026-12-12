@@ -56,7 +56,26 @@ export interface HomeStats {
   orders: number;
 }
 
+export interface BannerCta {
+  label: string;
+  href: string;
+}
+
+/** Banner trang chủ (quản lý ở /admin/banner). placement: 'hero' slide lớn, 'side' thẻ nhỏ. */
+export interface Banner {
+  id: string;
+  placement: 'hero' | 'side';
+  eyebrow: string;
+  title: string;
+  sub: string;
+  image: string;
+  tone: string;
+  icon: string;
+  cta: BannerCta[];
+}
+
 export interface HomeData {
+  banners?: { hero: Banner[]; side: Banner[] };
   categories: Category[];
   flash: { endsAt: number; items: Product[] };
   bestsellers: Product[];

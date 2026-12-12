@@ -15,7 +15,7 @@ const MODULE_NAMES: Record<string, string> = {
   auth: 'Đăng nhập', products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
   shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá', content: 'Nội dung',
   programs: 'Chương trình BH', policies: 'Suất bảo hiểm', premiums: 'Phí bảo hiểm', agents: 'Đại lý',
-  reconciliations: 'Đối soát', staff: 'Nhân viên', export: 'Sao lưu',
+  reconciliations: 'Đối soát', staff: 'Nhân viên', export: 'Sao lưu', banners: 'Banner',
 };
 
 const RANGES: [string, string][] = [

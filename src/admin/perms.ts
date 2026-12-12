@@ -26,6 +26,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'khach-hang': 'Khách hàng',
   'van-chuyen': 'Vận chuyển',
   marketing: 'Marketing & mã giảm giá',
+  banner: 'Banner trang chủ',
   'noi-dung': 'Nội dung',
   'dai-ly': 'Đại lý & KOC',
   'chuong-trinh': 'Chương trình bảo hiểm',

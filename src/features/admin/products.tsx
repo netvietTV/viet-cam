@@ -93,7 +93,7 @@ function confirmShow(name: string, price: number, stock: number): boolean {
 }
 
 /** Công tắc bật/tắt hiển thị trên cửa hàng. */
-function VisibilitySwitch({
+export function VisibilitySwitch({
   checked,
   busy = false,
   onChange,

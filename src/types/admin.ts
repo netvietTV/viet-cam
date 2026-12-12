@@ -146,6 +146,46 @@ export interface AdminOrdersResponse {
   hasMore: boolean;
 }
 
+// -------------------------------------------------------------- banner trang chủ
+
+export interface AdminBanner {
+  id: string;
+  placement: 'hero' | 'side';
+  eyebrow: string;
+  title: string;
+  sub: string;
+  image: string;
+  tone: string;
+  icon: string;
+  cta: { label: string; href: string }[];
+  cta1Label: string;
+  cta1Href: string;
+  cta2Label: string;
+  cta2Href: string;
+  sortOrder: number;
+  active: boolean;
+  startsAt: number | null;
+  endsAt: number | null;
+  updatedAt: number;
+}
+
+export interface BannerPayload {
+  placement: 'hero' | 'side';
+  eyebrow: string;
+  title: string;
+  sub: string;
+  image: string;
+  tone: string;
+  icon: string;
+  cta1Label: string;
+  cta1Href: string;
+  cta2Label: string;
+  cta2Href: string;
+  active: boolean;
+  startsAt: number | null;
+  endsAt: number | null;
+}
+
 // -------------------------------------------------------------- nhân viên & nhật ký
 
 export interface StaffMember {

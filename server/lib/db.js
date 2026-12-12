@@ -426,6 +426,51 @@ const EXTRA_MIGRATIONS = [
         END IF;
       END $do$;`,
   },
+  {
+    id: 51,
+    // v51 — banner trang chủ quản lý từ admin (/admin/banner) thay cho nội dung cố định trong code.
+    //  placement 'hero' = slide lớn, 'side' = thẻ nhỏ bên phải. Hẹn giờ bằng starts_at / ends_at.
+    //  Nạp sẵn đúng 3 slide + 2 thẻ đang có để trang chủ không đổi sau khi nâng cấp.
+    sql: `CREATE TABLE IF NOT EXISTS banners (
+        id TEXT PRIMARY KEY,
+        placement TEXT NOT NULL DEFAULT 'hero',
+        eyebrow TEXT,
+        title TEXT NOT NULL,
+        sub TEXT,
+        image TEXT,
+        cta1_label TEXT,
+        cta1_href TEXT,
+        cta2_label TEXT,
+        cta2_href TEXT,
+        tone TEXT NOT NULL DEFAULT 'red',
+        icon TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        active INTEGER NOT NULL DEFAULT 1,
+        starts_at INTEGER,
+        ends_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_banners_place ON banners (placement, active, sort_order);
+      INSERT INTO banners (id, placement, eyebrow, title, sub, image, cta1_label, cta1_href, cta2_label, cta2_href, tone, icon, sort_order, active, created_at, updated_at) VALUES
+      ('hero-1', 'hero', 'Gạo Việt cho bữa cơm Việt', 'Gửi trọn an tâm trong từng túi gạo',
+       'Gạo ST25, gạo thơm, gạo lứt, gạo nếp chọn lọc từ vùng trồng Việt Nam. Đóng túi kín, ghi rõ quy cách, giao 1–3 ngày toàn quốc.',
+       'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/033001d4-bb50-474f-8b4e-f7b55db629f6.jpeg',
+       'Xem gạo đặc sản', '/danh-muc/gao-dac-san', 'Chương trình quyền lợi', '/trang/chuong-trinh-bao-hiem', 'red', NULL, 1, 1, 0, 0),
+      ('hero-2', 'hero', 'Từ vùng trồng đến bữa cơm', 'Gạo mới theo lứa, quy cách rõ ràng',
+       'Túi 1kg, 2kg, 5kg, 10kg, 25kg — chọn đúng lượng dùng cho gia đình. Mỗi túi có mã lô để đối chiếu khi cần hỗ trợ.',
+       'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/6344f145-edc8-4398-8e37-372b7faee7f8.jpeg',
+       'Gạo dùng hàng ngày', '/danh-muc/gao-hang-ngay', 'Combo tiết kiệm', '/danh-muc/combo-tiet-kiem', 'red', NULL, 2, 1, 0, 0),
+      ('hero-3', 'hero', 'Mua gạo, thêm an tâm', 'Mua gạo trên 5kg — nhận quyền lợi bảo vệ gia đình',
+       'Chương trình tặng bảo hiểm tai nạn 30 ngày cho người được bảo hiểm theo thể lệ. Điều kiện và cách nhận quyền lợi có tại trang chương trình.',
+       'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/2532dd14-9068-4dae-886f-69fac351ff10.jpeg',
+       'Xem thể lệ chương trình', '/trang/chuong-trinh-bao-hiem', 'Trở thành KOC', '/affiliate', 'red', NULL, 3, 1, 0, 0),
+      ('side-1', 'side', NULL, 'Flash Sale mỗi ngày', 'Giảm tới 62% — số lượng có hạn', NULL,
+       'Săn ngay', '/flash-sale', NULL, NULL, 'red', 'zap', 1, 1, 0, 0),
+      ('side-2', 'side', NULL, 'KOC & Cộng tác viên', 'Hoa hồng tới 12% mỗi đơn hàng', NULL,
+       'Tham gia miễn phí', '/affiliate', NULL, NULL, 'green', 'trending-up', 2, 1, 0, 0)
+      ON CONFLICT (id) DO NOTHING;`,
+  },
 ];
 
 export async function migrate(env) {

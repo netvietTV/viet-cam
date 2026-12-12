@@ -3,47 +3,88 @@
    ========================================================================== */
 
 /* ------------------------------------------------------------------- hero */
+/* Khung slide KHÔNG có padding: ảnh nền phủ kín tới mép bo góc; padding nằm ở lớp chữ (.hero-copy). */
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 14px; }
+.hero-grid.no-side { grid-template-columns: minmax(0, 1fr); }
 .hero-main {
   position: relative; border-radius: var(--radius-lg); overflow: hidden; color: #fff;
-  min-height: 340px; display: grid; align-content: center; gap: 14px; padding: 40px 44px;
-  background: var(--brand-900);
+  min-height: 360px; background: var(--brand-900); isolation: isolate;
 }
 .hero-slide {
-  position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease; display: grid; align-content: center;
-  padding: 40px 44px; gap: 14px; background-size: cover; background-position: center;
+  position: absolute; inset: 0; opacity: 0; visibility: hidden;
+  transition: opacity 0.7s ease, visibility 0s linear 0.7s;
+  display: flex; align-items: center;
 }
-.hero-slide.active { opacity: 1; position: relative; }
-.hero-slide::before {
+.hero-slide.active { opacity: 1; visibility: visible; transition: opacity 0.7s ease; z-index: 1; }
+.hero-slide.no-image { background: linear-gradient(120deg, var(--brand-900), var(--brand-700)); }
+.hero-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  transform: scale(1.04); transition: transform 7s ease-out;
+}
+.hero-slide.active .hero-bg { transform: scale(1); }
+/* Lớp phủ: đậm bên trái (đọc chữ), trong dần sang phải (thấy ảnh). */
+.hero-slide::after {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(100deg, rgba(40, 6, 4, 0.94) 0%, rgba(107, 11, 7, 0.86) 45%, rgba(107, 11, 7, 0.35) 100%);
+  background:
+    linear-gradient(95deg, rgba(36, 5, 3, 0.92) 0%, rgba(80, 9, 5, 0.78) 38%, rgba(80, 9, 5, 0.25) 72%, rgba(0, 0, 0, 0.05) 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 35%);
 }
-.hero-slide > * { position: relative; z-index: 1; }
+.hero-copy { position: relative; z-index: 2; display: grid; gap: 14px; padding: 44px 56px 56px; max-width: 640px; }
 .hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
 .hero-eyebrow .dot { width: 26px; height: 3px; border-radius: 2px; background: var(--tri); }
-.hero-title { font-size: 34px; line-height: 1.16; font-weight: 800; letter-spacing: -0.02em; max-width: 15ch; }
-.hero-sub { font-size: 14.5px; color: rgba(255, 255, 255, 0.78); max-width: 42ch; }
-.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-.hero-dots { position: absolute; bottom: 16px; left: 44px; display: flex; gap: 7px; z-index: 3; }
-.hero-dots button {
-  width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0;
-  background: rgba(255, 255, 255, 0.4);
+.hero-title {
+  font-size: 38px; line-height: 1.14; font-weight: 800; letter-spacing: -0.02em; max-width: 16ch;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25); margin: 0;
 }
-.hero-dots button.active { background: #fff; width: 22px; border-radius: 5px; }
+.hero-sub { font-size: 15px; color: rgba(255, 255, 255, 0.82); max-width: 44ch; margin: 0; }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.hero-btn-outline {
+  background: rgba(255, 255, 255, 0.1); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(4px);
+}
+.hero-btn-outline:hover { background: #fff; color: var(--brand-700); }
+.hero-dots { position: absolute; bottom: 20px; left: 56px; display: flex; gap: 7px; z-index: 3; }
+.hero-dots button {
+  width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.45); transition: width 0.25s ease, background 0.25s ease;
+}
+.hero-dots button.active { background: #fff; width: 24px; border-radius: 5px; }
+.hero-arrow {
+  position: absolute; top: 50%; z-index: 3; width: 38px; height: 38px; margin-top: -19px; border-radius: 50%;
+  border: 0; display: grid; place-items: center; cursor: pointer; color: #fff;
+  background: rgba(0, 0, 0, 0.28); backdrop-filter: blur(4px); opacity: 0; transition: opacity 0.2s ease, background 0.2s ease;
+}
+.hero-arrow.prev { left: 12px; }
+.hero-arrow.next { right: 12px; }
+.hero-main:hover .hero-arrow, .hero-arrow:focus-visible { opacity: 1; }
+.hero-arrow:hover { background: rgba(0, 0, 0, 0.5); }
 
 .hero-side { display: grid; gap: 14px; grid-template-rows: 1fr 1fr; }
 .side-card {
-  border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 6px; align-content: center;
-  color: #fff; position: relative; overflow: hidden;
+  border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  color: #fff; position: relative; overflow: hidden; isolation: isolate; transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
+.side-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12); }
 /* 3 thẻ phụ = 3 màu logo: đỏ · lá · dương */
 .side-card.red { background: linear-gradient(135deg, var(--brand), var(--brand-700)); }
 .side-card.green { background: linear-gradient(135deg, var(--green), var(--green-600)); }
 .side-card.blue { background: linear-gradient(135deg, var(--blue), var(--blue-600)); }
-.side-card h3 { font-size: 15.5px; }
-.side-card p { font-size: 12.5px; color: rgba(255, 255, 255, 0.85); }
-.side-card .go { font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
-.side-card i { position: absolute; right: -6px; bottom: -10px; opacity: 0.18; }
+.side-card.dark { background: linear-gradient(135deg, #1f2a24, #0f1512); }
+.side-card .side-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.side-card:has(.side-bg)::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(0,0,0,.6), rgba(0,0,0,.15)); }
+.side-card h3 { font-size: 16px; margin: 0; position: relative; }
+.side-card p { font-size: 12.5px; color: rgba(255, 255, 255, 0.86); margin: 0; position: relative; max-width: 26ch; }
+.side-card .go { font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; position: relative; }
+.side-card .side-ico {
+  position: absolute; right: -10px; bottom: -14px; width: 92px; height: 92px; opacity: 0.16; z-index: -1;
+  transform: rotate(-8deg); transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.side-card:hover .side-ico { transform: rotate(0deg) scale(1.06); opacity: 0.22; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide, .hero-bg, .side-card, .side-ico { transition: none !important; }
+  .hero-bg { transform: none !important; }
+}
 
 /* ------------------------------------------------------------- trust strip */
 .trust-strip {
@@ -246,9 +287,10 @@ table.tbl tr:last-child td { border-bottom: 0; }
 }
 
 @media (max-width: 860px) {
-  .hero-slide { padding: 30px 24px; }
-  .hero-title { font-size: 26px; }
-  .hero-main { min-height: 290px; }
+  .hero-copy { padding: 30px 28px 48px; }
+  .hero-title { font-size: 28px; }
+  .hero-main { min-height: 320px; }
+  .hero-dots { left: 28px; }
   .trust-strip { grid-template-columns: repeat(2, 1fr); }
   .trust-item:nth-child(3) { border-left: 0; }
   .trust-item + .trust-item { border-left: 0; }
@@ -263,8 +305,10 @@ table.tbl tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 640px) {
   .page { padding-top: 14px; }
-  .hero-slide { padding: 24px 18px; min-height: 250px; }
-  .hero-title { font-size: 22px; max-width: 18ch; }
+  .hero-copy { padding: 22px 18px 44px; }
+  .hero-main { min-height: 300px; }
+  .hero-title { font-size: 23px; max-width: 18ch; }
+  .hero-arrow { display: none; }
   .hero-sub { font-size: 13px; }
   .hero-dots { left: 18px; bottom: 12px; }
   .hero-side { grid-template-columns: 1fr; }
@@ -289,3 +333,6 @@ table.tbl tr:last-child td { border-bottom: 0; }
   .aff-steps { grid-template-columns: 1fr; }
   .modal { max-height: 92vh; }
 }
+
+/* Mô tả banner tối đa 3 dòng để khung không tràn trên màn hình nhỏ. */
+.hero-sub { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

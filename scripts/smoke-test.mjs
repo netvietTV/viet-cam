@@ -134,6 +134,28 @@ try {
   check('export có bảng orders', dump && dump.tables && Array.isArray(dump.tables.orders));
   check('export không lộ password_hash', dump && dump.tables && !(dump.tables.app_users || []).some((u) => 'password_hash' in u));
 
+  // ---------- banner trang chủ ----------
+  const homeBanners = await call('trang chủ có banner', 'GET', '/home', undefined, { auth: false });
+  check('banner mặc định đã nạp (≥1 slide, ≤2 thẻ nhỏ)', homeBanners.banners && homeBanners.banners.hero.length >= 1 && homeBanners.banners.side.length <= 2);
+  await call('chặn link javascript: trong banner', 'POST', '/admin/banners', {
+    placement: 'hero', title: 'Smoke ' + run, image: 'https://example.com/a.jpg', cta1Label: 'X', cta1Href: 'javascript:alert(1)',
+  }, { expect: [400] });
+  await call('slide lớn bắt buộc có ảnh', 'POST', '/admin/banners', { placement: 'hero', title: 'Smoke ' + run }, { expect: [400] });
+  const newBanner = await call('thêm banner', 'POST', '/admin/banners', {
+    placement: 'hero', title: 'Smoke banner ' + run, sub: 'test', image: 'https://example.com/a.jpg',
+    cta1Label: 'Xem', cta1Href: '/danh-muc/gao-nep', active: true,
+  });
+  const bannerId = newBanner.banner && newBanner.banner.id;
+  let homeNow = await call('trang chủ sau khi thêm banner', 'GET', '/home', undefined, { auth: false });
+  check('banner mới hiện trên trang chủ', homeNow.banners.hero.some((b) => b.id === bannerId));
+  await call('tắt banner', 'PATCH', '/admin/banners/' + bannerId, { active: false });
+  homeNow = await call('trang chủ sau khi tắt banner', 'GET', '/home', undefined, { auth: false });
+  check('banner đã tắt không hiện', !homeNow.banners.hero.some((b) => b.id === bannerId));
+  await call('hẹn giờ banner trong tương lai', 'PATCH', '/admin/banners/' + bannerId, { active: true, startsAt: Math.floor(Date.now() / 1000) + 86400 });
+  homeNow = await call('trang chủ trước giờ hẹn', 'GET', '/home', undefined, { auth: false });
+  check('banner hẹn giờ chưa hiện trước giờ', !homeNow.banners.hero.some((b) => b.id === bannerId));
+  await call('xoá banner', 'DELETE', '/admin/banners/' + bannerId);
+
   // ---------- thanh toán ----------
   await call('kế toán xác nhận đã thu', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid', ref: 'SMOKE-CK' });
   const paidList = await call('lọc đơn đã thu', 'GET', '/admin/orders?payment=paid&q=' + orderCode);
@@ -189,6 +211,7 @@ try {
   await call('kho xác nhận thanh toán → 403', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid' }, { expect: [403] });
   await call('kho xem nhân viên → 403', 'GET', '/admin/staff', undefined, { expect: [403] });
   await call('kho tải sao lưu → 403', 'GET', '/admin/export', undefined, { expect: [403] });
+  await call('kho sửa banner → 403', 'POST', '/admin/banners', { placement: 'side', title: 'x' }, { expect: [403] });
 
   token = adminToken;
   const denied = await call('admin xem nhật ký bị từ chối', 'GET', '/admin/audit?denied=1&q=' + encodeURIComponent(staffEmail));
@@ -239,6 +262,7 @@ try {
     await sql`DELETE FROM reconciliations WHERE note = 'smoke'`;
     if (ids.length) await sql`DELETE FROM app_users WHERE id IN ${sql(ids)}`;
     await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%smoke-%'}`;
+    await sql`DELETE FROM banners WHERE title LIKE ${'Smoke%' + run}`;
     await sql`DELETE FROM _kv`;
   } catch (error) {
     console.warn('[smoke] dọn dữ liệu lỗi: ' + error.message);

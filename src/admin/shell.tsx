@@ -22,6 +22,7 @@ import { PremiumsModule } from '../features/admin/premiums.tsx';
 import { ReconciliationModule } from '../features/admin/reconciliation.tsx';
 import { ReportsModule } from '../features/admin/reports.tsx';
 import { StaffModule } from '../features/admin/staff.tsx';
+import { BannersModule } from '../features/admin/banners.tsx';
 import { AuditModule } from '../features/admin/audit.tsx';
 import { BackupModule } from '../features/admin/backup.tsx';
 import { getSession } from '../features/auth/store.ts';
@@ -50,6 +51,7 @@ const MODULES: ModuleDef[] = [
   { key: 'khach-hang', label: 'Khách hàng', icon: 'users', group: 'Bán hàng', render: () => <CustomersModule /> },
   { key: 'van-chuyen', label: 'Vận chuyển', icon: 'truck', group: 'Bán hàng', render: () => <ShippingModule /> },
   { key: 'marketing', label: 'Marketing', icon: 'megaphone', group: 'Tăng trưởng', render: () => <MarketingModule /> },
+  { key: 'banner', label: 'Banner trang chủ', icon: 'gallery-horizontal', group: 'Tăng trưởng', render: () => <BannersModule /> },
   { key: 'noi-dung', label: 'Nội dung', icon: 'file-text', group: 'Tăng trưởng', render: () => <ContentModule /> },
   { key: 'dai-ly', label: 'Đại lý & KOC', icon: 'handshake', group: 'Tăng trưởng', render: () => <AgentsModule /> },
   { key: 'chuong-trinh', label: 'Chương trình bảo hiểm', icon: 'shield', group: 'Bảo hiểm', render: () => <ProgramsModule /> },
