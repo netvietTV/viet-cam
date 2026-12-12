@@ -1,0 +1,454 @@
+// Kiểu dữ liệu cho dashboard quản trị — phản chiếu đúng JSON mà server/routes/admin/*.js trả về.
+
+export interface AdminProgramSummary {
+  id: string;
+  code: string;
+  name: string;
+  partner: string;
+  status: string;
+  quotaTotal: number;
+  quotaUsed: number;
+  quotaLeft: number;
+  budgetTotal: number;
+  budgetUsed: number;
+  budgetLeft: number;
+  premiumFee: number;
+  benefitAmount: number;
+  startsAt: number;
+  endsAt: number;
+}
+
+export interface AdminSeriesPoint {
+  d: number;
+  label: string;
+  revenue: number;
+  orders: number;
+}
+
+export interface AdminOverview {
+  revenue: number;
+  orders: number;
+  pending: number;
+  bags: number;
+  customers: number;
+  products: number;
+  affiliates: number;
+  aov: number;
+  pendingShipments: number;
+  policies: {
+    issued: number;
+    activated: number;
+    cancelled: number;
+    activationRate: number;
+    premium: number;
+    programRevenue: number;
+  };
+  program: AdminProgramSummary | null;
+  series: AdminSeriesPoint[];
+  statusCounts: Record<string, number>;
+  recentOrders: { code: string; name: string; phone: string; total: number; status: string; createdAt: number }[];
+  topProducts: { id: string; name: string; thumb: string; price: number; sold: number; stock: number }[];
+  lowStock: { id: string; name: string; stock: number }[];
+}
+
+// ---------------------------------------------------------------- sản phẩm
+
+export interface AdminProduct {
+  id: string;
+  name: string;
+  categorySlug: string;
+  brand: string;
+  price: number;
+  priceOld: number | null;
+  flashPrice: number | null;
+  thumb: string;
+  stock: number;
+  sold: number;
+  active: boolean;
+  badge: string;
+  short: string;
+  description: string;
+}
+
+export interface AdminProductsResponse {
+  products: AdminProduct[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// ----------------------------------------------------------------- tồn kho
+
+export interface AdminInventoryItem {
+  id: string;
+  name: string;
+  thumb: string;
+  categorySlug: string;
+  price: number;
+  stock: number;
+  sold: number;
+  active: boolean;
+}
+
+export interface AdminInventoryResponse {
+  items: AdminInventoryItem[];
+  summary: { skus: number; stock: number; value: number; outOfStock: number; low: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface AdminMovement {
+  id: string;
+  productId: string;
+  productName: string;
+  kind: string;
+  qty: number;
+  stockAfter: number;
+  note: string;
+  createdAt: number;
+}
+
+export interface AdminMovementsResponse {
+  movements: AdminMovement[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// --------------------------------------------------------------- đơn hàng
+
+export interface AdminOrder {
+  code: string;
+  name: string;
+  phone: string;
+  address: string;
+  total: number;
+  paymentMethod: string;
+  status: string;
+  createdAt: number;
+  commission: number;
+  refCode?: string;
+}
+
+export interface AdminOrdersResponse {
+  orders: AdminOrder[];
+  summary: { revenue: number; pending: number; shipping: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// -------------------------------------------------------------- khách hàng
+
+export interface AdminCustomer {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  isAffiliate: boolean;
+  tier: string;
+  refCode: string;
+  orders: number;
+  spend: number;
+  lastOrder: number;
+  createdAt: number;
+}
+
+export interface AdminCustomersResponse {
+  customers: AdminCustomer[];
+  summary: { customers: number; affiliates: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// ------------------------------------------------------------- vận chuyển
+
+export interface Shipment {
+  id: string;
+  orderCode: string;
+  carrier: string;
+  trackingCode: string;
+  status: string;
+  fee: number;
+  province: string;
+  note: string;
+  customer: string;
+  phone: string;
+  address: string;
+  total: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShipmentsResponse {
+  shipments: Shipment[];
+  summary: { total: number; inTransit: number; delivered: number; returned: number; fee: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface PendingShipmentsResponse {
+  orders: { code: string; name: string; phone: string; address: string; total: number; status: string; createdAt: number }[];
+}
+
+// -------------------------------------------------------------- marketing
+
+export interface Campaign {
+  id: string;
+  name: string;
+  channel: string;
+  status: string;
+  budget: number;
+  spent: number;
+  orders: number;
+  revenue: number;
+  roas: number;
+  startsAt: number;
+  endsAt: number;
+  note: string;
+  createdAt: number;
+}
+
+export interface CampaignsResponse {
+  campaigns: Campaign[];
+  summary: {
+    campaigns: number;
+    budget: number;
+    spent: number;
+    revenue: number;
+    budgetLeft: number;
+    roas: number;
+    cpo: number;
+  };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface AdminVoucher {
+  code: string;
+  kind: string;
+  value: number;
+  maxDiscount: number;
+  minOrder: number;
+  label: string;
+  active: boolean;
+  expiresAt: number;
+}
+
+export interface VouchersResponse {
+  vouchers: AdminVoucher[];
+}
+
+// ---------------------------------------------------------------- nội dung
+
+export interface ContentEntry {
+  id: string;
+  slug: string;
+  title: string;
+  type: string;
+  status: string;
+  summary: string;
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ContentResponse {
+  entries: ContentEntry[];
+  summary: { total: number; published: number };
+}
+
+// ---------------------------------------------------- chương trình bảo hiểm
+
+export interface InsuranceProgram {
+  id: string;
+  code: string;
+  name: string;
+  partner: string;
+  status: string;
+  quotaTotal: number;
+  budgetTotal: number;
+  premiumFee: number;
+  benefitAmount: number;
+  durationDays: number;
+  minBags: number;
+  startsAt: number;
+  endsAt: number;
+  terms: string;
+  createdAt: number;
+  issued: number;
+  activated: number;
+  premium: number;
+  quotaLeft: number;
+  budgetLeft: number;
+  quotaUsedPercent: number;
+  budgetUsedPercent: number;
+}
+
+export interface ProgramsResponse {
+  programs: InsuranceProgram[];
+}
+
+export interface IssueResult {
+  ok: boolean;
+  created: number;
+  skipped: number;
+  quotaLeft?: number;
+  budgetLeft?: number;
+  truncated?: boolean;
+  note?: string;
+}
+
+// ------------------------------------------------------------- suất / QR
+
+export interface InsurancePolicy {
+  id: string;
+  code: string;
+  programId: string;
+  programName: string;
+  programDurationDays: number;
+  orderCode: string;
+  seq: number;
+  productName: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  beneficiaryName: string;
+  beneficiaryId: string;
+  status: string;
+  premiumFee: number;
+  premiumStatus: string;
+  premiumPaidAt: number;
+  benefitAmount: number;
+  token: string;
+  agentCode: string;
+  issuedAt: number;
+  activatedAt: number;
+  expiresAt: number;
+}
+
+export interface PoliciesResponse {
+  policies: InsurancePolicy[];
+  summary: { issued: number; activated: number; cancelled: number; premium: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+export interface PremiumsResponse {
+  premiums: InsurancePolicy[];
+  summary: { total: number; paid: number; pending: number; pendingCount: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// ----------------------------------------------------------------- đại lý
+
+export interface Agent {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  phone: string;
+  email: string;
+  region: string;
+  tier: string;
+  commissionRate: number;
+  creditLimit: number;
+  status: string;
+  note: string;
+  createdAt: number;
+  policies: number;
+  activated: number;
+  premium: number;
+}
+
+export interface AgentsResponse {
+  agents: Agent[];
+  summary: { agents: number; active: number; credit: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// --------------------------------------------------------------- đối soát
+
+export interface Reconciliation {
+  id: string;
+  code: string;
+  channel: string;
+  periodFrom: number;
+  periodTo: number;
+  systemAmount: number;
+  partnerAmount: number;
+  premiumAmount: number;
+  policies: number;
+  variance: number;
+  status: string;
+  note: string;
+  createdAt: number;
+  confirmedAt: number;
+}
+
+export interface ReconciliationsResponse {
+  reconciliations: Reconciliation[];
+  summary: { total: number; draft: number; confirmed: number; variance: number };
+  total: number;
+  page: number;
+  hasMore: boolean;
+}
+
+// ---------------------------------------------------------------- báo cáo
+
+export interface ReportResponse {
+  range: { from: number; to: number };
+  summary: {
+    revenue: number;
+    orders: number;
+    bags: number;
+    aov: number;
+    policies: number;
+    activated: number;
+    activationRate: number;
+    premium: number;
+    premiumPaid: number;
+    statusCounts: Record<string, number>;
+  };
+  daily: AdminSeriesPoint[];
+  byCategory: { key: string; name: string; bags: number; revenue: number }[];
+  byProduct: { id: string; name: string; bags: number; revenue: number }[];
+  byProgram: { id: string; name: string; policies: number; activated: number; premium: number }[];
+  byAgent: { code: string; name: string; policies: number; activated: number; premium: number }[];
+}
+
+// -------------------------------------------------- kích hoạt QR (công khai)
+
+export interface PublicPolicy {
+  code: string;
+  programName: string;
+  status: string;
+  benefitAmount: number;
+  durationDays: number;
+  productName: string;
+  customerName: string;
+  beneficiaryName: string;
+  issuedAt: number;
+  activatedAt: number;
+  expiresAt: number;
+}
+
+export interface PublicPolicyResponse {
+  policy: PublicPolicy;
+}
+
+export interface ActivateResponse {
+  ok: boolean;
+  alreadyActivated: boolean;
+  policy: PublicPolicy;
+}

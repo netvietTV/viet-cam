@@ -1,0 +1,347 @@
+import { Icon } from '../../components/icon.tsx';
+import { ProductGrid } from '../../components/product-card.tsx';
+import { LoadingRow } from '../../components/loading-row.tsx';
+import { PageError } from '../../components/page-error.tsx';
+import { useLoad } from '../../hooks/use-load.ts';
+import { useStore } from '../../hooks/use-store.ts';
+import { submitReview as submitReviewApi, fetchProduct } from '../../services/catalog.ts';
+import { getSession, subscribeSession } from '../../features/auth/store.ts';
+import { addToCart } from '../../features/cart/store.ts';
+import { toast } from '../../features/toast/store.ts';
+import { errorMessage } from '../../lib/api.ts';
+import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
+import { formatDate, initials, navigate, stars } from '../../lib/format.ts';
+import { money } from '../../lib/money.ts';
+import { BrandMark } from '../../components/brand-logo.tsx';
+import type { PageProps, Review } from '../../types/index.ts';
+
+export default function ProductPage({ params }: PageProps) {
+  const id = params.id || '';
+  const { data, error, loading, reload } = useLoad(() => fetchProduct(id), [id]);
+  const session = useStore(subscribeSession, getSession);
+
+  const [imageIndex, setImageIndex] = React.useState(0);
+  const [qty, setQty] = React.useState(1);
+  const [tab, setTab] = React.useState('desc');
+  const [rating, setRating] = React.useState(5);
+  const [reviewText, setReviewText] = React.useState('');
+  const [submitting, setSubmitting] = React.useState(false);
+
+  if (loading && !data) return <LoadingRow text="Đang tải…" />;
+  if (error || !data) return <PageError message={error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh'} />;
+
+  const product = data.product;
+  const reviews: Review[] = data.reviews || [];
+  const images = product.images && product.images.length ? product.images : [product.thumb];
+  const current = images[Math.min(imageIndex, images.length - 1)] || product.thumb;
+  const price = product.finalPrice;
+  const off = product.discountPercent;
+  const freeShip = price >= FREE_SHIP_THRESHOLD;
+  const stock = Number(product.stock) || 0;
+  const maxQty = Math.max(1, Math.min(99, stock));
+  const user = session.user;
+
+  const stepQty = (delta: number) => setQty((value) => Math.min(maxQty, Math.max(1, value + delta)));
+
+  const add = (thenCheckout: boolean) => {
+    addToCart(product, qty);
+    if (thenCheckout) {
+      navigate('#/thanh-toan');
+      return;
+    }
+    toast('Đã thêm vào giỏ hàng', 'ok');
+  };
+
+  const sendReview = async () => {
+    const content = reviewText.trim();
+    if (content.length < 5) {
+      toast('Vui lòng nhập nội dung đánh giá', 'err');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await submitReviewApi(product.id, { rating, content });
+      toast('Cảm ơn bạn đã đánh giá sản phẩm!', 'ok');
+      setReviewText('');
+      reload();
+    } catch (submitError) {
+      toast(errorMessage(submitError), 'err');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="container page">
+      <nav className="breadcrumb">
+        <a href="#/">Trang chủ</a> <span>/</span>{' '}
+        <a href={'#/danh-muc/' + product.categorySlug}>{product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
+        <span>{product.name.slice(0, 48)}</span>
+      </nav>
+
+      <div className="pd-grid">
+        <div className="pd-gallery">
+          <div className="pd-main-img">
+            <img id="pd-main-img" src={current} alt={product.name} width={600} height={600} />
+          </div>
+          {images.length > 1 ? (
+            <div className="pd-thumbs">
+              {images.map((src, index) => (
+                <button
+                  key={src + index}
+                  type="button"
+                  data-thumb={src}
+                  className={index === imageIndex ? 'active' : undefined}
+                  onClick={() => setImageIndex(index)}
+                >
+                  <img src={src} alt={'Ảnh ' + (index + 1)} width={62} height={62} loading="lazy" />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <span className="chip chip-green">
+              <Icon name="badge-check" size={12} /> Gạo Việt Cam
+            </span>
+            {product.isFlash ? <span className="chip chip-dark">FLASH SALE</span> : null}
+            {product.badge ? <span className="chip chip-blue">{product.badge}</span> : null}
+          </div>
+
+          <h1 className="pd-title">{product.name}</h1>
+
+          <div className="pd-meta">
+            <span>
+              <span className="stars">{stars(product.rating)}</span> {(Number(product.rating) || 5).toFixed(1)}
+            </span>
+            <span>·</span>
+            <span>{product.reviewCount} đánh giá</span>
+            <span>·</span>
+            <span>{'Đã bán ' + product.sold}</span>
+            <span>·</span>
+            <span>
+              Thương hiệu: <b>{product.brand}</b>
+            </span>
+          </div>
+
+          <div className="pd-price-box">
+            <div className="row" style={{ gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              <span className="pd-price-big">{money(price)}</span>
+              {product.priceOld ? (
+                <span className="price-old" style={{ fontSize: 15 }}>
+                  {money(product.priceOld)}
+                </span>
+              ) : null}
+              {off > 0 ? (
+                <span className="pcard-off" style={{ position: 'static' }}>
+                  {'-' + off + '%'}
+                </span>
+              ) : null}
+            </div>
+
+            {data.vouchers && data.vouchers.length ? (
+              <div className="pd-voucher-row">
+                {data.vouchers.map((voucher) => (
+                  <span key={voucher.code}>
+                    <Icon name="ticket" size={11} /> {voucher.code}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="row" style={{ gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: '#35404f' }}>
+              <span className="row" style={{ gap: 5 }}>
+                <Icon name="truck" size={15} style={{ color: 'var(--green)' }} />
+                {freeShip ? 'Miễn phí vận chuyển' : 'Phí ship ' + money(STANDARD_SHIPPING_FEE) + ' · freeship từ 500K'}
+              </span>
+              <span className="row" style={{ gap: 5 }}>
+                <Icon name="rotate-ccw" size={15} style={{ color: 'var(--blue)' }} />
+                Đổi trả 30 ngày
+              </span>
+              <span className="row" style={{ gap: 5 }}>
+                <Icon name="shield-check" size={15} style={{ color: 'var(--blue)' }} />
+                Bảo hành 12 tháng
+              </span>
+            </div>
+          </div>
+
+          <div className="pd-row">
+            <span className="tiny muted">Số lượng</span>
+            <div className="qty">
+              <button type="button" data-qty="-1" aria-label="Giảm" onClick={() => stepQty(-1)}>
+                −
+              </button>
+              <input
+                id="pd-qty"
+                type="number"
+                min={1}
+                max={maxQty}
+                value={qty}
+                aria-label="Số lượng"
+                onChange={(event: any) => {
+                  const next = parseInt(event.target.value, 10) || 1;
+                  setQty(Math.min(maxQty, Math.max(1, next)));
+                }}
+              />
+              <button type="button" data-qty="1" aria-label="Tăng" onClick={() => stepQty(1)}>
+                +
+              </button>
+            </div>
+            <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + ' sản phẩm' : 'Tạm hết hàng'}</span>
+          </div>
+
+          <div className="pd-actions">
+            <button className="btn btn-outline btn-lg" type="button" id="pd-add" disabled={stock <= 0} onClick={() => add(false)}>
+              <Icon name="shopping-cart" size={17} />
+              Thêm vào giỏ
+            </button>
+            <button className="btn btn-lg" type="button" id="pd-buy" disabled={stock <= 0} onClick={() => add(true)}>
+              Mua ngay
+            </button>
+          </div>
+
+          <div className="shop-card">
+            <BrandMark size={30} tile />
+            <div style={{ flex: 1 }}>
+              <div className="row" style={{ gap: 6 }}>
+                <b>Việt Cam</b>
+                <span className="chip chip-green">Cửa hàng chính thức</span>
+              </div>
+              <div className="shop-stats">
+                <span>4.9 ★ đánh giá shop</span>
+                <span>Giao hàng 2–4 ngày</span>
+                <span>Chat 8h–22h</span>
+              </div>
+            </div>
+            <a className="btn btn-ghost btn-sm" href="#/trang/tro-giup">
+              Liên hệ
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div className="card pad" style={{ marginTop: 22 }}>
+        <div className="tabs">
+          <button type="button" className={tab === 'desc' ? 'active' : undefined} data-tab="desc" onClick={() => setTab('desc')}>
+            Mô tả sản phẩm
+          </button>
+          <button type="button" className={tab === 'rev' ? 'active' : undefined} data-tab="rev" onClick={() => setTab('rev')}>
+            {'Đánh giá (' + product.reviewCount + ')'}
+          </button>
+          <button type="button" className={tab === 'policy' ? 'active' : undefined} data-tab="policy" onClick={() => setTab('policy')}>
+            Chính sách &amp; vận chuyển
+          </button>
+        </div>
+
+        <div data-panel="desc" className={tab === 'desc' ? undefined : 'hide'}>
+          <div className="prose">
+            <p>{product.description}</p>
+          </div>
+        </div>
+
+        <div data-panel="rev" className={tab === 'rev' ? undefined : 'hide'}>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div className="row-between">
+              <div className="row">
+                <span className="stars-static">{stars(product.rating)}</span>
+                <b>{(Number(product.rating) || 5).toFixed(1)}/5</b>
+                <span className="tiny muted">{'(' + product.reviewCount + ' đánh giá)'}</span>
+              </div>
+              <p className="tiny muted">
+                {'Hiển thị ' + reviews.length + ' đánh giá gần nhất trong ' + product.reviewCount + ' đánh giá đã xác thực.'}
+              </p>
+            </div>
+
+            {user ? (
+              <div className="card pad" style={{ display: 'grid', gap: 10 }}>
+                <b>Viết đánh giá của bạn</b>
+                <div className="row" id="rating-picker" style={{ gap: 4 }}>
+                  {[5, 4, 3, 2, 1].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className="link-btn"
+                      data-rate={value}
+                      style={{ fontSize: 22, color: value <= rating ? '#f5a623' : '#d7dce3' }}
+                      onClick={() => setRating(value)}
+                      aria-label={'Chấm ' + value + ' sao'}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  className="textarea"
+                  id="review-content"
+                  placeholder="Chia sẻ cảm nhận của bạn về sản phẩm…"
+                  maxLength={800}
+                  value={reviewText}
+                  onChange={(event: any) => setReviewText(event.target.value)}
+                ></textarea>
+                <button
+                  className="btn btn-sm"
+                  id="review-submit"
+                  type="button"
+                  style={{ justifySelf: 'start' }}
+                  disabled={submitting}
+                  onClick={sendReview}
+                >
+                  {submitting ? 'Đang gửi…' : 'Gửi đánh giá'}
+                </button>
+              </div>
+            ) : (
+              <div className="notice">
+                Bạn cần{' '}
+                <a href="#/dang-nhap" style={{ color: 'var(--blue)', fontWeight: 600 }}>
+                  đăng nhập
+                </a>{' '}
+                để viết đánh giá sản phẩm.
+              </div>
+            )}
+
+            {reviews.length ? (
+              reviews.map((review) => (
+                <div className="review-item" key={review.id}>
+                  <div className="review-head">
+                    <span className="review-avatar">{initials(review.name)}</span>
+                    <b>{review.name}</b>
+                    <span className="stars-static">{stars(review.rating)}</span>
+                    <span className="tiny muted" style={{ marginLeft: 'auto' }}>
+                      {formatDate(review.created_at)}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 13.5, color: '#35404f' }}>{review.content}</p>
+                </div>
+              ))
+            ) : (
+              <p className="tiny muted">Chưa có đánh giá nào cho sản phẩm này.</p>
+            )}
+          </div>
+        </div>
+
+        <div data-panel="policy" className={tab === 'policy' ? undefined : 'hide'}>
+          <div className="prose">
+            <p>• Việt Cam bán trực tiếp, không qua shop thứ ba — mọi đơn hàng đều có hoá đơn.</p>
+            <p>• Đổi trả tận nhà trong 48h nếu sai quy cách/bao bì hư hỏng, 7 ngày nếu gạo ẩm mốc trong túi chưa mở.</p>
+            <p>• Giao tiêu chuẩn 1–3 ngày (30.000₫, miễn phí từ 500K). Giao nhanh nội thành 24h: 45.000₫.</p>
+            <p>• Thanh toán COD hoặc chuyển khoản/VietQR — được kiểm tra túi gạo trước khi trả tiền.</p>
+          </div>
+        </div>
+      </div>
+
+      {data.related && data.related.length ? (
+        <section className="section">
+          <div className="section-head">
+            <h2>Sản phẩm tương tự</h2>
+            <a className="link" href={'#/danh-muc/' + product.categorySlug}>
+              Xem thêm <Icon name="chevron-right" size={14} />
+            </a>
+          </div>
+          <ProductGrid items={data.related} />
+        </section>
+      ) : null}
+    </div>
+  );
+}

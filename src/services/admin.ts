@@ -1,0 +1,343 @@
+// Admin API — mọi endpoint /api/admin/* dùng bởi dashboard.
+// Endpoint cũ (overview / products / orders) giữ nguyên chữ ký để không phá vỡ luồng đang chạy.
+
+import { api, ApiError, del, get, getToken, patch, post } from '../lib/api.ts';
+import type {
+  ActivateResponse,
+  AdminCustomersResponse,
+  AdminInventoryResponse,
+  AdminMovementsResponse,
+  AdminOrdersResponse,
+  AdminOverview,
+  AdminProduct,
+  AdminProductsResponse,
+  AdminVoucher,
+  Agent,
+  AgentsResponse,
+  Campaign,
+  CampaignsResponse,
+  ContentEntry,
+  ContentResponse,
+  InsurancePolicy,
+  InsuranceProgram,
+  IssueResult,
+  PendingShipmentsResponse,
+  PoliciesResponse,
+  PremiumsResponse,
+  ProgramsResponse,
+  PublicPolicyResponse,
+  Reconciliation,
+  ReconciliationsResponse,
+  ReportResponse,
+  Shipment,
+  ShipmentsResponse,
+  VouchersResponse,
+} from '../types/admin.ts';
+
+type Query = Record<string, string | number | undefined>;
+
+function qs(params: Query): string {
+  const search = new URLSearchParams();
+  Object.keys(params).forEach((key) => {
+    const value = params[key];
+    if (value === undefined || value === '') return;
+    search.set(key, String(value));
+  });
+  const text = search.toString();
+  return text ? '?' + text : '';
+}
+
+// ----------------------------------------------------------------- tổng quan
+
+export const fetchOverview = (): Promise<AdminOverview> => get<AdminOverview>('/admin/overview');
+
+export const fetchReport = (from: number, to: number): Promise<ReportResponse> =>
+  get<ReportResponse>('/admin/reports' + qs({ from, to }));
+
+// ---------------------------------------------------------------- sản phẩm
+
+export const fetchAdminProducts = (page = 1, q = ''): Promise<AdminProductsResponse> =>
+  get<AdminProductsResponse>('/admin/products' + qs({ page, q }));
+
+export interface ProductPayload {
+  name: string;
+  categorySlug: string;
+  brand: string;
+  price: number;
+  priceOld: number;
+  flashPrice: number;
+  stock: number;
+  badge: string;
+  thumb: string;
+  short: string;
+  description: string;
+}
+
+export const createProduct = (body: ProductPayload): Promise<{ ok: boolean; id: string }> =>
+  post<{ ok: boolean; id: string }>('/admin/products', body);
+
+export const updateProduct = (id: string, body: ProductPayload): Promise<{ ok: boolean }> =>
+  patch<{ ok: boolean }>('/admin/products/' + encodeURIComponent(id), body);
+
+export const archiveProduct = (id: string): Promise<{ ok: boolean }> =>
+  del<{ ok: boolean }>('/admin/products/' + encodeURIComponent(id));
+
+export const restoreProduct = (id: string): Promise<{ ok: boolean }> =>
+  api<{ ok: boolean }>('/admin/products/' + encodeURIComponent(id) + '?restore=1', { method: 'PATCH', body: {} });
+
+/** Xoá vĩnh viễn một sản phẩm (khác với ẩn: dòng dữ liệu bị xoá khỏi catalogue). */
+export const deleteProduct = (id: string): Promise<{ ok: boolean; deleted: string }> =>
+  del<{ ok: boolean; deleted: string }>('/admin/products/' + encodeURIComponent(id) + '?hard=1');
+
+export interface UploadResult {
+  ok: boolean;
+  key: string;
+  url: string;
+}
+
+/** Tải ảnh từ máy lên kho công khai; trả về URL nội bộ dùng được ngay cho products.thumb. */
+export async function uploadImage(file: File): Promise<UploadResult> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  // Không đặt Content-Type: trình duyệt tự thêm boundary của multipart.
+  const form = new FormData();
+  form.append('file', file);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/admin/upload', { method: 'POST', headers, body: form });
+  } catch (_) {
+    throw new ApiError('Không tải được ảnh lên. Vui lòng kiểm tra mạng.');
+  }
+
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch (_) {
+    data = null;
+  }
+
+  if (!response.ok) throw new ApiError((data && data.error) || 'Tải ảnh thất bại', response.status);
+  return data as UploadResult;
+}
+
+// ----------------------------------------------------------------- tồn kho
+
+export const fetchInventory = (page = 1, q = ''): Promise<AdminInventoryResponse> =>
+  get<AdminInventoryResponse>('/admin/inventory' + qs({ page, q }));
+
+export const fetchMovements = (page = 1): Promise<AdminMovementsResponse> =>
+  get<AdminMovementsResponse>('/admin/inventory/movements' + qs({ page }));
+
+export const adjustStock = (body: {
+  productId: string;
+  kind: 'import' | 'export' | 'adjust';
+  qty: number;
+  note?: string;
+}): Promise<{ ok: boolean; stock: number; delta: number }> =>
+  post<{ ok: boolean; stock: number; delta: number }>('/admin/inventory', body);
+
+// --------------------------------------------------------------- đơn hàng
+
+export const fetchAdminOrders = (page = 1, status = '', q = ''): Promise<AdminOrdersResponse> =>
+  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q }));
+
+export const setOrderStatus = (code: string, status: string): Promise<{ ok: boolean; status: string; issued: number }> =>
+  patch<{ ok: boolean; status: string; issued: number }>('/admin/orders/' + encodeURIComponent(code), { status });
+
+// -------------------------------------------------------------- khách hàng
+
+export const fetchCustomers = (page = 1, q = ''): Promise<AdminCustomersResponse> =>
+  get<AdminCustomersResponse>('/admin/customers' + qs({ page, q }));
+
+// ------------------------------------------------------------- vận chuyển
+
+export const fetchShipments = (page = 1, status = ''): Promise<ShipmentsResponse> =>
+  get<ShipmentsResponse>('/admin/shipments' + qs({ page, status }));
+
+export const fetchPendingShipments = (): Promise<PendingShipmentsResponse> =>
+  get<PendingShipmentsResponse>('/admin/shipments/pending');
+
+export interface ShipmentPayload {
+  orderCode: string;
+  carrier: string;
+  trackingCode: string;
+  status: string;
+  fee: number;
+  province: string;
+  note: string;
+}
+
+export const saveShipment = (body: ShipmentPayload): Promise<{ ok: boolean; orderCode: string; status: string }> =>
+  post<{ ok: boolean; orderCode: string; status: string }>('/admin/shipments', body);
+
+export const updateShipment = (id: string, body: Partial<Shipment>): Promise<{ ok: boolean; status: string }> =>
+  patch<{ ok: boolean; status: string }>('/admin/shipments/' + encodeURIComponent(id), body);
+
+// --------------------------------------------------------------- marketing
+
+export const fetchCampaigns = (page = 1, status = ''): Promise<CampaignsResponse> =>
+  get<CampaignsResponse>('/admin/campaigns' + qs({ page, status }));
+
+export interface CampaignPayload {
+  name: string;
+  channel: string;
+  status: string;
+  budget: number;
+  spent: number;
+  orders: number;
+  revenue: number;
+  note: string;
+}
+
+export const createCampaign = (body: CampaignPayload): Promise<{ ok: boolean; id: string }> =>
+  post<{ ok: boolean; id: string }>('/admin/campaigns', body);
+
+export const updateCampaign = (id: string, body: Partial<CampaignPayload>): Promise<{ ok: boolean }> =>
+  patch<{ ok: boolean }>('/admin/campaigns/' + encodeURIComponent(id), body);
+
+export const fetchVouchers = (): Promise<VouchersResponse> => get<VouchersResponse>('/admin/vouchers');
+
+export const setVoucherActive = (code: string, active: boolean): Promise<{ ok: boolean; active: boolean }> =>
+  patch<{ ok: boolean; active: boolean }>('/admin/vouchers/' + encodeURIComponent(code), { active });
+
+// ---------------------------------------------------------------- nội dung
+
+export const fetchContent = (type = ''): Promise<ContentResponse> =>
+  get<ContentResponse>('/admin/content' + qs({ type }));
+
+export const updateContent = (
+  id: string,
+  body: Partial<Pick<ContentEntry, 'title' | 'status' | 'summary' | 'body'>>,
+): Promise<{ ok: boolean }> => patch<{ ok: boolean }>('/admin/content/' + encodeURIComponent(id), body);
+
+// ---------------------------------------------------- chương trình bảo hiểm
+
+export const fetchPrograms = (): Promise<ProgramsResponse> => get<ProgramsResponse>('/admin/programs');
+
+export interface ProgramPayload {
+  name: string;
+  code?: string;
+  partner: string;
+  status: string;
+  quotaTotal: number;
+  budgetTotal: number;
+  premiumFee: number;
+  benefitAmount: number;
+  durationDays: number;
+  minBags: number;
+  endsAt?: number;
+  terms: string;
+}
+
+export const createProgram = (body: ProgramPayload): Promise<{ ok: boolean; id: string }> =>
+  post<{ ok: boolean; id: string }>('/admin/programs', body);
+
+export const updateProgram = (id: string, body: Partial<ProgramPayload>): Promise<{ ok: boolean; status: string }> =>
+  patch<{ ok: boolean; status: string }>('/admin/programs/' + encodeURIComponent(id), body);
+
+export const issuePolicies = (id: string): Promise<IssueResult> =>
+  post<IssueResult>('/admin/programs/' + encodeURIComponent(id) + '/issue', {});
+
+// ------------------------------------------------------------- suất / QR
+
+export const fetchPolicies = (
+  params: { page?: number; status?: string; premium?: string; program?: string; q?: string } = {},
+): Promise<PoliciesResponse> =>
+  get<PoliciesResponse>('/admin/policies' + qs({
+    page: params.page || 1,
+    status: params.status,
+    premium: params.premium,
+    program: params.program,
+    q: params.q,
+  }));
+
+export const fetchPolicy = (code: string): Promise<{ policy: InsurancePolicy }> =>
+  get<{ policy: InsurancePolicy }>('/admin/policies/' + encodeURIComponent(code));
+
+export const updatePolicy = (
+  code: string,
+  body: Partial<{
+    status: string;
+    premiumStatus: string;
+    beneficiaryName: string;
+    beneficiaryId: string;
+    beneficiaryDob: string;
+    agentCode: string;
+    customerName: string;
+    customerPhone: string;
+  }>,
+): Promise<{ ok: boolean; status: string; premiumStatus: string }> =>
+  patch<{ ok: boolean; status: string; premiumStatus: string }>('/admin/policies/' + encodeURIComponent(code), body);
+
+export const regeneratePolicyQr = (code: string): Promise<{ ok: boolean; token: string }> =>
+  post<{ ok: boolean; token: string }>('/admin/policies/' + encodeURIComponent(code) + '/qr', {});
+
+// ------------------------------------------------------------ phí bảo hiểm
+
+export const fetchPremiums = (page = 1, status = ''): Promise<PremiumsResponse> =>
+  get<PremiumsResponse>('/admin/premiums' + qs({ page, status }));
+
+export const payPremiums = (codes: string[] = []): Promise<{ ok: boolean; updated: number }> =>
+  post<{ ok: boolean; updated: number }>('/admin/premiums/pay', { codes });
+
+// ------------------------------------------------------------------ đại lý
+
+export const fetchAgents = (page = 1, q = ''): Promise<AgentsResponse> =>
+  get<AgentsResponse>('/admin/agents' + qs({ page, q }));
+
+export interface AgentPayload {
+  name: string;
+  code?: string;
+  type: string;
+  phone: string;
+  email: string;
+  region: string;
+  tier: string;
+  commissionRate: number;
+  creditLimit: number;
+  status: string;
+  note: string;
+}
+
+export const createAgent = (body: AgentPayload): Promise<{ ok: boolean; id: string; code: string }> =>
+  post<{ ok: boolean; id: string; code: string }>('/admin/agents', body);
+
+export const updateAgent = (id: string, body: Partial<AgentPayload>): Promise<{ ok: boolean }> =>
+  patch<{ ok: boolean }>('/admin/agents/' + encodeURIComponent(id), body);
+
+// --------------------------------------------------------------- đối soát
+
+export const fetchReconciliations = (page = 1, status = ''): Promise<ReconciliationsResponse> =>
+  get<ReconciliationsResponse>('/admin/reconciliations' + qs({ page, status }));
+
+export const createReconciliation = (body: {
+  channel: string;
+  from: number;
+  to: number;
+  partnerAmount: number;
+  note: string;
+}): Promise<{ ok: boolean; id: string; systemAmount: number; partnerAmount: number; variance: number; policies: number }> =>
+  post<{ ok: boolean; id: string; systemAmount: number; partnerAmount: number; variance: number; policies: number }>(
+    '/admin/reconciliations',
+    body,
+  );
+
+export const updateReconciliation = (id: string, body: { status?: string; note?: string }): Promise<{ ok: boolean; status: string }> =>
+  patch<{ ok: boolean; status: string }>('/admin/reconciliations/' + encodeURIComponent(id), body);
+
+// ------------------------------------------------- công khai (trang kích hoạt)
+
+export const lookupPolicy = (params: { code?: string; token?: string }): Promise<PublicPolicyResponse> =>
+  get<PublicPolicyResponse>('/insurance/lookup' + qs({ code: params.code, token: params.token }));
+
+export const activatePolicy = (body: {
+  code?: string;
+  token?: string;
+  name: string;
+  idNumber?: string;
+  phone?: string;
+}): Promise<ActivateResponse> => post<ActivateResponse>('/insurance/activate', body);
+
+export type { AdminProduct, AdminVoucher, Agent, Campaign, InsuranceProgram, InsurancePolicy, Reconciliation, Shipment };

@@ -1,0 +1,291 @@
+// Phân hệ 9 — Chương trình bảo hiểm: hạn mức, ngân sách, phí/suất và cấp suất cho đơn hàng.
+
+import { Icon } from '../../components/icon.tsx';
+import { LoadingRow } from '../../components/loading-row.tsx';
+import { PageError } from '../../components/page-error.tsx';
+import { useLoad } from '../../hooks/use-load.ts';
+import { createProgram, fetchPrograms, issuePolicies, updateProgram } from '../../services/admin.ts';
+import { toast } from '../../features/toast/store.ts';
+import { errorMessage } from '../../lib/api.ts';
+import { formatDate } from '../../lib/format.ts';
+import { money } from '../../lib/money.ts';
+import { PROGRAM_STATUS, labelOf } from './labels.ts';
+import { compactMoney, percent } from './format.ts';
+import { Chip, ExportBar, Kpi, Meter, Modal, ModuleHead } from './ui.tsx';
+import type { InsuranceProgram, ProgramsResponse } from '../../types/admin.ts';
+
+const STATUSES = ['draft', 'active', 'paused', 'ended'];
+
+function ProgramForm({
+  program,
+  onClose,
+  onSaved,
+}: {
+  program: InsuranceProgram | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const isEdit = !!program;
+  const [form, setForm] = React.useState({
+    name: program ? program.name : '',
+    code: program ? program.code : '',
+    partner: program ? program.partner : '',
+    status: program ? program.status : 'active',
+    quotaTotal: program ? String(program.quotaTotal) : '100000',
+    budgetTotal: program ? String(program.budgetTotal) : '',
+    premiumFee: program ? String(program.premiumFee) : '',
+    benefitAmount: program ? String(program.benefitAmount) : '30000000',
+    durationDays: program ? String(program.durationDays) : '30',
+    minBags: program ? String(program.minBags) : '1',
+    terms: program ? program.terms : '',
+  });
+  const [error, setError] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (event: any) => setForm((current) => ({ ...current, [key]: event.target.value })),
+  });
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    const body = {
+      name: form.name.trim(),
+      code: form.code.trim().toUpperCase(),
+      partner: form.partner.trim(),
+      status: form.status,
+      quotaTotal: Number(form.quotaTotal),
+      budgetTotal: Number(form.budgetTotal),
+      premiumFee: Number(form.premiumFee),
+      benefitAmount: Number(form.benefitAmount),
+      durationDays: Number(form.durationDays),
+      minBags: Number(form.minBags),
+      terms: form.terms.trim(),
+    };
+    try {
+      if (isEdit && program) {
+        const { code, ...patch } = body;
+        void code;
+        await updateProgram(program.id, patch);
+      } else {
+        await createProgram(body);
+      }
+      toast(isEdit ? 'Đã lưu chương trình' : 'Đã tạo chương trình', 'ok');
+      onSaved();
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={isEdit ? 'Sửa chương trình bảo hiểm' : 'Tạo chương trình bảo hiểm'}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost" type="button" onClick={onClose}>Huỷ</button>
+          <button className="btn" type="button" id="program-save" disabled={saving} onClick={save}>
+            {saving ? 'Đang lưu…' : isEdit ? 'Lưu thay đổi' : 'Tạo chương trình'}
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label htmlFor="pg-name">Tên chương trình</label>
+        <input className="input" id="pg-name" {...field('name')} />
+      </div>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pg-code">Mã chương trình</label>
+          <input className="input" id="pg-code" disabled={isEdit} placeholder="VIETCAM-PA30" {...field('code')} />
+        </div>
+        <div className="field">
+          <label htmlFor="pg-status">Trạng thái</label>
+          <select className="select" id="pg-status" value={form.status} onChange={(event: any) => setForm((current) => ({ ...current, status: event.target.value }))}>
+            {STATUSES.map((status) => (
+              <option value={status} key={status}>{labelOf(PROGRAM_STATUS, status).label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="pg-partner">Đơn vị bảo hiểm</label>
+        <input className="input" id="pg-partner" {...field('partner')} />
+      </div>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pg-quota">Tổng hạn mức (suất)</label>
+          <input className="input" id="pg-quota" type="number" min={0} {...field('quotaTotal')} />
+        </div>
+        <div className="field">
+          <label htmlFor="pg-budget">Ngân sách phí bảo hiểm (₫)</label>
+          <input className="input" id="pg-budget" type="number" min={0} {...field('budgetTotal')} />
+        </div>
+      </div>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pg-premium">Phí bảo hiểm / suất (₫)</label>
+          <input className="input" id="pg-premium" type="number" min={0} {...field('premiumFee')} />
+        </div>
+        <div className="field">
+          <label htmlFor="pg-benefit">Quyền lợi / suất (₫)</label>
+          <input className="input" id="pg-benefit" type="number" min={0} {...field('benefitAmount')} />
+        </div>
+      </div>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pg-duration">Thời hạn (ngày)</label>
+          <input className="input" id="pg-duration" type="number" min={1} {...field('durationDays')} />
+        </div>
+        <div className="field">
+          <label htmlFor="pg-minbags">Số túi tối thiểu / đơn</label>
+          <input className="input" id="pg-minbags" type="number" min={1} {...field('minBags')} />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="pg-terms">Thể lệ / điều kiện</label>
+        <textarea className="textarea" id="pg-terms" {...field('terms')} />
+      </div>
+      {error ? <div className="form-error">{error}</div> : null}
+    </Modal>
+  );
+}
+
+export function ProgramsModule() {
+  const { data, error, loading, reload } = useLoad<ProgramsResponse>(() => fetchPrograms(), []);
+  const [modal, setModal] = React.useState<{ program: InsuranceProgram | null } | null>(null);
+  const [busyId, setBusyId] = React.useState('');
+
+  if (loading && !data) return <LoadingRow text="Đang tải chương trình…" />;
+  if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
+
+  const programs = data.programs || [];
+  const active = programs.find((program) => program.status === 'active') || programs[0] || null;
+
+  const issue = async (program: InsuranceProgram) => {
+    setBusyId(program.id);
+    try {
+      const result = await issuePolicies(program.id);
+      toast(
+        result.created > 0
+          ? 'Đã cấp ' + result.created + ' suất bảo hiểm cho chương trình ' + program.code
+          : result.note || 'Không còn đơn nào cần cấp suất',
+        result.created > 0 ? 'ok' : '',
+      );
+      reload();
+    } catch (issueError) {
+      toast(errorMessage(issueError), 'err');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  return (
+    <>
+      <ModuleHead title="Chương trình bảo hiểm" sub="Mỗi túi gạo hợp lệ tương ứng một suất bảo hiểm. Hạn mức và ngân sách luôn suy ra từ số suất đã cấp.">
+        <ExportBar
+          filename="vietcam-chuong-trinh"
+          title="Chương trình bảo hiểm"
+          columns={[
+            { key: 'code', label: 'Mã' },
+            { key: 'name', label: 'Chương trình' },
+            { key: 'status', label: 'Trạng thái' },
+            { key: 'quota', label: 'Đã cấp / hạn mức' },
+            { key: 'budget', label: 'Phí đã dùng / ngân sách', type: 'number' },
+            { key: 'premiumFee', label: 'Phí/suất', type: 'number' },
+            { key: 'benefit', label: 'Quyền lợi', type: 'number' },
+          ]}
+          rows={programs.map((program) => ({
+            code: program.code,
+            name: program.name,
+            status: labelOf(PROGRAM_STATUS, program.status).label,
+            quota: program.issued + '/' + program.quotaTotal,
+            budget: program.premium,
+            premiumFee: program.premiumFee,
+            benefit: program.benefitAmount,
+          }))}
+        />
+        <button className="btn btn-sm" type="button" id="add-program" onClick={() => setModal({ program: null })}>
+          <Icon name="plus" size={15} /> Tạo chương trình
+        </button>
+      </ModuleHead>
+
+      {active ? (
+        <div className="adm-kpi">
+          <Kpi label="Hạn mức đã dùng" value={active.issued} sub={'/ ' + active.quotaTotal + ' suất'} tone="accent" icon="gauge" />
+          <Kpi label="Hạn mức còn lại" value={active.quotaLeft} tone="green" icon="shield-check" />
+          <Kpi label="Ngân sách đã dùng" value={compactMoney(active.premium)} sub={compactMoney(active.budgetLeft) + ' còn lại'} tone="blue" icon="wallet" />
+          <Kpi label="Tỷ lệ kích hoạt" value={percent(active.activated, active.issued) + '%'} sub={active.activated + '/' + active.issued + ' suất'} tone="dark" icon="badge-check" />
+        </div>
+      ) : null}
+
+      <div className="adm-grid-2">
+        {programs.map((program) => (
+          <section className="adm-panel" key={program.id}>
+            <div className="adm-panel-head">
+              <div>
+                <h2>{program.name}</h2>
+                <div className="tiny muted">{program.code + ' · ' + (program.partner || 'chưa có đối tác')}</div>
+              </div>
+              <Chip tone={labelOf(PROGRAM_STATUS, program.status).tone}>{labelOf(PROGRAM_STATUS, program.status).label}</Chip>
+            </div>
+            <div className="adm-panel-body" style={{ display: 'grid', gap: 12 }}>
+              <Meter
+                label="Hạn mức suất"
+                value={program.issued + '/' + program.quotaTotal}
+                percent={percent(program.issued, program.quotaTotal)}
+                tone="green"
+              />
+              <Meter
+                label="Ngân sách phí bảo hiểm"
+                value={compactMoney(program.premium) + ' / ' + compactMoney(program.budgetTotal)}
+                percent={percent(program.premium, program.budgetTotal)}
+                tone="blue"
+              />
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <span className="chip chip-grey">{'Phí/suất ' + money(program.premiumFee)}</span>
+                <span className="chip chip-grey">{'Quyền lợi ' + money(program.benefitAmount)}</span>
+                <span className="chip chip-grey">{program.durationDays + ' ngày'}</span>
+              </div>
+              <div className="tiny muted">
+                {'Bắt đầu ' + formatDate(program.startsAt) + (program.endsAt ? ' · kết thúc ' + formatDate(program.endsAt) : '')}
+              </div>
+              {program.terms ? <p className="adm-note">{program.terms}</p> : null}
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-sm" type="button" data-issue={program.id} disabled={busyId === program.id} onClick={() => issue(program)}>
+                  <Icon name="shield-plus" size={15} /> {busyId === program.id ? 'Đang cấp…' : 'Cấp suất còn thiếu'}
+                </button>
+                <button className="btn btn-ghost btn-sm" type="button" data-edit-program={program.id} onClick={() => setModal({ program })}>
+                  Sửa
+                </button>
+                <a className="btn btn-ghost btn-sm" href="#/quan-tri?m=qr">
+                  <Icon name="qr-code" size={15} /> QR / suất
+                </a>
+              </div>
+            </div>
+          </section>
+        ))}
+        {!programs.length ? (
+          <section className="adm-panel">
+            <div className="adm-panel-body">
+              <p className="tiny muted">Chưa có chương trình nào. Bấm “Tạo chương trình” để bắt đầu.</p>
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      {modal ? (
+        <ProgramForm
+          program={modal.program}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

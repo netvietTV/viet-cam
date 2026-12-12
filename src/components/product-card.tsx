@@ -1,0 +1,91 @@
+import { Icon } from './icon.tsx';
+import { addToCart } from '../features/cart/store.ts';
+import { toast } from '../features/toast/store.ts';
+import { money } from '../lib/money.ts';
+import { soldLabel } from '../lib/format.ts';
+import type { Product } from '../types/index.ts';
+
+export interface ProductCardProps {
+  product: Product;
+}
+
+export function ProductCard({ product }: ProductCardProps) {
+  const [added, setAdded] = React.useState(false);
+  const timer = React.useRef<any>(null);
+
+  React.useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const href = '#/san-pham/' + encodeURIComponent(product.id);
+  const price = product.finalPrice !== undefined ? product.finalPrice : product.price;
+  const off = Number(product.discountPercent) || 0;
+  const old = Number(product.priceOld) > Number(price) ? product.priceOld : 0;
+  const soldOut = Number(product.stock) <= 0;
+
+  const onAdd = () => {
+    addToCart(product, 1);
+    toast('Đã thêm vào giỏ hàng', 'ok');
+    setAdded(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setAdded(false), 900);
+  };
+
+  return (
+    <article className="pcard">
+      <a className="pcard-media" href={href} aria-label={product.name}>
+        <img src={product.thumb} alt={product.name} width={300} height={300} loading="lazy" />
+        <div className="pcard-flag">
+          {off > 0 ? <span className="pcard-off">{'-' + off + '%'}</span> : null}
+          {product.badge ? <span className="pcard-tag">{product.badge}</span> : null}
+        </div>
+        {soldOut ? <div className="pcard-soldout">Tạm hết hàng</div> : null}
+      </a>
+      <div className="pcard-body">
+        <a className="pcard-name" href={href}>
+          {product.name}
+        </a>
+        <div className="pcard-price">
+          <span className="price">{money(price)}</span>
+          {old ? <span className="price-old">{money(old)}</span> : null}
+        </div>
+        <div className="pcard-meta">
+          <span className="stars">★</span>
+          <span>{(Number(product.rating) || 5).toFixed(1)}</span>
+          <span className="muted">·</span>
+          <span>{'Đã bán ' + soldLabel(product.sold)}</span>
+        </div>
+      </div>
+      {soldOut ? null : (
+        <button
+          className="pcard-add"
+          type="button"
+          onClick={onAdd}
+          style={added ? { background: '#17a94a', color: '#fff' } : undefined}
+          aria-label={'Thêm ' + product.name + ' vào giỏ hàng'}
+        >
+          <Icon name="plus" size={17} />
+        </button>
+      )}
+    </article>
+  );
+}
+
+export interface ProductGridProps {
+  items: Product[] | null | undefined;
+  extraClass?: string;
+}
+
+export function ProductGrid({ items, extraClass = '' }: ProductGridProps) {
+  if (!items || !items.length) return null;
+  return (
+    <div className={'grid-products ' + extraClass}>
+      {items.map((product) => (
+        <ProductCard key={product.id} product={product} />
+      ))}
+    </div>
+  );
+}

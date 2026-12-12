@@ -1,0 +1,392 @@
+let _migratePromise = null;
+
+const MIGRATIONS = [
+  // v1 — customer accounts + affiliate fields
+  `CREATE TABLE IF NOT EXISTS app_users (
+    id TEXT PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT,
+    role TEXT NOT NULL DEFAULT 'customer',
+    ref_code TEXT,
+    is_affiliate INTEGER NOT NULL DEFAULT 0,
+    tier TEXT NOT NULL DEFAULT 'ctv',
+    commission_rate REAL NOT NULL DEFAULT 8,
+    social TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref ON app_users(ref_code)`,
+
+  // v2 — catalogue
+  `CREATE TABLE IF NOT EXISTS categories (
+    slug TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    icon TEXT,
+    tint TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    category_slug TEXT NOT NULL,
+    brand TEXT,
+    price INTEGER NOT NULL,
+    price_old INTEGER,
+    flash_price INTEGER,
+    is_flash INTEGER NOT NULL DEFAULT 0,
+    thumb TEXT,
+    images TEXT,
+    badge TEXT,
+    short TEXT,
+    description TEXT,
+    sold INTEGER NOT NULL DEFAULT 0,
+    rating REAL NOT NULL DEFAULT 5,
+    review_count INTEGER NOT NULL DEFAULT 0,
+    stock INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_index INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_products_cat ON products(category_slug, active, sold DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_products_created ON products(active, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_products_flash ON products(is_flash, active, sold DESC)`,
+
+  // v3 — reviews
+  `CREATE TABLE IF NOT EXISTS reviews (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    user_id TEXT,
+    name TEXT NOT NULL,
+    rating INTEGER NOT NULL DEFAULT 5,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id, created_at DESC)`,
+
+  // v4 — orders
+  `CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    idempotency_key TEXT UNIQUE,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    address TEXT NOT NULL,
+    note TEXT,
+    subtotal INTEGER NOT NULL,
+    shipping_fee INTEGER NOT NULL DEFAULT 0,
+    discount INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL,
+    payment_method TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    voucher_code TEXT,
+    ref_code TEXT,
+    affiliate_user_id TEXT,
+    commission INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_aff ON orders(affiliate_user_id, created_at DESC)`,
+
+  // v5 — order lines
+  `CREATE TABLE IF NOT EXISTS order_items (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL,
+    product_id TEXT,
+    name TEXT NOT NULL,
+    thumb TEXT,
+    price INTEGER NOT NULL,
+    qty INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)`,
+
+  // v6 — vouchers
+  `CREATE TABLE IF NOT EXISTS vouchers (
+    code TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    max_discount INTEGER,
+    min_order INTEGER NOT NULL DEFAULT 0,
+    label TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    expires_at INTEGER
+  )`,
+
+  // v7..v10 — (đã chạy) dọn catalogue của một thương hiệu cũ.
+  //  Từ nay KHÔNG còn bước seed sản phẩm nào: catalogue là dữ liệu thật do quản trị viên tạo,
+  //  xoá sản phẩm là xoá thật (trước đây `seedIfEmpty()` nạp lại toàn bộ khi bảng rỗng).
+  //  Đơn hàng cũ KHÔNG bị ảnh hưởng: order_items đã lưu snapshot tên/giá/ảnh tại thời điểm mua.
+  `DELETE FROM reviews`,
+  `DELETE FROM products`,
+  `DELETE FROM categories`,
+  `DELETE FROM vouchers`,
+
+  // v11 — màu nhãn danh mục đổi theo bảng màu của logo (xanh lá + vàng kim).
+  //  Chỉ đụng cột tint (màu hiển thị), không đổi slug/tên/danh mục của sản phẩm.
+  `UPDATE categories SET tint = CASE slug
+     WHEN 'gao-dac-san' THEN '#12763D'
+     WHEN 'gao-hang-ngay' THEN '#0E6132'
+     WHEN 'gao-lut-gao-mam' THEN '#1B8F4B'
+     WHEN 'gao-nep' THEN '#C9A02E'
+     WHEN 'combo-tiet-kiem' THEN '#A5811F'
+     WHEN 'qua-tang' THEN '#BE8B1D'
+     WHEN 'phu-kien-bao-quan' THEN '#667069'
+     ELSE tint END`,
+
+  // v12 — màu nhãn danh mục theo bảng màu LOGO VTVSHOP (đỏ · xanh lá · xanh dương).
+  //  Chỉ đụng cột tint (màu hiển thị), không đổi slug/tên/danh mục hay sản phẩm.
+  `UPDATE categories SET tint = CASE slug
+     WHEN 'gao-dac-san' THEN '#E2231A'
+     WHEN 'gao-hang-ngay' THEN '#C11A13'
+     WHEN 'gao-lut-gao-mam' THEN '#14A44D'
+     WHEN 'gao-nep' THEN '#0E8039'
+     WHEN 'combo-tiet-kiem' THEN '#1257A8'
+     WHEN 'qua-tang' THEN '#0D4180'
+     WHEN 'phu-kien-bao-quan' THEN '#6B7280'
+     ELSE tint END`,
+
+  // v13 — chương trình bảo hiểm (nguồn cấu hình cho dashboard: hạn mức, ngân sách, phí/suất).
+  `CREATE TABLE IF NOT EXISTS insurance_programs (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    partner TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    quota_total INTEGER NOT NULL DEFAULT 0,
+    budget_total INTEGER NOT NULL DEFAULT 0,
+    premium_fee INTEGER NOT NULL DEFAULT 0,
+    benefit_amount INTEGER NOT NULL DEFAULT 0,
+    duration_days INTEGER NOT NULL DEFAULT 30,
+    min_bags INTEGER NOT NULL DEFAULT 1,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER,
+    terms TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_programs_status ON insurance_programs(status, starts_at DESC)`,
+
+  // v14 — suất bảo hiểm được cấp (1 túi hợp lệ = 1 suất = 1 người được bảo hiểm).
+  //  seq + order_code UNIQUE: cấp lại nhiều lần cũng không sinh trùng suất cho cùng một túi.
+  `CREATE TABLE IF NOT EXISTS insurance_policies (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    program_id TEXT NOT NULL,
+    order_code TEXT,
+    order_id TEXT,
+    seq INTEGER NOT NULL DEFAULT 1,
+    product_name TEXT,
+    customer_name TEXT,
+    customer_phone TEXT,
+    customer_email TEXT,
+    beneficiary_name TEXT,
+    beneficiary_id TEXT,
+    beneficiary_dob TEXT,
+    status TEXT NOT NULL DEFAULT 'issued',
+    premium_fee INTEGER NOT NULL DEFAULT 0,
+    premium_status TEXT NOT NULL DEFAULT 'pending',
+    premium_paid_at INTEGER,
+    benefit_amount INTEGER NOT NULL DEFAULT 0,
+    qr_token TEXT UNIQUE NOT NULL,
+    agent_code TEXT,
+    issued_at INTEGER NOT NULL,
+    activated_at INTEGER,
+    expires_at INTEGER
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_bag ON insurance_policies(order_code, seq)`,
+  `CREATE INDEX IF NOT EXISTS idx_policies_program ON insurance_policies(program_id, status, issued_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_policies_status ON insurance_policies(status, issued_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_policies_order ON insurance_policies(order_code)`,
+  `CREATE INDEX IF NOT EXISTS idx_policies_premium ON insurance_policies(premium_status, issued_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_policies_agent ON insurance_policies(agent_code, issued_at DESC)`,
+
+  // v15 — đại lý / điểm bán / KOC phân phối túi gạo kèm quyền lợi.
+  `CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'dealer',
+    phone TEXT,
+    email TEXT,
+    region TEXT,
+    tier TEXT,
+    commission_rate REAL NOT NULL DEFAULT 8,
+    credit_limit INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    note TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status, created_at DESC)`,
+
+  // v16 — vận chuyển: 1 đơn ↔ 1 vận đơn (order_code UNIQUE để upsert).
+  `CREATE TABLE IF NOT EXISTS shipments (
+    id TEXT PRIMARY KEY,
+    order_code TEXT UNIQUE NOT NULL,
+    carrier TEXT,
+    tracking_code TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    fee INTEGER NOT NULL DEFAULT 0,
+    province TEXT,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_shipments_status ON shipments(status, created_at DESC)`,
+
+  // v17 — marketing: ngân sách/chi phí/hiệu quả theo kênh.
+  `CREATE TABLE IF NOT EXISTS marketing_campaigns (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'facebook',
+    status TEXT NOT NULL DEFAULT 'planned',
+    budget INTEGER NOT NULL DEFAULT 0,
+    spent INTEGER NOT NULL DEFAULT 0,
+    orders INTEGER NOT NULL DEFAULT 0,
+    revenue INTEGER NOT NULL DEFAULT 0,
+    starts_at INTEGER,
+    ends_at INTEGER,
+    note TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_campaigns_status ON marketing_campaigns(status, starts_at DESC)`,
+
+  // v18 — nội dung: trang thông tin / banner / FAQ và trạng thái xuất bản.
+  `CREATE TABLE IF NOT EXISTS content_entries (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'page',
+    status TEXT NOT NULL DEFAULT 'published',
+    summary TEXT,
+    body TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_content_type ON content_entries(type, updated_at DESC)`,
+
+  // v19 — tồn kho: mọi biến động nhập/xuất/điều chỉnh đều ghi sổ (audit trail).
+  `CREATE TABLE IF NOT EXISTS inventory_movements (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    product_name TEXT,
+    kind TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    stock_after INTEGER NOT NULL,
+    note TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_movements_product ON inventory_movements(product_id, created_at DESC)`,
+
+  // v20 — đối soát doanh thu / phí bảo hiểm theo kỳ với từng đối tác.
+  `CREATE TABLE IF NOT EXISTS reconciliations (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    channel TEXT NOT NULL,
+    period_from INTEGER NOT NULL,
+    period_to INTEGER NOT NULL,
+    system_amount INTEGER NOT NULL DEFAULT 0,
+    partner_amount INTEGER NOT NULL DEFAULT 0,
+    premium_amount INTEGER NOT NULL DEFAULT 0,
+    policies INTEGER NOT NULL DEFAULT 0,
+    variance INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'draft',
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    confirmed_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_recon_status ON reconciliations(status, created_at DESC)`,
+
+  // v21 — index cho danh sách/ báo cáo admin (lọc theo trạng thái + sắp xếp theo thời gian).
+  `CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at DESC)`,
+
+  // v22 — chương trình bảo hiểm mặc định, số liệu lấy từ thể lệ đã công bố trên site.
+  `INSERT INTO insurance_programs (id, code, name, partner, status, quota_total, budget_total, premium_fee, benefit_amount, duration_days, min_bags, starts_at, ends_at, terms, created_at)
+   VALUES ('prog-vietcam-pa30', 'VIETCAM-PA30', 'Quyền lợi bảo hiểm tai nạn 30 ngày', 'Đơn vị bảo hiểm đang cập nhật', 'active',
+     100000, 1500000000, 15000, 30000000, 30, 1, ${Math.floor(Date.now() / 1000)}, NULL,
+     'Mỗi túi gạo hợp lệ trong đơn từ 5kg tương ứng một suất bảo hiểm tai nạn 30 ngày, quyền lợi tử vong do tai nạn 30.000.000 đồng/người. Việt Cam thanh toán phí bảo hiểm.', ${Math.floor(Date.now() / 1000)})
+   ON CONFLICT (id) DO NOTHING`,
+
+  // v23 — mục nội dung tương ứng các trang thông tin đang chạy trên site.
+  `INSERT INTO content_entries (id, slug, title, type, status, summary, body, created_at, updated_at) VALUES
+     ('ct-bao-hiem', 'chuong-trinh-bao-hiem', 'Chương trình quyền lợi bảo hiểm', 'page', 'published',
+      'Thể lệ, hạn mức và cách nhận quyền lợi bảo hiểm tai nạn 30 ngày.', 'Nội dung thể lệ chương trình hiển thị tại trang /trang/chuong-trinh-bao-hiem.', ${Math.floor(Date.now() / 1000)}, ${Math.floor(Date.now() / 1000)}),
+     ('ct-doi-tra', 'chinh-sach-doi-tra', 'Chính sách đổi trả', 'page', 'published',
+      'Đổi trả trong 7 ngày, hoàn tiền nếu túi gạo không đúng mô tả.', 'Nội dung chính sách đổi trả hiển thị tại trang /trang/chinh-sach-doi-tra.', ${Math.floor(Date.now() / 1000)}, ${Math.floor(Date.now() / 1000)}),
+     ('ct-bao-mat', 'chinh-sach-bao-mat', 'Chính sách bảo mật', 'page', 'published',
+      'Dữ liệu hồ sơ quyền lợi bảo hiểm là dữ liệu nhạy cảm, chỉ dùng để xử lý hồ sơ.', 'Nội dung chính sách bảo mật hiển thị tại trang /trang/chinh-sach-bao-mat.', ${Math.floor(Date.now() / 1000)}, ${Math.floor(Date.now() / 1000)})
+   ON CONFLICT (slug) DO NOTHING`,
+];
+
+// Migration thêm mới PHẢI khai báo id tường minh ở đây (>= 47).
+// Vì sao: bản trước của app đã ghi version 1..46 vào _nx_migrations, còn mảng MIGRATIONS phía trên
+// chỉ còn 23 phần tử nên version = index + 1. Thêm phần tử vào mảng đó sẽ trùng version đã ghi và
+// bị BỎ QUA vĩnh viễn — nên mọi migration mới khai báo id riêng trong EXTRA_MIGRATIONS.
+const EXTRA_MIGRATIONS = [
+  {
+    id: 47,
+    // v47 — danh mục là CẤU TRÚC site (form tạo sản phẩm bắt buộc chọn danh mục), nạp một lần.
+    //  KHÔNG seed sản phẩm / đánh giá / voucher: đó phải là dữ liệu thật của Việt Cam.
+    sql: `INSERT INTO categories (slug, name, icon, tint, sort_order) VALUES
+      ('gao-dac-san', 'Gạo đặc sản', 'wheat', '#E2231A', 0),
+      ('gao-hang-ngay', 'Gạo hàng ngày', 'package', '#C11A13', 1),
+      ('gao-lut-gao-mam', 'Gạo lứt & Gạo mầm', 'leaf', '#14A44D', 2),
+      ('gao-nep', 'Gạo nếp', 'soup', '#0E8039', 3),
+      ('combo-tiet-kiem', 'Combo tiết kiệm', 'boxes', '#1257A8', 4),
+      ('qua-tang', 'Quà tặng & Doanh nghiệp', 'gift', '#0D4180', 5),
+      ('phu-kien-bao-quan', 'Hũ & Phụ kiện bảo quản', 'archive', '#667069', 6)
+     ON CONFLICT (slug) DO NOTHING`,
+  },
+];
+
+export async function migrate(env) {
+  // Share ONE in-flight promise so concurrent cold-start requests (e.g. /api/home and
+  // /api/products fired together by the first page load) wait for the schema instead of
+  // racing ahead against tables that do not exist yet.
+  if (!_migratePromise) {
+    _migratePromise = runMigrations(env).catch((error) => {
+      _migratePromise = null;
+      throw error;
+    });
+  }
+  return _migratePromise;
+}
+
+async function runMigrations(env) {
+  await env.DB.exec(
+    'CREATE TABLE IF NOT EXISTS _nx_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)',
+  );
+  const { results } = await env.DB.prepare('SELECT version FROM _nx_migrations').all();
+  const done = new Set((results || []).map((r) => Number(r.version)));
+  let applied = false;
+
+  const pending = [
+    ...MIGRATIONS.map((sql, index) => ({ id: index + 1, sql })),
+    ...EXTRA_MIGRATIONS,
+  ];
+
+  for (const migration of pending) {
+    if (done.has(migration.id)) continue;
+    try {
+      await env.DB.exec(migration.sql);
+    } catch (e) {
+      const msg = String((e && e.message) || '');
+      if (!/already exists|duplicate column name|UNIQUE constraint failed/i.test(msg)) throw e;
+    }
+    await env.DB.prepare('INSERT INTO _nx_migrations (version, applied_at) VALUES (?,?) ON CONFLICT (version) DO NOTHING')
+      .bind(migration.id, Math.floor(Date.now() / 1000))
+      .run();
+    applied = true;
+  }
+
+  // Có migration vừa chạy (vd. đổi tint danh mục) → bỏ cache đọc để UI không phục vụ bản cũ.
+  if (applied) {
+    try {
+      await env.KV.delete('cache:home');
+      await env.KV.delete('cache:categories');
+    } catch (_) { /* cache là best-effort */ }
+  }
+}

@@ -1,0 +1,226 @@
+// Domain types — mirror the exact JSON shapes returned by server/routes/*.js.
+// Nothing here changes the transport contract: these are only compile-time descriptions
+// of what the existing API already sends.
+
+export interface Category {
+  slug: string;
+  name: string;
+  icon: string;
+  tint: string;
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  categorySlug: string;
+  brand: string;
+  price: number;
+  priceOld: number | null;
+  flashPrice: number | null;
+  isFlash: boolean;
+  finalPrice: number;
+  discountPercent: number;
+  thumb: string;
+  images: string[];
+  badge: string;
+  short: string;
+  description: string;
+  sold: number;
+  rating: number;
+  reviewCount: number;
+  stock: number;
+  active: boolean;
+}
+
+export interface Voucher {
+  code: string;
+  kind: string;
+  value: number;
+  max_discount: number | null;
+  min_order: number;
+  label: string;
+}
+
+export interface Review {
+  id: string;
+  name: string;
+  rating: number;
+  content: string;
+  created_at: number;
+}
+
+export interface HomeStats {
+  products: number;
+  customers: number;
+  orders: number;
+}
+
+export interface HomeData {
+  categories: Category[];
+  flash: { endsAt: number; items: Product[] };
+  bestsellers: Product[];
+  giftSets: Product[];
+  vouchers: Voucher[];
+  stats: HomeStats;
+}
+
+export interface ProductListResponse {
+  items: Product[];
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+  sort?: string;
+}
+
+export interface ProductDetailResponse {
+  product: Product;
+  reviews: Review[];
+  related: Product[];
+  vouchers: Voucher[];
+}
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  role: string;
+  isAffiliate: boolean;
+  refCode: string;
+  tier: string;
+  commissionRate: number;
+}
+
+export interface SessionState {
+  user: PublicUser | null;
+  isAdmin: boolean;
+  loaded: boolean;
+}
+
+export interface MeResponse {
+  user: PublicUser | null;
+  isAdmin: boolean;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: PublicUser;
+}
+
+export interface CartItem {
+  id: string;
+  name: string;
+  thumb: string;
+  price: number;
+  qty: number;
+  stock: number;
+}
+
+export interface OrderItem {
+  productId?: string;
+  name: string;
+  thumb: string;
+  price: number;
+  qty: number;
+}
+
+export interface Order {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  note: string;
+  subtotal: number;
+  shippingFee: number;
+  discount: number;
+  total: number;
+  paymentMethod: string;
+  status: string;
+  voucherCode: string;
+  commission: number;
+  createdAt: number;
+  items: OrderItem[];
+}
+
+export interface OrdersResponse {
+  orders: Order[];
+  page: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface VoucherCheckResponse {
+  code: string;
+  discount: number;
+  label: string;
+}
+
+export interface AffiliateRecentOrder {
+  code: string;
+  total: number;
+  commission: number;
+  status: string;
+  createdAt: number;
+}
+
+export interface AffiliateFeaturedProduct {
+  id: string;
+  name: string;
+  thumb: string;
+  price: number;
+}
+
+export interface AffiliateMe {
+  isAffiliate: boolean;
+  refCode?: string;
+  tier?: string;
+  commissionRate?: number;
+  social?: string;
+  clicks?: number;
+  orderCount?: number;
+  revenue?: number;
+  commission?: number;
+  recentOrders?: AffiliateRecentOrder[];
+  featured?: AffiliateFeaturedProduct[];
+}
+
+export interface AffiliateJoinResponse {
+  ok: boolean;
+  refCode: string;
+  tier: string;
+  commissionRate: number;
+}
+
+// Kiểu dữ liệu của khu quản trị đã tách sang src/types/admin.ts (dashboard nhiều phân hệ).
+
+/** Params extracted by the router from the hash path (same keys the old ROUTES table produced). */
+export interface RouteParams {
+  category?: string;
+  q?: string;
+  flash?: boolean;
+  id?: string;
+  code?: string;
+  tab?: string;
+  slug?: string;
+}
+
+/** Every page module receives { params, query } — mirrors a Next.js page component's props. */
+export interface PageProps {
+  params: RouteParams;
+  query: Record<string, string>;
+}
+
+export interface ProductQuery {
+  page: number;
+  pageSize: number;
+  sort: string;
+  category?: string;
+  q?: string;
+  flash?: boolean;
+  minPrice?: string;
+  maxPrice?: string;
+}

@@ -1,0 +1,354 @@
+import { Icon } from '../../components/icon.tsx';
+import { EmptyState } from '../../components/empty-state.tsx';
+import { useStore } from '../../hooks/use-store.ts';
+import { clearCart, getCart } from '../../features/cart/store.ts';
+import { getSession, subscribeSession } from '../../features/auth/store.ts';
+import { getRef } from '../../features/affiliate/ref.ts';
+import { toast } from '../../features/toast/store.ts';
+import { checkVoucher, createOrder } from '../../services/orders.ts';
+import { errorMessage } from '../../lib/api.ts';
+import {
+  EXPRESS_SHIPPING_FEE,
+  FREE_SHIP_THRESHOLD,
+  PAY_HINTS,
+  PAY_OPTIONS,
+  PROVINCES,
+  SHIP_OPTIONS,
+  STANDARD_SHIPPING_FEE,
+} from '../../constants/index.ts';
+import { money } from '../../lib/money.ts';
+import { navigate } from '../../lib/format.ts';
+
+export default function CheckoutPage() {
+  const session = useStore(subscribeSession, getSession);
+  const user = session.user;
+
+  // Snapshot the cart once: placing the order clears the store, and re-reading it on every
+  // render would flash the empty-cart screen before navigation happens.
+  const [items] = React.useState(() => getCart());
+
+  const [form, setForm] = React.useState(() => ({
+    name: (user && user.name) || '',
+    phone: (user && user.phone) || '',
+    email: (user && user.email) || '',
+    province: '',
+    district: '',
+    ward: '',
+    detail: '',
+    note: '',
+  }));
+  const [shipping, setShipping] = React.useState('standard');
+  const [payment, setPayment] = React.useState('cod');
+  const [voucherCode, setVoucherCode] = React.useState('');
+  const [discount, setDiscount] = React.useState(0);
+  const [voucherMessage, setVoucherMessage] = React.useState('');
+  const [voucherError, setVoucherError] = React.useState(false);
+  const [applying, setApplying] = React.useState(false);
+  const [placing, setPlacing] = React.useState(false);
+
+  if (!user) {
+    return (
+      <div className="container page">
+        <div className="card" style={{ maxWidth: 520, margin: '40px auto' }}>
+          <EmptyState
+            icon="lock"
+            title="Đăng nhập để thanh toán"
+            sub="Việt Cam cần thông tin tài khoản để lưu đơn hàng và hỗ trợ giao nhận."
+            action={
+              <>
+                <a className="btn" href={'#/dang-nhap?next=' + encodeURIComponent('/thanh-toan')}>
+                  Đăng nhập / Đăng ký
+                </a>
+                <a className="btn btn-ghost" href="#/gio-hang">
+                  Quay lại giỏ hàng
+                </a>
+              </>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (!items.length) {
+    return (
+      <div className="container page">
+        <div className="card">
+          <EmptyState
+            icon="shopping-cart"
+            title="Giỏ hàng đang trống"
+            sub="Thêm sản phẩm trước khi thanh toán."
+            action={
+              <a className="btn" href="#/danh-muc/all">
+                Mua sắm ngay
+              </a>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const shippingFee = shipping === 'express' ? EXPRESS_SHIPPING_FEE : subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+  const total = Math.max(0, subtotal + shippingFee - discount);
+
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (event: any) => setForm((current) => ({ ...current, [key]: event.target.value })),
+  });
+
+  const applyVoucher = async () => {
+    const code = voucherCode.trim();
+    if (!code) {
+      setDiscount(0);
+      setVoucherMessage('');
+      setVoucherError(false);
+      return;
+    }
+    setApplying(true);
+    try {
+      const data = await checkVoucher(code, subtotal);
+      setDiscount(Number(data.discount) || 0);
+      setVoucherCode(data.code);
+      setVoucherMessage('✓ ' + (data.label || 'Đã áp dụng mã ' + data.code));
+      setVoucherError(false);
+    } catch (error) {
+      setDiscount(0);
+      setVoucherMessage(errorMessage(error));
+      setVoucherError(true);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const placeOrder = async () => {
+    if (form.name.trim().length < 2) {
+      toast('Vui lòng nhập họ tên người nhận', 'err');
+      return;
+    }
+    const phone = form.phone.replace(/[^0-9+]/g, '');
+    if (!/^\+?\d{9,12}$/.test(phone)) {
+      toast('Số điện thoại không hợp lệ', 'err');
+      return;
+    }
+    if (!form.province || !form.district || !form.ward || form.detail.length < 4) {
+      toast('Vui lòng nhập đầy đủ địa chỉ nhận hàng', 'err');
+      return;
+    }
+
+    setPlacing(true);
+    try {
+      const data = await createOrder({
+        items: items.map((item) => ({ id: item.id, qty: item.qty })),
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        province: form.province.trim(),
+        district: form.district.trim(),
+        ward: form.ward.trim(),
+        detail: form.detail.trim(),
+        note: form.note.trim(),
+        shipping,
+        payment,
+        voucher: voucherCode,
+        refCode: getRef(),
+        idempotencyKey: crypto.randomUUID(),
+      });
+      clearCart();
+      toast('Đặt hàng thành công! Mã đơn ' + data.order.code, 'ok');
+      navigate('#/don-hang/' + encodeURIComponent(data.order.code));
+    } catch (error) {
+      toast(errorMessage(error), 'err');
+      setPlacing(false);
+    }
+  };
+
+  return (
+    <div className="container page">
+      <nav className="breadcrumb">
+        <a href="#/">Trang chủ</a> <span>/</span> <a href="#/gio-hang">Giỏ hàng</a> <span>/</span> <span>Thanh toán</span>
+      </nav>
+      <h1 style={{ fontSize: 22, marginBottom: 14 }}>Thanh toán đơn hàng</h1>
+
+      <div className="checkout-grid">
+        <div style={{ display: 'grid', gap: 14 }}>
+          <section className="card pad" style={{ display: 'grid', gap: 12 }}>
+            <b style={{ fontSize: 15 }}>
+              <Icon name="map-pin" size={16} /> Thông tin nhận hàng
+            </b>
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="ck-name">Họ tên người nhận</label>
+                <input className="input" id="ck-name" placeholder="Nguyễn Văn A" {...field('name')} />
+              </div>
+              <div className="field">
+                <label htmlFor="ck-phone">Số điện thoại</label>
+                <input className="input" id="ck-phone" placeholder="0912345678" inputMode="tel" {...field('phone')} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="ck-email">Email (nhận hoá đơn)</label>
+              <input className="input" id="ck-email" placeholder="email@example.com" inputMode="email" {...field('email')} />
+            </div>
+            <div className="grid-3">
+              <div className="field">
+                <label htmlFor="ck-province">Tỉnh / Thành phố</label>
+                <input className="input" id="ck-province" list="province-list" placeholder="Hà Nội" {...field('province')} />
+                <datalist id="province-list">
+                  {PROVINCES.map((province) => (
+                    <option value={province} key={province}></option>
+                  ))}
+                </datalist>
+              </div>
+              <div className="field">
+                <label htmlFor="ck-district">Quận / Huyện</label>
+                <input className="input" id="ck-district" placeholder="Cầu Giấy" {...field('district')} />
+              </div>
+              <div className="field">
+                <label htmlFor="ck-ward">Phường / Xã</label>
+                <input className="input" id="ck-ward" placeholder="Dịch Vọng" {...field('ward')} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="ck-detail">Địa chỉ chi tiết</label>
+              <input className="input" id="ck-detail" placeholder="Số nhà, đường, toà nhà…" {...field('detail')} />
+            </div>
+            <div className="field">
+              <label htmlFor="ck-note">Ghi chú cho người bán</label>
+              <textarea
+                className="textarea"
+                id="ck-note"
+                placeholder="Ví dụ: giao giờ hành chính, gọi trước khi giao…"
+                {...field('note')}
+              ></textarea>
+            </div>
+          </section>
+
+          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
+            <b style={{ fontSize: 15 }}>
+              <Icon name="truck" size={16} /> Phương thức vận chuyển
+            </b>
+            <div className="radio-list" id="ship-options">
+              {SHIP_OPTIONS.map((option) => {
+                const selected = shipping === option.key;
+                const fee = option.key === 'standard' && subtotal >= FREE_SHIP_THRESHOLD ? 0 : option.fee;
+                return (
+                  <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
+                    <input
+                      type="radio"
+                      name="ship"
+                      value={option.key}
+                      checked={selected}
+                      onChange={() => setShipping(option.key)}
+                    />
+                    <span style={{ flex: 1 }}>
+                      <b>{option.label}</b>
+                      <span>{option.desc}</span>
+                    </span>
+                    <b style={{ color: 'var(--red)' }}>{money(fee)}</b>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
+            <b style={{ fontSize: 15 }}>
+              <Icon name="wallet" size={16} /> Phương thức thanh toán
+            </b>
+            <div className="radio-list" id="pay-options">
+              {PAY_OPTIONS.map((option) => {
+                const selected = payment === option.key;
+                return (
+                  <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
+                    <input
+                      type="radio"
+                      name="pay"
+                      value={option.key}
+                      checked={selected}
+                      onChange={() => setPayment(option.key)}
+                    />
+                    <span style={{ flex: 1 }}>
+                      <b>{option.label}</b>
+                      <span>{option.desc}</span>
+                    </span>
+                    <Icon name={option.icon} size={18} style={{ color: '#5b6675' }} />
+                  </label>
+                );
+              })}
+            </div>
+            <div className="notice" id="pay-hint">
+              {PAY_HINTS[payment]}
+            </div>
+          </section>
+        </div>
+
+        <aside className="card pad" style={{ display: 'grid', gap: 10 }} id="order-summary">
+          <b style={{ fontSize: 15 }}>{'Đơn hàng (' + items.length + ' sản phẩm)'}</b>
+          <div>
+            {items.map((item) => (
+              <div className="mini-line" key={item.id}>
+                <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
+                <div>
+                  <div className="nm">{item.name}</div>
+                  <div className="tiny muted">{'SL: ' + item.qty}</div>
+                </div>
+                <div className="bold">{money(item.price * item.qty)}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="field">
+            <label htmlFor="ck-voucher">Mã giảm giá</label>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                className="input"
+                id="ck-voucher"
+                placeholder="Nhập mã VC10…"
+                style={{ flex: 1 }}
+                value={voucherCode}
+                onChange={(event: any) => setVoucherCode(event.target.value)}
+              />
+              <button className="btn btn-ghost btn-sm" type="button" id="voucher-btn" disabled={applying} onClick={applyVoucher}>
+                Áp dụng
+              </button>
+            </div>
+            <div className="tiny" id="voucher-msg" style={{ color: voucherError ? '#c4170f' : '#0c7a37' }}>
+              {voucherMessage}
+            </div>
+          </div>
+
+          <div className="summary-row">
+            <span>Tạm tính</span>
+            <b id="sum-subtotal">{money(subtotal)}</b>
+          </div>
+          <div className="summary-row">
+            <span>Phí vận chuyển</span>
+            <b id="sum-ship">{shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
+          </div>
+          <div className="summary-row" id="discount-row" style={{ display: discount ? 'flex' : 'none', color: '#0c7a37' }}>
+            <span>Giảm giá</span>
+            <b id="sum-discount">{'-' + money(discount)}</b>
+          </div>
+          <div className="summary-row summary-total">
+            <span>Tổng thanh toán</span>
+            <span className="price" id="sum-total">
+              {money(total)}
+            </span>
+          </div>
+          <button className="btn btn-block btn-lg" type="button" id="place-order" disabled={placing} onClick={placeOrder}>
+            {placing ? 'Đang xử lý…' : 'Đặt hàng'}
+          </button>
+          <p className="tiny muted center">
+            Bằng việc đặt hàng, bạn đồng ý với{' '}
+            <a href="#/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
+              điều khoản
+            </a>{' '}
+            của Việt Cam.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}

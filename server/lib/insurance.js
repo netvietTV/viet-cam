@@ -1,0 +1,154 @@
+// Cấp suất bảo hiểm — một túi gạo hợp lệ = một suất = một người được bảo hiểm.
+//
+// Quy tắc idempotent: (order_code, seq) là UNIQUE, nên bấm "cấp suất" nhiều lần chỉ bù đúng
+// số suất còn thiếu cho mỗi đơn, không bao giờ sinh trùng. Hạn mức (quota_total) và ngân sách
+// (budget_total) được kiểm tra trước khi ghi, và cả hai đều suy ra từ chính bảng policies —
+// không có cột đếm nào có thể lệch khỏi dữ liệu thật.
+
+const MAX_ORDERS_PER_RUN = 200;
+const MAX_POLICIES_PER_RUN = 500;
+const MAX_BAGS_PER_ORDER = 100;
+
+function pad(value) {
+  return String(value).padStart(2, '0');
+}
+
+export function newPolicyCode(now) {
+  const date = new Date(now * 1000);
+  const stamp = String(date.getFullYear()).slice(2) + pad(date.getMonth() + 1) + pad(date.getDate());
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return 'BH' + stamp + '-' + rand;
+}
+
+export function newToken() {
+  return crypto.randomUUID().replace(/-/g, '');
+}
+
+export async function activeProgram(env) {
+  return env.DB.prepare(
+    "SELECT * FROM insurance_programs WHERE status = 'active' ORDER BY starts_at DESC LIMIT 1",
+  ).first();
+}
+
+export async function programStats(env, programId) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS issued,
+            COALESCE(SUM(CASE WHEN status = 'activated' THEN 1 ELSE 0 END),0) AS activated,
+            COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
+            COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN premium_fee ELSE 0 END),0) AS premium
+     FROM insurance_policies WHERE program_id = ?`,
+  ).bind(programId).first();
+  return {
+    issued: Number((row && row.issued) || 0),
+    activated: Number((row && row.activated) || 0),
+    cancelled: Number((row && row.cancelled) || 0),
+    premium: Number((row && row.premium) || 0),
+  };
+}
+
+/**
+ * Cấp đủ số suất còn thiếu cho các đơn đủ điều kiện (đã xác nhận / đang giao / hoàn thành).
+ * Trả về số suất vừa tạo + hạn mức và ngân sách còn lại để UI báo ngay.
+ */
+export async function issueForProgram(env, programId) {
+  const program = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(programId).first();
+  if (!program) return { ok: false, error: 'Chương trình không tồn tại' };
+
+  const now = Math.floor(Date.now() / 1000);
+  if (program.status !== 'active') {
+    return { ok: true, created: 0, skipped: 0, note: 'Chương trình đang tạm dừng — không cấp suất mới.' };
+  }
+  if (program.ends_at && Number(program.ends_at) < now) {
+    return { ok: true, created: 0, skipped: 0, note: 'Chương trình đã hết thời gian.' };
+  }
+
+  const [usedRow, budgetRow, orderRes, existingRes, agentRes] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
+    env.DB.prepare('SELECT COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
+    env.DB.prepare(
+      `SELECT o.code AS order_code, o.id AS order_id, o.name, o.phone, o.email, o.ref_code,
+              COALESCE(SUM(i.qty),0) AS bags, MIN(i.name) AS product_name
+       FROM orders o JOIN order_items i ON i.order_id = o.id
+       WHERE o.status IN ('confirmed','shipping','completed')
+       GROUP BY o.code
+       ORDER BY o.created_at DESC
+       LIMIT ?`,
+    ).bind(MAX_ORDERS_PER_RUN).all(),
+    env.DB.prepare('SELECT order_code, COUNT(*) AS n FROM insurance_policies WHERE program_id = ? GROUP BY order_code')
+      .bind(program.id).all(),
+    env.DB.prepare('SELECT code FROM agents').all(),
+  ]);
+
+  const used = Number((usedRow && usedRow.n) || 0);
+  const premiumTotal = Number((budgetRow && budgetRow.s) || 0);
+  const quotaTotal = Number(program.quota_total || 0);
+  const budgetTotal = Number(program.budget_total || 0);
+  const premiumFee = Number(program.premium_fee || 0);
+  const benefit = Number(program.benefit_amount || 0);
+  const minBags = Math.max(1, Number(program.min_bags || 1));
+
+  let quotaLeft = quotaTotal - used;
+  let budgetLeft = budgetTotal - premiumTotal;
+
+  const issuedPerOrder = new Map((existingRes.results || []).map((row) => [row.order_code, Number(row.n) || 0]));
+  const agentCodes = new Set((agentRes.results || []).map((row) => row.code));
+
+  const statements = [];
+  let created = 0;
+  let skipped = 0;
+  let truncated = false;
+
+  for (const order of orderRes.results || []) {
+    const bags = Math.min(Number(order.bags) || 0, MAX_BAGS_PER_ORDER);
+    const already = issuedPerOrder.get(order.order_code) || 0;
+    if (bags < minBags) { skipped += 1; continue; }
+    let need = bags - already;
+    if (need <= 0) { skipped += 1; continue; }
+    if (quotaLeft <= 0) { truncated = true; break; }
+
+    let seq = already + 1;
+    while (need > 0 && created < MAX_POLICIES_PER_RUN && quotaLeft > 0) {
+      if (premiumFee > 0 && budgetLeft < premiumFee) { truncated = true; break; }
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
+             customer_name, customer_phone, customer_email, status, premium_fee, premium_status,
+             benefit_amount, qr_token, agent_code, issued_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,?,?)`,
+        ).bind(
+          crypto.randomUUID(), newPolicyCode(now) + '-' + seq, program.id, order.order_code, order.order_id,
+          seq, order.product_name || '', order.name, order.phone || '', order.email || '',
+          premiumFee, benefit, newToken(),
+          agentCodes.has(order.ref_code) ? order.ref_code : null, now,
+        ),
+      );
+      created += 1;
+      quotaLeft -= 1;
+      budgetLeft -= premiumFee;
+      seq += 1;
+      need -= 1;
+    }
+    if (created >= MAX_POLICIES_PER_RUN) { truncated = true; break; }
+  }
+
+  if (statements.length) await env.DB.batch(statements);
+
+  return {
+    ok: true,
+    created,
+    skipped,
+    quotaLeft: quotaTotal - used - created,
+    budgetLeft: budgetTotal - premiumTotal - created * premiumFee,
+    truncated,
+  };
+}
+
+/** Ẩn bớt thông tin cá nhân khi tra cứu công khai (trang kích hoạt QR). */
+export function maskName(name) {
+  const value = String(name || '').trim();
+  if (!value) return '';
+  const parts = value.split(/\s+/);
+  return parts
+    .map((part, index) => (index === parts.length - 1 ? part.charAt(0) + '***' : part))
+    .join(' ');
+}

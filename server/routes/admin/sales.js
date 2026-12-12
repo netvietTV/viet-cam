@@ -1,0 +1,253 @@
+// Admin — đơn hàng, khách hàng, vận chuyển.
+
+import { json, bad, cleanText, clampInt, cacheDel } from '../../lib/http.js';
+import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
+import { STATUSES } from '../orders.js';
+import { activeProgram, issueForProgram } from '../../lib/insurance.js';
+
+const SHIP_STATUSES = ['pending', 'picked', 'in_transit', 'delivered', 'returned', 'cancelled'];
+
+async function listOrders(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const status = cleanText(url.searchParams.get('status'), 20);
+  const q = searchTerm(url);
+
+  const clauses = [];
+  const binds = [];
+  if (STATUSES.includes(status)) { clauses.push('status = ?'); binds.push(status); }
+  if (q) { clauses.push('(code LIKE ? OR name LIKE ? OR phone LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); }
+  const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total ELSE 0 END),0) AS revenue,
+              COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END),0) AS pending,
+              COALESCE(SUM(CASE WHEN status = 'shipping' THEN 1 ELSE 0 END),0) AS shipping
+       FROM orders WHERE ${where}`,
+    ).bind(...binds).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    orders: (rows.results || []).map((o) => ({
+      code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
+      paymentMethod: o.payment_method, status: o.status, createdAt: o.created_at,
+      commission: o.commission || 0, refCode: o.ref_code || '',
+    })),
+    summary: {
+      revenue: Number((sumRow && sumRow.revenue) || 0),
+      pending: Number((sumRow && sumRow.pending) || 0),
+      shipping: Number((sumRow && sumRow.shipping) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function updateOrderStatus(request, env, code) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const status = cleanText(body.status, 20);
+  if (!STATUSES.includes(status)) return bad('Trạng thái không hợp lệ');
+
+  const result = await env.DB.prepare('UPDATE orders SET status = ? WHERE code = ?').bind(status, code).run();
+  if (!result.meta || result.meta.changes === 0) return bad('Đơn hàng không tồn tại', 404);
+
+  await cacheDel(env, CACHE_KEYS);
+
+  // Đơn vừa được xác nhận → cấp suất bảo hiểm cho các túi hợp lệ ngay (idempotent).
+  // Lỗi cấp suất không được làm hỏng việc đổi trạng thái đơn.
+  let issued = 0;
+  if (status === 'confirmed' || status === 'completed') {
+    try {
+      const program = await activeProgram(env);
+      if (program) {
+        const result2 = await issueForProgram(env, program.id);
+        issued = Number((result2 && result2.created) || 0);
+      }
+    } catch (error) {
+      console.error('[admin] issue policies after status change failed: ' + String((error && error.message) || error));
+    }
+  }
+
+  return json({ ok: true, status, issued });
+}
+
+async function listCustomers(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const q = searchTerm(url);
+  const filter = q ? 'AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)' : '';
+  const binds = q ? ['%' + q + '%', '%' + q + '%', '%' + q + '%'] : [];
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT u.id, u.name, u.email, u.phone, u.role, u.is_affiliate, u.tier, u.ref_code, u.created_at,
+              COUNT(o.id) AS orders,
+              COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.total ELSE 0 END),0) AS spend,
+              MAX(o.created_at) AS last_order
+       FROM app_users u LEFT JOIN orders o ON o.user_id = u.id
+       WHERE 1 = 1 ${filter}
+       GROUP BY u.id
+       ORDER BY u.created_at DESC
+       LIMIT ? OFFSET ?`,
+    ).bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM app_users u WHERE 1 = 1 ${filter}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS customers,
+              COALESCE(SUM(CASE WHEN is_affiliate = 1 THEN 1 ELSE 0 END),0) AS affiliates
+       FROM app_users`,
+    ).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    customers: (rows.results || []).map((c) => ({
+      id: c.id, name: c.name, email: c.email, phone: c.phone || '', role: c.role,
+      isAffiliate: c.is_affiliate === 1, tier: c.tier, refCode: c.ref_code || '',
+      orders: Number(c.orders || 0), spend: Number(c.spend || 0),
+      lastOrder: Number(c.last_order || 0), createdAt: c.created_at,
+    })),
+    summary: {
+      customers: Number((sumRow && sumRow.customers) || 0),
+      affiliates: Number((sumRow && sumRow.affiliates) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function listShipments(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const status = cleanText(url.searchParams.get('status'), 20);
+  const where = SHIP_STATUSES.includes(status) ? 's.status = ?' : '1 = 1';
+  const binds = SHIP_STATUSES.includes(status) ? [status] : [];
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT s.*, o.name AS customer, o.phone, o.address, o.total
+       FROM shipments s LEFT JOIN orders o ON o.code = s.order_code
+       WHERE ${where} ORDER BY s.created_at DESC LIMIT ? OFFSET ?`,
+    ).bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM shipments s WHERE ${where}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN status = 'in_transit' THEN 1 ELSE 0 END),0) AS in_transit,
+              COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END),0) AS delivered,
+              COALESCE(SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END),0) AS returned,
+              COALESCE(SUM(fee),0) AS fee
+       FROM shipments`,
+    ).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    shipments: (rows.results || []).map((s) => ({
+      id: s.id, orderCode: s.order_code, carrier: s.carrier || '', trackingCode: s.tracking_code || '',
+      status: s.status, fee: Number(s.fee || 0), province: s.province || '', note: s.note || '',
+      customer: s.customer || '', phone: s.phone || '', address: s.address || '', total: Number(s.total || 0),
+      createdAt: s.created_at, updatedAt: s.updated_at,
+    })),
+    summary: {
+      total: Number((sumRow && sumRow.total) || 0),
+      inTransit: Number((sumRow && sumRow.in_transit) || 0),
+      delivered: Number((sumRow && sumRow.delivered) || 0),
+      returned: Number((sumRow && sumRow.returned) || 0),
+      fee: Number((sumRow && sumRow.fee) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function pendingShipments(request, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT o.code, o.name, o.phone, o.address, o.total, o.status, o.created_at
+     FROM orders o LEFT JOIN shipments s ON s.order_code = o.code
+     WHERE s.id IS NULL AND o.status IN ('confirmed','shipping')
+     ORDER BY o.created_at DESC LIMIT 50`,
+  ).all();
+
+  return json({
+    orders: (results || []).map((o) => ({
+      code: o.code, name: o.name, phone: o.phone, address: o.address,
+      total: o.total, status: o.status, createdAt: o.created_at,
+    })),
+  });
+}
+
+async function saveShipment(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const orderCode = cleanText(body.orderCode, 40);
+  if (!orderCode) return bad('Thiếu mã đơn hàng');
+
+  const order = await env.DB.prepare('SELECT code FROM orders WHERE code = ?').bind(orderCode).first();
+  if (!order) return bad('Đơn hàng không tồn tại', 404);
+
+  const status = SHIP_STATUSES.includes(cleanText(body.status, 20)) ? cleanText(body.status, 20) : 'pending';
+  const now = nowSeconds();
+
+  await env.DB.prepare(
+    `INSERT INTO shipments (id, order_code, carrier, tracking_code, status, fee, province, note, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT (order_code) DO UPDATE SET
+       carrier = excluded.carrier, tracking_code = excluded.tracking_code, status = excluded.status,
+       fee = excluded.fee, province = excluded.province, note = excluded.note, updated_at = excluded.updated_at`,
+  ).bind(
+    crypto.randomUUID(), orderCode, cleanText(body.carrier, 60), cleanText(body.trackingCode, 60),
+    status, clampInt(body.fee, 0, 10000000, 0), cleanText(body.province, 60), cleanText(body.note, 300), now, now,
+  ).run();
+
+  return json({ ok: true, orderCode, status });
+}
+
+async function updateShipment(request, env, id) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const existing = await env.DB.prepare('SELECT * FROM shipments WHERE id = ?').bind(id).first();
+  if (!existing) return bad('Vận đơn không tồn tại', 404);
+
+  const status = body.status !== undefined && SHIP_STATUSES.includes(cleanText(body.status, 20))
+    ? cleanText(body.status, 20)
+    : existing.status;
+
+  await env.DB.prepare(
+    'UPDATE shipments SET carrier = ?, tracking_code = ?, status = ?, note = ?, updated_at = ? WHERE id = ?',
+  ).bind(
+    body.carrier !== undefined ? cleanText(body.carrier, 60) : existing.carrier,
+    body.trackingCode !== undefined ? cleanText(body.trackingCode, 60) : existing.tracking_code,
+    status,
+    body.note !== undefined ? cleanText(body.note, 300) : existing.note,
+    nowSeconds(), id,
+  ).run();
+
+  return json({ ok: true, status });
+}
+
+export async function handle(request, env, segments, url) {
+  if (segments[0] === 'orders') {
+    if (!segments[1] && request.method === 'GET') return listOrders(request, env, url);
+    if (segments[1] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1]);
+  }
+
+  if (segments[0] === 'customers' && !segments[1] && request.method === 'GET') {
+    return listCustomers(request, env, url);
+  }
+
+  if (segments[0] === 'shipments') {
+    if (!segments[1] && request.method === 'GET') return listShipments(request, env, url);
+    if (!segments[1] && request.method === 'POST') return saveShipment(request, env);
+    if (segments[1] === 'pending' && request.method === 'GET') return pendingShipments(request, env);
+    if (segments[1] && request.method === 'PATCH') return updateShipment(request, env, segments[1]);
+  }
+
+  return null;
+}

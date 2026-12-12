@@ -1,0 +1,443 @@
+// Admin — chương trình bảo hiểm, suất/quyền lợi (QR), phí bảo hiểm, đại lý.
+
+import { json, bad, cleanText, clampInt, number } from '../../lib/http.js';
+import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
+import { issueForProgram, newToken } from '../../lib/insurance.js';
+
+const POLICY_STATUSES = ['issued', 'activated', 'expired', 'cancelled'];
+const PREMIUM_STATUSES = ['pending', 'paid'];
+const PROGRAM_STATUSES = ['draft', 'active', 'paused', 'ended'];
+const AGENT_TYPES = ['dealer', 'koc', 'ctv'];
+
+// ------------------------------------------------------------- chương trình
+
+async function listPrograms(request, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT p.*,
+            COUNT(i.id) AS issued,
+            COALESCE(SUM(CASE WHEN i.status = 'activated' THEN 1 ELSE 0 END),0) AS activated,
+            COALESCE(SUM(CASE WHEN i.status NOT IN ('cancelled') THEN i.premium_fee ELSE 0 END),0) AS premium
+     FROM insurance_programs p
+     LEFT JOIN insurance_policies i ON i.program_id = p.id
+     GROUP BY p.id
+     ORDER BY p.created_at DESC
+     LIMIT 50`,
+  ).all();
+
+  return json({
+    programs: (results || []).map((p) => {
+      const issued = Number(p.issued || 0);
+      const premium = Number(p.premium || 0);
+      const quotaTotal = Number(p.quota_total || 0);
+      const budgetTotal = Number(p.budget_total || 0);
+      return {
+        id: p.id, code: p.code, name: p.name, partner: p.partner || '', status: p.status,
+        quotaTotal, budgetTotal, premiumFee: Number(p.premium_fee || 0),
+        benefitAmount: Number(p.benefit_amount || 0), durationDays: Number(p.duration_days || 0),
+        minBags: Number(p.min_bags || 1), startsAt: p.starts_at, endsAt: p.ends_at || 0,
+        terms: p.terms || '', createdAt: p.created_at,
+        issued, activated: Number(p.activated || 0), premium,
+        quotaLeft: Math.max(0, quotaTotal - issued),
+        budgetLeft: Math.max(0, budgetTotal - premium),
+        quotaUsedPercent: quotaTotal > 0 ? Math.min(100, Math.round((issued / quotaTotal) * 100)) : 0,
+        budgetUsedPercent: budgetTotal > 0 ? Math.min(100, Math.round((premium / budgetTotal) * 100)) : 0,
+      };
+    }),
+  });
+}
+
+async function createProgram(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const name = cleanText(body.name, 160);
+  if (!name) return bad('Vui lòng nhập tên chương trình');
+
+  const id = crypto.randomUUID();
+  const now = nowSeconds();
+  const status = PROGRAM_STATUSES.includes(cleanText(body.status, 20)) ? cleanText(body.status, 20) : 'draft';
+
+  await env.DB.prepare(
+    `INSERT INTO insurance_programs (id, code, name, partner, status, quota_total, budget_total,
+       premium_fee, benefit_amount, duration_days, min_bags, starts_at, ends_at, terms, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(
+    id, cleanText(body.code, 40).toUpperCase() || shortCode('VC-', 6), name, cleanText(body.partner, 120), status,
+    clampInt(body.quotaTotal, 0, 10000000, 0), clampInt(body.budgetTotal, 0, 1000000000000, 0),
+    clampInt(body.premiumFee, 0, 100000000, 0), clampInt(body.benefitAmount, 0, 100000000000, 0),
+    clampInt(body.durationDays, 1, 3650, 30), clampInt(body.minBags, 1, 1000, 1),
+    clampInt(body.startsAt, 0, 4102444800, now), cleanText(body.endsAt, 20) ? clampInt(body.endsAt, 0, 4102444800, 0) : null,
+    cleanText(body.terms, 4000), now,
+  ).run();
+
+  return json({ ok: true, id }, 201);
+}
+
+async function updateProgram(request, env, id) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const existing = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(id).first();
+  if (!existing) return bad('Chương trình không tồn tại', 404);
+
+  const status = body.status !== undefined && PROGRAM_STATUSES.includes(cleanText(body.status, 20))
+    ? cleanText(body.status, 20)
+    : existing.status;
+
+  await env.DB.prepare(
+    `UPDATE insurance_programs SET name = ?, partner = ?, status = ?, quota_total = ?, budget_total = ?,
+       premium_fee = ?, benefit_amount = ?, duration_days = ?, min_bags = ?, ends_at = ?, terms = ?
+     WHERE id = ?`,
+  ).bind(
+    body.name !== undefined ? cleanText(body.name, 160) || existing.name : existing.name,
+    body.partner !== undefined ? cleanText(body.partner, 120) : existing.partner,
+    status,
+    body.quotaTotal !== undefined ? clampInt(body.quotaTotal, 0, 10000000, existing.quota_total) : existing.quota_total,
+    body.budgetTotal !== undefined ? clampInt(body.budgetTotal, 0, 1000000000000, existing.budget_total) : existing.budget_total,
+    body.premiumFee !== undefined ? clampInt(body.premiumFee, 0, 100000000, existing.premium_fee) : existing.premium_fee,
+    body.benefitAmount !== undefined ? clampInt(body.benefitAmount, 0, 100000000000, existing.benefit_amount) : existing.benefit_amount,
+    body.durationDays !== undefined ? clampInt(body.durationDays, 1, 3650, existing.duration_days) : existing.duration_days,
+    body.minBags !== undefined ? clampInt(body.minBags, 1, 1000, existing.min_bags) : existing.min_bags,
+    body.endsAt !== undefined ? (cleanText(body.endsAt, 20) ? clampInt(body.endsAt, 0, 4102444800, 0) : null) : existing.ends_at,
+    body.terms !== undefined ? cleanText(body.terms, 4000) : existing.terms,
+    id,
+  ).run();
+
+  return json({ ok: true, status });
+}
+
+async function issuePolicies(request, env, id) {
+  const program = await env.DB.prepare('SELECT id FROM insurance_programs WHERE id = ?').bind(id).first();
+  if (!program) return bad('Chương trình không tồn tại', 404);
+
+  const result = await issueForProgram(env, id);
+  if (!result.ok) return bad(result.error || 'Không cấp được suất bảo hiểm');
+  return json(result);
+}
+
+// ------------------------------------------------------------------ suất/QR
+
+function policyRow(row) {
+  return {
+    id: row.id, code: row.code, programId: row.program_id, programName: row.program_name || '',
+    programDurationDays: Number(row.duration_days || 0),
+    orderCode: row.order_code || '', seq: Number(row.seq || 1), productName: row.product_name || '',
+    customerName: row.customer_name || '', customerPhone: row.customer_phone || '',
+    customerEmail: row.customer_email || '',
+    beneficiaryName: row.beneficiary_name || '', beneficiaryId: row.beneficiary_id || '',
+    status: row.status, premiumFee: Number(row.premium_fee || 0), premiumStatus: row.premium_status,
+    premiumPaidAt: Number(row.premium_paid_at || 0), benefitAmount: Number(row.benefit_amount || 0),
+    token: row.qr_token, agentCode: row.agent_code || '',
+    issuedAt: row.issued_at, activatedAt: Number(row.activated_at || 0), expiresAt: Number(row.expires_at || 0),
+  };
+}
+
+async function listPolicies(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const status = cleanText(url.searchParams.get('status'), 20);
+  const program = cleanText(url.searchParams.get('program'), 60);
+  const premium = cleanText(url.searchParams.get('premium'), 20);
+  const q = searchTerm(url);
+
+  const clauses = [];
+  const binds = [];
+  if (POLICY_STATUSES.includes(status)) { clauses.push('i.status = ?'); binds.push(status); }
+  if (PREMIUM_STATUSES.includes(premium)) { clauses.push('i.premium_status = ?'); binds.push(premium); }
+  if (program) { clauses.push('i.program_id = ?'); binds.push(program); }
+  if (q) {
+    clauses.push('(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ?)');
+    binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
+  }
+  const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT i.*, p.name AS program_name, p.duration_days
+       FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
+       WHERE ${where} ORDER BY i.issued_at DESC LIMIT ? OFFSET ?`,
+    ).bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM insurance_policies i WHERE ${where}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS issued,
+              COALESCE(SUM(CASE WHEN i.status = 'activated' THEN 1 ELSE 0 END),0) AS activated,
+              COALESCE(SUM(CASE WHEN i.status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
+              COALESCE(SUM(i.premium_fee),0) AS premium
+       FROM insurance_policies i WHERE ${where}`,
+    ).bind(...binds).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    policies: (rows.results || []).map(policyRow),
+    summary: {
+      issued: Number((sumRow && sumRow.issued) || 0),
+      activated: Number((sumRow && sumRow.activated) || 0),
+      cancelled: Number((sumRow && sumRow.cancelled) || 0),
+      premium: Number((sumRow && sumRow.premium) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function getPolicy(request, env, code) {
+  const row = await env.DB.prepare(
+    `SELECT i.*, p.name AS program_name, p.duration_days
+     FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
+     WHERE i.code = ?`,
+  ).bind(code).first();
+  if (!row) return bad('Không tìm thấy suất bảo hiểm', 404);
+  return json({ policy: policyRow(row) });
+}
+
+async function updatePolicy(request, env, code) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const existing = await env.DB.prepare(
+    `SELECT i.*, p.duration_days FROM insurance_policies i
+     LEFT JOIN insurance_programs p ON p.id = i.program_id WHERE i.code = ?`,
+  ).bind(code).first();
+  if (!existing) return bad('Không tìm thấy suất bảo hiểm', 404);
+
+  const status = body.status !== undefined && POLICY_STATUSES.includes(cleanText(body.status, 20))
+    ? cleanText(body.status, 20)
+    : existing.status;
+  const premiumStatus = body.premiumStatus !== undefined && PREMIUM_STATUSES.includes(cleanText(body.premiumStatus, 20))
+    ? cleanText(body.premiumStatus, 20)
+    : existing.premium_status;
+
+  const now = nowSeconds();
+  const justActivated = status === 'activated' && existing.status !== 'activated';
+  const activatedAt = justActivated ? now : Number(existing.activated_at || 0);
+  const durationDays = Number(existing.duration_days || 30);
+  const expiresAt = justActivated
+    ? now + durationDays * 86400
+    : Number(body.expiresAt || existing.expires_at || 0) || null;
+
+  await env.DB.prepare(
+    `UPDATE insurance_policies SET status = ?, premium_status = ?, premium_paid_at = ?,
+       beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, agent_code = ?,
+       customer_name = ?, customer_phone = ?, activated_at = ?, expires_at = ?
+     WHERE code = ?`,
+  ).bind(
+    status,
+    premiumStatus,
+    premiumStatus === 'paid' ? Number(existing.premium_paid_at || 0) || now : null,
+    body.beneficiaryName !== undefined ? cleanText(body.beneficiaryName, 120) : existing.beneficiary_name,
+    body.beneficiaryId !== undefined ? cleanText(body.beneficiaryId, 40) : existing.beneficiary_id,
+    body.beneficiaryDob !== undefined ? cleanText(body.beneficiaryDob, 20) : existing.beneficiary_dob,
+    body.agentCode !== undefined ? cleanText(body.agentCode, 40) : existing.agent_code,
+    body.customerName !== undefined ? cleanText(body.customerName, 120) : existing.customer_name,
+    body.customerPhone !== undefined ? cleanText(body.customerPhone, 40) : existing.customer_phone,
+    activatedAt || null,
+    expiresAt,
+    code,
+  ).run();
+
+  return json({ ok: true, status, premiumStatus });
+}
+
+async function regenerateQr(request, env, code) {
+  const token = newToken();
+  const result = await env.DB.prepare('UPDATE insurance_policies SET qr_token = ? WHERE code = ?').bind(token, code).run();
+  if (!result.meta || result.meta.changes === 0) return bad('Không tìm thấy suất bảo hiểm', 404);
+  return json({ ok: true, token });
+}
+
+// ------------------------------------------------------------ phí bảo hiểm
+
+async function listPremiums(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const status = cleanText(url.searchParams.get('status'), 20);
+  const where = PREMIUM_STATUSES.includes(status) ? 'i.premium_status = ?' : '1 = 1';
+  const binds = PREMIUM_STATUSES.includes(status) ? [status] : [];
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT i.*, p.name AS program_name, p.duration_days
+       FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
+       WHERE ${where} ORDER BY i.issued_at DESC LIMIT ? OFFSET ?`,
+    ).bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM insurance_policies i WHERE ${where}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(i.premium_fee),0) AS total,
+              COALESCE(SUM(CASE WHEN i.premium_status = 'paid' THEN i.premium_fee ELSE 0 END),0) AS paid,
+              COALESCE(SUM(CASE WHEN i.premium_status = 'pending' THEN i.premium_fee ELSE 0 END),0) AS pending,
+              COALESCE(SUM(CASE WHEN i.premium_status = 'pending' THEN 1 ELSE 0 END),0) AS pending_count
+       FROM insurance_policies i`,
+    ).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    premiums: (rows.results || []).map(policyRow),
+    summary: {
+      total: Number((sumRow && sumRow.total) || 0),
+      paid: Number((sumRow && sumRow.paid) || 0),
+      pending: Number((sumRow && sumRow.pending) || 0),
+      pendingCount: Number((sumRow && sumRow.pending_count) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function payPremiums(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const now = nowSeconds();
+  const codes = Array.isArray(body.codes) ? body.codes.slice(0, 200).map((c) => cleanText(c, 40)).filter(Boolean) : [];
+
+  if (!codes.length) {
+    // "Thanh toán toàn bộ phần còn chờ" — một câu UPDATE có WHERE, không quét từng dòng.
+    const result = await env.DB.prepare(
+      "UPDATE insurance_policies SET premium_status = 'paid', premium_paid_at = ? WHERE premium_status = 'pending'",
+    ).bind(now).run();
+    return json({ ok: true, updated: Number((result.meta && result.meta.changes) || 0) });
+  }
+
+  const statements = codes.map((code) =>
+    env.DB.prepare("UPDATE insurance_policies SET premium_status = 'paid', premium_paid_at = ? WHERE code = ? AND premium_status = 'pending'")
+      .bind(now, code),
+  );
+  const results = await env.DB.batch(statements);
+  const updated = (results || []).reduce((sum, r) => sum + Number((r && r.meta && r.meta.changes) || 0), 0);
+  return json({ ok: true, updated });
+}
+
+// ------------------------------------------------------------------ đại lý
+
+function agentRow(row) {
+  return {
+    id: row.id, code: row.code, name: row.name, type: row.type, phone: row.phone || '',
+    email: row.email || '', region: row.region || '', tier: row.tier || '',
+    commissionRate: Number(row.commission_rate || 0), creditLimit: Number(row.credit_limit || 0),
+    status: row.status, note: row.note || '', createdAt: row.created_at,
+    policies: Number(row.policies || 0), activated: Number(row.activated || 0),
+    premium: Number(row.premium || 0),
+  };
+}
+
+async function listAgents(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 20);
+  const q = searchTerm(url);
+  const where = q ? '(a.name LIKE ? OR a.code LIKE ? OR a.phone LIKE ? OR a.region LIKE ?)' : '1 = 1';
+  const binds = q ? ['%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%'] : [];
+
+  const [rows, totalRow, sumRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT a.*, COUNT(i.id) AS policies,
+              COALESCE(SUM(CASE WHEN i.status = 'activated' THEN 1 ELSE 0 END),0) AS activated,
+              COALESCE(SUM(i.premium_fee),0) AS premium
+       FROM agents a LEFT JOIN insurance_policies i ON i.agent_code = a.code
+       WHERE ${where}
+       GROUP BY a.id ORDER BY a.created_at DESC LIMIT ? OFFSET ?`,
+    ).bind(...binds, pageSize, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM agents a WHERE ${where}`).bind(...binds).first(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS agents,
+              COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END),0) AS active,
+              COALESCE(SUM(credit_limit),0) AS credit
+       FROM agents`,
+    ).first(),
+  ]);
+
+  const total = Number((totalRow && totalRow.n) || 0);
+  return json({
+    agents: (rows.results || []).map(agentRow),
+    summary: {
+      agents: Number((sumRow && sumRow.agents) || 0),
+      active: Number((sumRow && sumRow.active) || 0),
+      credit: Number((sumRow && sumRow.credit) || 0),
+    },
+    total,
+    page,
+    hasMore: offset + (rows.results || []).length < total,
+  });
+}
+
+async function createAgent(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const name = cleanText(body.name, 160);
+  if (!name) return bad('Vui lòng nhập tên đại lý');
+
+  const code = cleanText(body.code, 40).toUpperCase() || shortCode('DL', 6);
+  const clash = await env.DB.prepare('SELECT id FROM agents WHERE code = ?').bind(code).first();
+  if (clash) return bad('Mã đại lý đã tồn tại');
+
+  const id = crypto.randomUUID();
+  const type = AGENT_TYPES.includes(cleanText(body.type, 12)) ? cleanText(body.type, 12) : 'dealer';
+
+  await env.DB.prepare(
+    `INSERT INTO agents (id, code, name, type, phone, email, region, tier, commission_rate, credit_limit, status, note, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(
+    id, code, name, type, cleanText(body.phone, 30), cleanText(body.email, 120), cleanText(body.region, 80),
+    cleanText(body.tier, 40), number(body.commissionRate, 8), clampInt(body.creditLimit, 0, 100000000000, 0),
+    cleanText(body.status, 20) === 'paused' ? 'paused' : 'active', cleanText(body.note, 300), nowSeconds(),
+  ).run();
+
+  return json({ ok: true, id, code }, 201);
+}
+
+async function updateAgent(request, env, id) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+
+  const existing = await env.DB.prepare('SELECT * FROM agents WHERE id = ?').bind(id).first();
+  if (!existing) return bad('Đại lý không tồn tại', 404);
+
+  await env.DB.prepare(
+    `UPDATE agents SET name = ?, type = ?, phone = ?, email = ?, region = ?, tier = ?,
+       commission_rate = ?, credit_limit = ?, status = ?, note = ? WHERE id = ?`,
+  ).bind(
+    body.name !== undefined ? cleanText(body.name, 160) || existing.name : existing.name,
+    body.type !== undefined && AGENT_TYPES.includes(cleanText(body.type, 12)) ? cleanText(body.type, 12) : existing.type,
+    body.phone !== undefined ? cleanText(body.phone, 30) : existing.phone,
+    body.email !== undefined ? cleanText(body.email, 120) : existing.email,
+    body.region !== undefined ? cleanText(body.region, 80) : existing.region,
+    body.tier !== undefined ? cleanText(body.tier, 40) : existing.tier,
+    body.commissionRate !== undefined ? number(body.commissionRate, existing.commission_rate) : existing.commission_rate,
+    body.creditLimit !== undefined ? clampInt(body.creditLimit, 0, 100000000000, existing.credit_limit) : existing.credit_limit,
+    body.status !== undefined ? (cleanText(body.status, 20) === 'paused' ? 'paused' : 'active') : existing.status,
+    body.note !== undefined ? cleanText(body.note, 300) : existing.note,
+    id,
+  ).run();
+
+  return json({ ok: true });
+}
+
+export async function handle(request, env, segments, url) {
+  if (segments[0] === 'programs') {
+    if (!segments[1] && request.method === 'GET') return listPrograms(request, env);
+    if (!segments[1] && request.method === 'POST') return createProgram(request, env);
+    if (segments[1] && segments[2] === 'issue' && request.method === 'POST') return issuePolicies(request, env, segments[1]);
+    if (segments[1] && request.method === 'PATCH') return updateProgram(request, env, segments[1]);
+  }
+
+  if (segments[0] === 'policies') {
+    if (!segments[1] && request.method === 'GET') return listPolicies(request, env, url);
+    if (segments[1] && segments[2] === 'qr' && request.method === 'POST') return regenerateQr(request, env, segments[1]);
+    if (segments[1] && request.method === 'GET') return getPolicy(request, env, segments[1]);
+    if (segments[1] && request.method === 'PATCH') return updatePolicy(request, env, segments[1]);
+  }
+
+  if (segments[0] === 'premiums') {
+    if (!segments[1] && request.method === 'GET') return listPremiums(request, env, url);
+    if (segments[1] === 'pay' && request.method === 'POST') return payPremiums(request, env);
+  }
+
+  if (segments[0] === 'agents') {
+    if (!segments[1] && request.method === 'GET') return listAgents(request, env, url);
+    if (!segments[1] && request.method === 'POST') return createAgent(request, env);
+    if (segments[1] && request.method === 'PATCH') return updateAgent(request, env, segments[1]);
+  }
+
+  return null;
+}
