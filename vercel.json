@@ -21,13 +21,38 @@
       "destination": "/admin.html"
     },
     {
+      "source": "/robots.txt",
+      "destination": "/api"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api"
+    },
+    {
+      "source": "/tin-tuc",
+      "destination": "/api"
+    },
+    {
+      "source": "/tin-tuc/:path*",
+      "destination": "/api"
+    },
+    {
+      "source": "/san-pham/:path*",
+      "destination": "/api"
+    },
+    {
+      "source": "/danh-muc/:path*",
+      "destination": "/api"
+    },
+    {
       "source": "/:path*",
       "destination": "/index.html"
     }
   ],
   "functions": {
     "api/index.js": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "dist/index.html"
     }
   },
   "headers": [

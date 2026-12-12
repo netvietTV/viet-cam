@@ -1,0 +1,406 @@
+// SEO phía server — để Google đọc được nội dung mà không cần chạy JavaScript.
+//
+//   /robots.txt            quy tắc thu thập + đường dẫn sitemap
+//   /sitemap.xml           trang chủ, danh mục, sản phẩm, bài viết, chuyên mục, trang thông tin
+//   /tin-tuc…, /san-pham/:id, /danh-muc/:slug
+//                          trả index.html đã GẮN SẴN: <title>, meta description, canonical,
+//                          Open Graph, dữ liệu có cấu trúc (JSON-LD) và nội dung chính trong #root.
+//                          React vẫn khởi động như thường và thay phần dựng sẵn bằng giao diện đầy đủ.
+//
+// Nguyên tắc an toàn: mọi lỗi (database, thiếu dữ liệu) → trả index.html gốc, trang vẫn chạy bình
+// thường; không bao giờ để SEO làm hỏng trang bán hàng.
+
+import { escapeHtml, textOf, truncate } from './lib/html.js';
+import { mapProduct } from './routes/catalog.js';
+import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
+import { BRAND_SEO } from './lib/brand-seo.js';
+
+const HTML_ROUTES = [/^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/];
+
+export function isSeoPath(pathname) {
+  return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
+}
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+// ------------------------------------------------------------------ template index.html
+let templateCache = null;
+let templateMtime = 0;
+
+async function loadTemplate(url) {
+  // 1) Local / gói function có kèm dist/index.html (vercel.json → includeFiles).
+  //    Đọc lại khi file đổi (chạy local, build lại frontend không cần khởi động lại server).
+  try {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const candidate = path.join(process.cwd(), 'dist', 'index.html');
+    if (fs.existsSync(candidate)) {
+      const mtime = fs.statSync(candidate).mtimeMs;
+      if (!templateCache || mtime !== templateMtime) {
+        templateCache = fs.readFileSync(candidate, 'utf8');
+        templateMtime = mtime;
+      }
+      return templateCache;
+    }
+  } catch (_) { /* không có fs (môi trường khác) → thử cách 2 */ }
+  if (templateCache) return templateCache;
+  // 2) Lấy file tĩnh từ chính site (CDN phục vụ, không đi qua function này)
+  const response = await fetch(new URL('/index.html', url), { headers: { 'x-vietcam-ssr': '1' } });
+  if (!response.ok) throw new Error('Không tải được index.html (' + response.status + ')');
+  templateCache = await response.text();
+  return templateCache;
+}
+
+function jsonLd(data) {
+  return '<script type="application/ld+json">' + JSON.stringify(data).replace(/</g, '\\u003c') + '</script>';
+}
+
+function absolute(origin, src) {
+  if (!src) return '';
+  if (/^https?:\/\//i.test(src)) return src;
+  return origin + (src.startsWith('/') ? '' : '/') + src;
+}
+
+/** Thay khối <!--seo-->…<!--/seo--> và <!--ssr-->…<!--/ssr--> trong template. */
+function render(template, { title, description, canonical, image, type = 'website', robots, extraHead = '', body = '' }) {
+  const head = [
+    '<title>' + escapeHtml(title) + '</title>',
+    '<meta name="description" content="' + escapeHtml(description) + '" />',
+    canonical ? '<link rel="canonical" href="' + escapeHtml(canonical) + '" />' : '',
+    robots ? '<meta name="robots" content="' + robots + '" />' : '',
+    '<meta property="og:type" content="' + type + '" />',
+    '<meta property="og:title" content="' + escapeHtml(title) + '" />',
+    '<meta property="og:description" content="' + escapeHtml(description) + '" />',
+    canonical ? '<meta property="og:url" content="' + escapeHtml(canonical) + '" />' : '',
+    image ? '<meta property="og:image" content="' + escapeHtml(image) + '" />' : '',
+    '<meta name="twitter:card" content="' + (image ? 'summary_large_image' : 'summary') + '" />',
+    extraHead,
+  ].filter(Boolean).join('\n  ');
+  return template
+    .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, '<!--seo-->\n  ' + head + '\n  <!--/seo-->')
+    .replace(/<!--ssr-->[\s\S]*?<!--\/ssr-->/, '<!--ssr--><div class="container page ssr-page">' + body + '</div><!--/ssr-->');
+}
+
+function htmlResponse(html, status = 200, maxAge = 300) {
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      // CDN của Vercel giữ 5 phút, sau đó vẫn phục vụ bản cũ trong lúc làm mới (khách không phải chờ).
+      'Cache-Control': status === 200 ? 'public, max-age=0, s-maxage=' + maxAge + ', stale-while-revalidate=86400' : 'no-store',
+    },
+  });
+}
+
+function breadcrumb(origin, items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem', position: index + 1, name: item.name, item: origin + item.path,
+    })),
+  };
+}
+
+function crumbsHtml(items) {
+  return '<nav class="breadcrumb" aria-label="Breadcrumb">' + items
+    .map((item, index) => (index < items.length - 1 ? '<a href="' + escapeHtml(item.path) + '">' + escapeHtml(item.name) + '</a> / ' : '<span>' + escapeHtml(item.name) + '</span>'))
+    .join('') + '</nav>';
+}
+
+const dateVi = (seconds) => {
+  const d = new Date(Number(seconds) * 1000 + 7 * 3600 * 1000);
+  return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + d.getUTCFullYear();
+};
+const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
+
+// ------------------------------------------------------------------ robots & sitemap
+function robots(origin) {
+  return new Response(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Allow: /api/media/',
+      'Disallow: /api/',
+      'Disallow: /admin',
+      'Disallow: /gio-hang',
+      'Disallow: /thanh-toan',
+      'Disallow: /tai-khoan',
+      'Disallow: /dang-nhap',
+      'Disallow: /dang-ky',
+      'Disallow: /don-hang',
+      'Disallow: /kich-hoat',
+      'Disallow: /tim-kiem',
+      '',
+      'Sitemap: ' + origin + '/sitemap.xml',
+      '',
+    ].join('\n'),
+    { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } },
+  );
+}
+
+async function sitemap(env, origin) {
+  const now = nowSeconds();
+  const [products, categories, posts, postCats, pages] = await Promise.all([
+    env.DB.prepare('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC').all(),
+    env.DB.prepare('SELECT slug FROM categories ORDER BY sort_order ASC').all(),
+    env.DB.prepare(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`).bind(now).all(),
+    env.DB.prepare(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`).bind(now).all(),
+    env.DB.prepare("SELECT slug, updated_at FROM content_entries WHERE status = 'published' AND type = 'page'").all(),
+  ]);
+  const entries = [];
+  const add = (path, { lastmod, priority, changefreq, image, imageTitle } = {}) => {
+    entries.push(
+      '  <url>\n    <loc>' + escapeHtml(origin + path) + '</loc>' +
+        (lastmod ? '\n    <lastmod>' + iso(lastmod) + '</lastmod>' : '') +
+        (changefreq ? '\n    <changefreq>' + changefreq + '</changefreq>' : '') +
+        (priority ? '\n    <priority>' + priority + '</priority>' : '') +
+        (image ? '\n    <image:image><image:loc>' + escapeHtml(absolute(origin, image)) + '</image:loc>' + (imageTitle ? '<image:title>' + escapeHtml(imageTitle) + '</image:title>' : '') + '</image:image>' : '') +
+        '\n  </url>',
+    );
+  };
+  const postRows = posts.results || [];
+  add('/', { priority: '1.0', changefreq: 'daily' });
+  add('/bao-hiem', { priority: '0.8', changefreq: 'weekly' });
+  add('/tin-tuc', { priority: '0.8', changefreq: 'daily', lastmod: postRows[0] ? postRows[0].updated_at : undefined });
+  for (const c of categories.results || []) add('/danh-muc/' + c.slug, { priority: '0.7', changefreq: 'weekly' });
+  for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
+  for (const p of postRows) add('/tin-tuc/' + p.slug, { priority: '0.7', changefreq: 'monthly', lastmod: p.updated_at, image: p.cover, imageTitle: p.title });
+  for (const c of postCats.results || []) add('/tin-tuc/chuyen-muc/' + c.category, { priority: '0.5', changefreq: 'weekly' });
+  for (const p of pages.results || []) add('/trang/' + p.slug, { priority: '0.4', changefreq: 'monthly', lastmod: p.updated_at });
+
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' +
+    entries.join('\n') +
+    '\n</urlset>\n';
+  return new Response(xml, {
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=600, stale-while-revalidate=86400' },
+  });
+}
+
+// ------------------------------------------------------------------ trang HTML
+function postCardHtml(post) {
+  return '<article class="ssr-card"><h2><a href="/tin-tuc/' + escapeHtml(post.slug) + '">' + escapeHtml(post.title) + '</a></h2>' +
+    (post.publishedAt ? '<p class="muted tiny"><time datetime="' + iso(post.publishedAt) + '">' + dateVi(post.publishedAt) + '</time>' + (post.categoryName ? ' · ' + escapeHtml(post.categoryName) : '') + '</p>' : '') +
+    '<p>' + escapeHtml(post.excerpt) + '</p></article>';
+}
+
+async function blogListPage(env, url, origin, template, { category, tag }) {
+  const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
+  const categories = await loadPostCategories(env);
+  let heading = 'Tin tức & kiến thức về gạo';
+  let intro = 'Kiến thức chọn gạo, cách nấu cơm ngon, bảo quản gạo và tin tức mới nhất từ Việt Cam.';
+  let path = '/tin-tuc';
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Tin tức', path: '/tin-tuc' }];
+  if (category) {
+    const found = categories.find((c) => c.slug === category);
+    if (!found) return null;
+    heading = found.name;
+    intro = found.description || 'Bài viết chuyên mục ' + found.name + ' — Việt Cam.';
+    path = '/tin-tuc/chuyen-muc/' + category;
+    crumbs.push({ name: found.name, path });
+  } else if (tag) {
+    heading = 'Chủ đề: ' + tag;
+    intro = 'Các bài viết về "' + tag + '" từ Việt Cam.';
+    path = '/tin-tuc/the/' + encodeURIComponent(tag);
+    crumbs.push({ name: '#' + tag, path });
+  }
+  const list = await listPublicPosts(env, { page, pageSize: 9, category, tag });
+  const canonical = origin + path + (page > 1 ? '?page=' + page : '');
+  const title = heading + (page > 1 ? ' — Trang ' + page : '') + ' | Việt Cam';
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + escapeHtml(heading) + '</h1><p>' + escapeHtml(intro) + '</p>' +
+    (list.posts.length ? list.posts.map(postCardHtml).join('') : '<p>Chưa có bài viết.</p>') +
+    (list.hasMore ? '<p><a href="' + escapeHtml(path + '?page=' + (page + 1)) + '">Trang sau</a></p>' : '');
+  const extraHead = [
+    page > 1 ? '<link rel="prev" href="' + escapeHtml(origin + path + (page > 2 ? '?page=' + (page - 1) : '')) + '" />' : '',
+    list.hasMore ? '<link rel="next" href="' + escapeHtml(origin + path + '?page=' + (page + 1)) + '" />' : '',
+    jsonLd(breadcrumb(origin, crumbs)),
+    jsonLd({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: heading,
+      description: intro,
+      url: canonical,
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: list.posts.map((post, index) => ({ '@type': 'ListItem', position: index + 1, url: origin + '/tin-tuc/' + post.slug, name: post.title })),
+      },
+    }),
+  ].filter(Boolean).join('\n  ');
+  // Trang thẻ (tag) nội dung mỏng/trùng → không lập chỉ mục, vẫn cho Google đi theo link.
+  return htmlResponse(render(template, {
+    title, description: intro, canonical, image: absolute(origin, '/images/hero-1.jpg'),
+    robots: tag || !list.posts.length ? 'noindex, follow' : '', extraHead, body,
+  }));
+}
+
+async function blogPostPage(env, origin, template, slug) {
+  const result = await getPublicPost(env, slug);
+  if (!result) return null;
+  const { post, related } = result;
+  const canonical = origin + '/tin-tuc/' + post.slug;
+  const title = (post.metaTitle || post.title) + (post.metaTitle ? '' : ' | Việt Cam');
+  const description = post.metaDescription || truncate(post.excerpt, 160);
+  const image = absolute(origin, post.ogImage || post.cover) || absolute(origin, '/images/hero-1.jpg');
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Tin tức', path: '/tin-tuc' }];
+  if (post.category) crumbs.push({ name: post.categoryName || post.category, path: '/tin-tuc/chuyen-muc/' + post.category });
+  crumbs.push({ name: post.title, path: '/tin-tuc/' + post.slug });
+
+  const article = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title.slice(0, 110),
+    description,
+    image: [image],
+    datePublished: post.publishedAt ? iso(post.publishedAt) : undefined,
+    dateModified: post.updatedAt ? iso(post.updatedAt) : undefined,
+    author: { '@type': 'Organization', name: post.authorName || BRAND_SEO.name, url: origin },
+    publisher: { '@type': 'Organization', name: BRAND_SEO.name, logo: { '@type': 'ImageObject', url: origin + '/icon-512.png' } },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+    articleSection: post.categoryName || undefined,
+    keywords: post.tags.length ? post.tags.join(', ') : undefined,
+    wordCount: textOf(post.body).split(' ').filter(Boolean).length,
+    inLanguage: 'vi-VN',
+  };
+  const extraHead = [
+    post.publishedAt ? '<meta property="article:published_time" content="' + iso(post.publishedAt) + '" />' : '',
+    post.updatedAt ? '<meta property="article:modified_time" content="' + iso(post.updatedAt) + '" />' : '',
+    post.categoryName ? '<meta property="article:section" content="' + escapeHtml(post.categoryName) + '" />' : '',
+    ...post.tags.map((t) => '<meta property="article:tag" content="' + escapeHtml(t) + '" />'),
+    jsonLd(article),
+    jsonLd(breadcrumb(origin, crumbs)),
+  ].filter(Boolean).join('\n  ');
+  const body =
+    crumbsHtml(crumbs) +
+    '<article><h1>' + escapeHtml(post.title) + '</h1>' +
+    '<p class="muted tiny">' + (post.publishedAt ? '<time datetime="' + iso(post.publishedAt) + '">' + dateVi(post.publishedAt) + '</time> · ' : '') + post.readingMinutes + ' phút đọc</p>' +
+    (post.cover ? '<img src="' + escapeHtml(post.cover) + '" alt="' + escapeHtml(post.coverAlt) + '" />' : '') +
+    '<div class="article-body">' + post.body + '</div></article>' +
+    (related.length ? '<aside><h2>Bài viết liên quan</h2>' + related.map(postCardHtml).join('') + '</aside>' : '');
+  return htmlResponse(render(template, { title, description, canonical, image, type: 'article', extraHead, body }));
+}
+
+async function productPage(env, origin, template, id) {
+  const row = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(id).first();
+  if (!row) return null;
+  const product = mapProduct(row);
+  const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(product.categorySlug).first();
+  const canonical = origin + '/san-pham/' + encodeURIComponent(product.id);
+  const price = product.finalPrice;
+  const perKg = product.pricePerKg ? ' (' + product.pricePerKg.toLocaleString('vi-VN') + '₫/kg)' : '';
+  const description = truncate(
+    (product.short || textOf(product.description) || product.name) + ' Giá ' + price.toLocaleString('vi-VN') + '₫' + perKg + '. Giao toàn quốc.',
+    160,
+  );
+  const images = (product.images.length ? product.images : [product.thumb]).filter(Boolean).map((src) => absolute(origin, src));
+  const crumbs = [{ name: 'Trang chủ', path: '/' }];
+  if (category) crumbs.push({ name: category.name, path: '/danh-muc/' + category.slug });
+  crumbs.push({ name: product.name, path: '/san-pham/' + encodeURIComponent(product.id) });
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    image: images,
+    description: truncate(textOf(product.description) || product.short || product.name, 5000),
+    sku: product.id,
+    brand: { '@type': 'Brand', name: product.brand || BRAND_SEO.name },
+    category: category ? category.name : undefined,
+    weight: product.weightKg ? { '@type': 'QuantitativeValue', value: product.weightKg, unitCode: 'KGM' } : undefined,
+    offers: {
+      '@type': 'Offer',
+      url: canonical,
+      priceCurrency: 'VND',
+      price: String(price),
+      availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@type': 'Organization', name: BRAND_SEO.name },
+    },
+    aggregateRating: product.reviewCount > 0 && product.rating > 0
+      ? { '@type': 'AggregateRating', ratingValue: product.rating, reviewCount: product.reviewCount }
+      : undefined,
+  };
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + escapeHtml(product.name) + '</h1>' +
+    '<p><strong>' + price.toLocaleString('vi-VN') + '₫</strong>' + escapeHtml(perKg) + '</p>' +
+    (product.thumb ? '<img src="' + escapeHtml(product.thumb) + '" alt="' + escapeHtml(product.name) + '" />' : '') +
+    '<p>' + escapeHtml(product.short) + '</p>' +
+    '<div>' + escapeHtml(textOf(product.description)) + '</div>';
+  return htmlResponse(render(template, {
+    title: product.name + ' — ' + price.toLocaleString('vi-VN') + '₫' + (/việt cam/i.test(product.name) ? '' : ' | Việt Cam'),
+    description, canonical, image: images[0], type: 'product',
+    extraHead: [
+      '<meta property="product:price:amount" content="' + price + '" />',
+      '<meta property="product:price:currency" content="VND" />',
+      jsonLd(data),
+      jsonLd(breadcrumb(origin, crumbs)),
+    ].join('\n  '),
+    body,
+  }));
+}
+
+async function categoryPage(env, origin, template, slug) {
+  const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(slug).first();
+  if (!category) return null;
+  const { results } = await env.DB.prepare(
+    'SELECT * FROM products WHERE active = 1 AND category_slug = ? ORDER BY sold DESC, sort_index ASC LIMIT 24',
+  ).bind(slug).all();
+  const products = (results || []).map(mapProduct);
+  const canonical = origin + '/danh-muc/' + slug;
+  const description = truncate(
+    category.name + ' chính hãng Việt Cam' + (products.length ? ': ' + products.slice(0, 4).map((p) => p.name.replace(/\s+—.*$/, '')).join(', ') : '') + '. Giao toàn quốc, mua gạo nhận quyền lợi bảo hiểm.',
+    160,
+  );
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: category.name, path: '/danh-muc/' + slug }];
+  const body =
+    crumbsHtml(crumbs) + '<h1>' + escapeHtml(category.name) + '</h1>' +
+    (products.length
+      ? '<ul>' + products.map((p) => '<li><a href="/san-pham/' + encodeURIComponent(p.id) + '">' + escapeHtml(p.name) + '</a> — ' + p.finalPrice.toLocaleString('vi-VN') + '₫</li>').join('') + '</ul>'
+      : '<p>Danh mục đang cập nhật sản phẩm.</p>');
+  return htmlResponse(render(template, {
+    title: category.name + ' | Việt Cam',
+    description, canonical, image: products[0] ? absolute(origin, products[0].thumb) : absolute(origin, '/images/hero-1.jpg'),
+    robots: products.length ? '' : 'noindex, follow',
+    extraHead: [
+      jsonLd(breadcrumb(origin, crumbs)),
+      jsonLd({
+        '@context': 'https://schema.org', '@type': 'CollectionPage', name: category.name, url: canonical,
+        mainEntity: { '@type': 'ItemList', itemListElement: products.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: origin + '/san-pham/' + encodeURIComponent(p.id), name: p.name })) },
+      }),
+    ].join('\n  '),
+    body,
+  }));
+}
+
+export async function handleSeo(request, env, url) {
+  const origin = env.SITE_URL || url.origin;
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/robots.txt') return robots(origin);
+  if (path === '/sitemap.xml') return sitemap(env, origin);
+
+  const template = await loadTemplate(url);
+  try {
+    let response = null;
+    let m;
+    if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
+    else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
+    else if ((m = path.match(/^\/tin-tuc\/the\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { tag: decodeURIComponent(m[1]).toLowerCase().slice(0, 40) });
+    else if ((m = path.match(/^\/tin-tuc\/([^/]+)$/))) response = await blogPostPage(env, origin, template, decodeURIComponent(m[1]));
+    else if ((m = path.match(/^\/san-pham\/([^/]+)$/))) response = await productPage(env, origin, template, decodeURIComponent(m[1]));
+    else if ((m = path.match(/^\/danh-muc\/([^/]+)$/))) response = await categoryPage(env, origin, template, decodeURIComponent(m[1]));
+    if (response) return response;
+    // Không tìm thấy: trả mã 404 thật cho Google, giao diện React vẫn hiện trang "không tìm thấy".
+    return htmlResponse(render(template, {
+      title: 'Không tìm thấy trang | Việt Cam', description: 'Trang bạn tìm không tồn tại hoặc đã được gỡ.', robots: 'noindex', canonical: '',
+    }), 404);
+  } catch (error) {
+    console.error('[seo] ' + path + ': ' + String((error && error.message) || error));
+    return htmlResponse(template, 200, 30);
+  }
+}
+
+/** Xuất cho test: dựng trang từ template tuỳ ý. */
+export const _internal = { render };

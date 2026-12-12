@@ -6,8 +6,10 @@ import { handle as affiliateRoutes } from './server/routes/affiliate.js';
 import { handle as adminRoutes } from './server/routes/admin.js';
 import { handle as insuranceRoutes } from './server/routes/insurance.js';
 import { handle as mediaRoutes } from './server/routes/media.js';
+import { handle as postRoutes } from './server/routes/posts.js';
+import { handleSeo, isSeoPath } from './server/seo.js';
 
-const ROUTES = [authRoutes, catalogRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, adminRoutes];
+const ROUTES = [authRoutes, catalogRoutes, postRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, adminRoutes];
 
 function notFound() {
   return new Response(JSON.stringify({ error: 'Không tìm thấy API' }), {
@@ -17,6 +19,24 @@ function notFound() {
 }
 
 export async function handle(request, env) {
+  const url = new URL(request.url);
+
+  // Trang dựng sẵn cho Google (robots.txt, sitemap.xml, tin tức, sản phẩm, danh mục) — xem server/seo.js.
+  // Database lỗi thì handleSeo vẫn trả trang gốc: SEO không bao giờ được làm hỏng trang bán hàng.
+  if ((request.method === 'GET' || request.method === 'HEAD') && isSeoPath(url.pathname)) {
+    try {
+      await migrate(env);
+    } catch (error) {
+      console.error('[seo] migrate thất bại: ' + String((error && error.message) || error));
+    }
+    try {
+      return await handleSeo(request, env, url);
+    } catch (error) {
+      console.error('[seo] ' + url.pathname + ': ' + String((error && error.message) || error));
+      return new Response('Dịch vụ tạm gián đoạn, vui lòng tải lại trang.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' } });
+    }
+  }
+
   try {
     await migrate(env);
   } catch (error) {
@@ -24,8 +44,6 @@ export async function handle(request, env) {
     console.error('[api] migrate thất bại: ' + String((error && error.message) || error));
     throw error;
   }
-
-  const url = new URL(request.url);
 
   // Platform scheduler gọi route này ~mỗi phút. Hiện chưa có việc định kỳ nào: Giai đoạn 3
   // (Promotion Engine) sẽ giải phóng hạn mức giữ chỗ hết TTL tại đây.

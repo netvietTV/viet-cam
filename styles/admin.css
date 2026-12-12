@@ -470,3 +470,110 @@
 .benefit-rows { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
 .benefit-row { display:grid; grid-template-columns: 120px 1.4fr 1fr 1.2fr auto; gap:6px; align-items:center; }
 @media (max-width: 640px) { .benefit-row { grid-template-columns: 1fr 1fr; } }
+.spin { animation: spin 0.8s linear infinite; }
+
+/* =====================================================================
+   BÀI VIẾT — danh sách & trang soạn bài (src/features/admin/posts.tsx)
+   ===================================================================== */
+.post-thumb-empty { width: 54px; height: 38px; border-radius: 6px; background: var(--bg); color: #b5bdc9; display: grid; place-items: center; flex: none; }
+.post-title-btn { text-align: left; font-size: 12.5px; color: var(--ink); line-height: 1.4; }
+.post-title-btn:hover { color: var(--brand); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
+.seo-score { display: inline-block; min-width: 38px; text-align: center; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.seo-score.s0 { background: #fdecea; color: #b42318; }
+.seo-score.s1 { background: #fff4e5; color: #b45309; }
+.seo-score.s2 { background: #fef9c3; color: #854d0e; }
+.seo-score.s3 { background: #e7f6ec; color: #13733b; }
+
+.cat-list { display: grid; gap: 8px; }
+.cat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.cat-row.editing { grid-template-columns: 1fr; }
+.cat-add { display: grid; gap: 8px; padding-top: 14px; margin-top: 6px; border-top: 1px dashed var(--line); }
+.cat-add .btn { justify-self: start; }
+
+.post-editor { display: grid; gap: 14px; }
+.post-editor-bar {
+  /* dính ngay dưới thanh tiêu đề admin (.adm-top cao ~61px) */
+  position: sticky; top: 61px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 0; min-height: 54px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.post-editor-state { display: flex; align-items: center; gap: 10px; }
+.post-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; border: 0; padding: 0; margin: 0; min-width: 0; }
+.post-editor-grid:disabled { opacity: 1; }
+.post-editor-main { display: grid; gap: 14px; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.post-editor-side { display: grid; gap: 12px; position: sticky; top: 128px; max-height: calc(100vh - 140px); overflow: auto; padding-bottom: 8px; }
+.pe-card { padding: 14px 16px; display: grid; gap: 10px; }
+.pe-card h4 { font-size: 13.5px; font-weight: 700; }
+.input-title { font-size: 20px; font-weight: 700; padding: 12px 14px; }
+.slug-input { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.slug-input:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(226, 35, 26, 0.1); }
+.slug-input span { padding: 0 2px 0 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.slug-input input { flex: 1; min-width: 0; border: 0; outline: none; padding: 10px 8px 10px 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.slug-input .link-btn { padding: 0 12px; color: var(--muted); }
+.char-count { font-size: 11.5px; font-weight: 600; }
+.char-count.muted { color: var(--muted); }
+.char-count.ok { color: #13733b; }
+.char-count.warn { color: #b45309; }
+
+.pe-radio { display: grid; gap: 6px; }
+.pe-radio label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.pe-radio label.on { border-color: var(--brand); background: var(--red-50); }
+.pe-radio input { margin-top: 3px; accent-color: var(--brand); }
+.pe-radio span { display: grid; gap: 1px; }
+.pe-radio b { font-size: 13px; }
+.pe-radio small { font-size: 11.5px; color: var(--muted); }
+
+.tag-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: #fff; min-height: 42px; }
+.tag-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(226, 35, 26, 0.1); }
+.tag-box input { flex: 1; min-width: 120px; border: 0; outline: none; font-size: 13px; padding: 4px 2px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; font-weight: 600; }
+.tag-chip button { border: 0; background: transparent; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.tag-chip button:hover { background: #fff; color: var(--brand); }
+
+.img-field { display: grid; gap: 8px; }
+.img-field img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.img-field-actions { display: flex; gap: 6px; }
+.img-drop {
+  display: grid; justify-items: center; gap: 6px; padding: 22px 12px; border: 1.5px dashed #cfd5de; border-radius: 10px; background: #fafbfc;
+  color: var(--muted); font-size: 12.5px; cursor: pointer; transition: border-color 0.15s, color 0.15s;
+}
+.img-drop:hover { border-color: var(--brand); color: var(--brand); }
+
+.serp { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-family: Arial, sans-serif; }
+.serp-url { font-size: 12px; color: #4d5156; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.serp-title { font-size: 17px; color: #1a0dab; line-height: 1.3; }
+.serp-desc { font-size: 13px; color: #4d5156; line-height: 1.45; }
+.seo-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; font-size: 12px; color: #b45309; }
+.seo-checks li { display: flex; gap: 6px; align-items: flex-start; }
+.seo-checks li.ok { color: #13733b; }
+.seo-checks li i, .seo-checks li svg { flex: none; margin-top: 2px; }
+
+/* ---- trình soạn thảo ---- */
+/* overflow để mặc định (visible): overflow:hidden sẽ làm thanh công cụ không dính được khi cuộn */
+.rte { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.rte:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(226, 35, 26, 0.08); }
+.rte-toolbar { position: sticky; top: 115px; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; background: #fafbfc; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+.rte-group { display: flex; gap: 2px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--line); }
+.rte-group:last-of-type, .rte-right { border-right: 0; }
+.rte-right { margin-left: auto; }
+.rte-toolbar button {
+  width: 32px; height: 32px; border: 0; border-radius: 7px; background: transparent; color: #3b414b; display: grid; place-items: center; cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.rte-toolbar button:hover:not(:disabled) { background: #eef0f3; }
+.rte-toolbar button.on { background: var(--red-50); color: var(--brand); }
+.rte-toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
+.rte-area { min-height: 420px; padding: 18px 22px; outline: none; font-size: 16px; }
+.rte-area:empty::before { content: attr(data-placeholder); color: #a0a7b2; }
+.rte-area img { cursor: default; }
+.rte-code { width: 100%; min-height: 420px; border: 0; outline: none; resize: vertical; padding: 16px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #1f2937; background: #fbfbfc; }
+.rte-foot { border-radius: 0 0 12px 12px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); background: #fafbfc; }
+
+.pe-preview { max-width: 720px; margin: 0 auto; display: grid; gap: 12px; }
+.pe-preview h1 { font-size: 30px; line-height: 1.25; }
+.pe-preview-cover { width: 100%; border-radius: 12px; }
+
+@media (max-width: 1100px) {
+  .post-editor-grid { grid-template-columns: 1fr; }
+  .post-editor-side { position: static; max-height: none; overflow: visible; }
+}

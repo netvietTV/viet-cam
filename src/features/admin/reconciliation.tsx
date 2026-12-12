@@ -11,7 +11,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { RECON_CHANNEL } from './labels.ts';
 import { compactMoney, dateRangeLabel, fromDateInput, toDateInput } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, collectAll, confirmDialog } from './ui.tsx';
 import type { Reconciliation, ReconciliationsResponse } from '../../types/admin.ts';
 
 const CHANNELS: [string, string][] = [
@@ -142,6 +142,14 @@ export function ReconciliationModule() {
   };
 
   const confirm = async (row: Reconciliation, next: string) => {
+    if (
+      next === 'confirmed' &&
+      !(await confirmDialog({
+        title: 'Chốt đối soát ' + row.code + '?',
+        message: 'Số liệu kỳ này được khoá làm căn cứ thanh toán với đối tác. Có thể mở lại nếu cần sửa.',
+        confirmLabel: 'Chốt đối soát',
+      }))
+    ) return;
     try {
       await updateReconciliation(row.id, { status: next });
       toast(next === 'confirmed' ? 'Đã xác nhận đối soát ' + row.code : 'Đã mở lại đối soát ' + row.code, 'ok');
@@ -166,7 +174,8 @@ export function ReconciliationModule() {
             { key: 'variance', label: 'Chênh lệch', type: 'number' },
             { key: 'status', label: 'Trạng thái' },
           ]}
-          rows={rows.map((row) => ({
+          items={rows}
+          mapRow={(row) => ({
             code: row.code,
             channel: RECON_CHANNEL[row.channel] || row.channel,
             period: dateRangeLabel(row.periodFrom, row.periodTo),
@@ -174,7 +183,8 @@ export function ReconciliationModule() {
             partner: row.partnerAmount,
             variance: row.variance,
             status: row.status === 'confirmed' ? 'Đã xác nhận' : 'Bản nháp',
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchReconciliations(page, status), 'reconciliations')}
         />
         <button className="btn btn-sm" type="button" id="add-recon" onClick={() => setCreating(true)}>
           <Icon name="plus" size={15} /> Tạo đối soát

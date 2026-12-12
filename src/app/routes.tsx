@@ -14,6 +14,8 @@
 //   /affiliate             → app/affiliate/page.tsx
 //   /trang/:slug           → app/info/page.tsx
 //   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
+//   /tin-tuc               → app/blog/page.tsx      (+ /chuyen-muc/:slug, /the/:tag, ?q=)
+//   /tin-tuc/:slug         → app/blog/post.tsx
 //   anything else           → app/not-found.tsx
 
 import HomePage from './page.tsx';
@@ -27,8 +29,11 @@ import AffiliatePage from './affiliate/page.tsx';
 import ActivatePage from './activate/page.tsx';
 import InfoPage from './info/page.tsx';
 import InsurancePosterPage from './insurance/page.tsx';
+import BlogListPage from './blog/page.tsx';
+import BlogPostPage from './blog/post.tsx';
 import NotFoundPage from './not-found.tsx';
 import type { RouteInfo } from '../lib/router.ts';
+import { DEFAULT_SEO, setSeo } from '../lib/seo.ts';
 import type { PageProps, RouteParams } from '../types/index.ts';
 
 interface RouteDef {
@@ -65,6 +70,22 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/affiliate$/, page: AffiliatePage, params: () => ({}) },
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
   { pattern: /^\/bao-hiem$/, page: InsurancePosterPage, params: () => ({}) },
+  { pattern: /^\/tin-tuc\/?$/, page: BlogListPage, params: () => ({}) },
+  {
+    pattern: /^\/tin-tuc\/chuyen-muc\/([^/]+)$/,
+    page: BlogListPage,
+    params: (match) => ({ category: decodeURIComponent((match as RegExpMatchArray)[1]) }),
+  },
+  {
+    pattern: /^\/tin-tuc\/the\/([^/]+)$/,
+    page: BlogListPage,
+    params: (match) => ({ tag: decodeURIComponent((match as RegExpMatchArray)[1]) }),
+  },
+  {
+    pattern: /^\/tin-tuc\/([^/]+)$/,
+    page: BlogPostPage,
+    params: (match) => ({ slug: decodeURIComponent((match as RegExpMatchArray)[1]) }),
+  },
   {
     pattern: /^\/trang\/([^/]+)$/,
     page: InfoPage,
@@ -73,6 +94,11 @@ const ROUTES: RouteDef[] = [
 ];
 
 export function RouteView({ route }: { route: RouteInfo }) {
+  // Mỗi lần đổi trang: đưa title/meta về mặc định trước; trang nào có SEO riêng sẽ đặt lại
+  // trong useEffect của nó (chạy SAU layout effect này).
+  React.useLayoutEffect(() => {
+    setSeo(DEFAULT_SEO);
+  }, [route.path]);
   const matched = ROUTES.find((definition) => definition.pattern.test(route.path));
   if (!matched) return <NotFoundPage />;
 

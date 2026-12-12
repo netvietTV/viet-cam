@@ -17,7 +17,7 @@ import { money } from '../../lib/money.ts';
 import { POLICY_STATUS, PREMIUM_STATUS, labelOf } from './labels.ts';
 import { compactMoney } from './format.ts';
 import { activationUrl, loadQrLib, qrSvg } from '../../lib/qr-code.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox, collectAll, confirmDialog, promptDialog } from './ui.tsx';
 import type { InsurancePolicy, PoliciesResponse } from '../../types/admin.ts';
 
 const STATUS_TABS: [string, string][] = [
@@ -65,7 +65,7 @@ function PolicyPanel({ policy, onClose, onSaved }: { policy: InsurancePolicy; on
       await navigator.clipboard.writeText(link);
       toast('Đã copy link kích hoạt', 'ok');
     } catch (_) {
-      window.prompt('Copy link kích hoạt:', link);
+      await promptDialog({ title: 'Copy link kích hoạt', message: 'Trình duyệt không cho tự copy — hãy chọn và copy thủ công.', initial: link, confirmLabel: 'Đóng' });
     }
   };
 
@@ -83,7 +83,13 @@ function PolicyPanel({ policy, onClose, onSaved }: { policy: InsurancePolicy; on
   };
 
   const regenerate = async () => {
-    if (!window.confirm('Tạo mã QR mới? Mã QR cũ in trên túi sẽ không còn hiệu lực.')) return;
+    const ok = await confirmDialog({
+      title: 'Tạo mã QR mới cho suất ' + policy.code + '?',
+      message: 'Mã QR cũ (đã in hoặc đã gửi khách) sẽ không còn hiệu lực.',
+      confirmLabel: 'Tạo mã mới',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
       const result = await regeneratePolicyQr(policy.code);
       setToken(result.token);
@@ -259,7 +265,8 @@ export function QrModule() {
             { key: 'premium', label: 'Phí BH', type: 'number' },
             { key: 'issuedAt', label: 'Cấp ngày' },
           ]}
-          rows={rows.map((policy) => ({
+          items={rows}
+          mapRow={(policy) => ({
             code: policy.code,
             order: policy.orderCode,
             customer: policy.customerName,
@@ -267,7 +274,8 @@ export function QrModule() {
             status: labelOf(POLICY_STATUS, policy.status).label,
             premium: policy.premiumFee,
             issuedAt: formatDate(policy.issuedAt, true),
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchPolicies({ page, status, q: applied }), 'policies')}
         />
       </ModuleHead>
 

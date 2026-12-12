@@ -11,7 +11,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { AGENT_TYPE } from './labels.ts';
 import { compactMoney } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox, collectAll } from './ui.tsx';
 import type { Agent, AgentsResponse } from '../../types/admin.ts';
 
 const TYPES = ['dealer', 'koc', 'ctv'];
@@ -206,7 +206,8 @@ export function AgentsModule() {
             { key: 'policies', label: 'Suất BH', type: 'number' },
             { key: 'premium', label: 'Phí BH', type: 'number' },
           ]}
-          rows={rows.map((agent) => ({
+          items={rows}
+          mapRow={(agent) => ({
             code: agent.code,
             name: agent.name,
             type: AGENT_TYPE[agent.type] || agent.type,
@@ -215,7 +216,8 @@ export function AgentsModule() {
             credit: agent.creditLimit,
             policies: agent.policies,
             premium: agent.premium,
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchAgents(page, applied), 'agents')}
         />
         <button className="btn btn-sm" type="button" id="add-agent" onClick={() => setModal({ agent: null })}>
           <Icon name="plus" size={15} /> Thêm đại lý

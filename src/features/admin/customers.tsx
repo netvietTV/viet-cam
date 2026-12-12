@@ -8,7 +8,7 @@ import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
-import { EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox, collectAll } from './ui.tsx';
 import type { AdminCustomer, AdminCustomersResponse } from '../../types/admin.ts';
 
 export function CustomersModule() {
@@ -67,14 +67,16 @@ export function CustomersModule() {
             { key: 'spend', label: 'Tổng chi', type: 'number' },
             { key: 'lastOrder', label: 'Đơn gần nhất' },
           ]}
-          rows={rows.map((customer) => ({
+          items={rows}
+          mapRow={(customer) => ({
             name: customer.name,
             email: customer.email,
             phone: customer.phone,
             orders: customer.orders,
             spend: customer.spend,
             lastOrder: customer.lastOrder ? formatDate(customer.lastOrder, true) : '—',
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchCustomers(page, applied), 'customers')}
         />
       </ModuleHead>
 

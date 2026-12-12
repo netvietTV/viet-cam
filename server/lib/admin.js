@@ -21,7 +21,10 @@ export async function adminGuard(request, env) {
 
 export function paging(url, size = 20) {
   const page = clampInt(url.searchParams.get('page'), 1, 2000, 1);
-  return { page, pageSize: size, offset: (page - 1) * size };
+  // ?size= (tối đa 500): nút "Excel/CSV" xin trang lớn để gom TOÀN BỘ dữ liệu theo bộ lọc,
+  // thay vì chỉ xuất 20 dòng đang hiện trên màn hình.
+  const pageSize = clampInt(url.searchParams.get('size'), 1, 500, size);
+  return { page, pageSize, offset: (page - 1) * pageSize };
 }
 
 export function searchTerm(url, max = 80) {

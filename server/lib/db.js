@@ -477,6 +477,55 @@ const EXTRA_MIGRATIONS = [
     //  JSON [{ icon, title, amount, note }]. Trống → poster dùng benefit_amount như trước.
     sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS benefits TEXT;`,
   },
+  {
+    id: 53,
+    // v53 — hệ thống bài viết (Tin tức / Blog). Bảng MỚI, không đụng bảng cũ.
+    //  status: draft | published. "Lên lịch" = published + publish_at ở tương lai (tới giờ tự hiện).
+    //  body là HTML đã làm sạch (server/lib/html.js) — không bao giờ lưu HTML thô từ trình duyệt.
+    //  post_categories: 3 chuyên mục khởi tạo (cấu hình, không phải dữ liệu mẫu) — sửa/xoá trong admin.
+    sql: `CREATE TABLE IF NOT EXISTS posts (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        excerpt TEXT,
+        body TEXT,
+        cover TEXT,
+        cover_alt TEXT,
+        category TEXT,
+        tags TEXT,
+        meta_title TEXT,
+        meta_description TEXT,
+        og_image TEXT,
+        status TEXT NOT NULL DEFAULT 'draft',
+        publish_at INTEGER,
+        author_id TEXT,
+        author_name TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_posts_public ON posts (status, publish_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_posts_category ON posts (category, publish_at DESC);
+      CREATE TABLE IF NOT EXISTS post_categories (
+        slug TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO post_categories (slug, name, description, sort_order) VALUES
+        ('kien-thuc-gao', 'Kiến thức về gạo', 'Giống gạo, vùng trồng, cách chọn và bảo quản gạo.', 1),
+        ('meo-bep', 'Mẹo bếp & món ngon', 'Cách nấu cơm ngon và các món ăn từ gạo.', 2),
+        ('tin-viet-cam', 'Tin Việt Cam', 'Hoạt động, chương trình và thông báo của Việt Cam.', 3)
+      ON CONFLICT (slug) DO NOTHING;`,
+  },
+  {
+    id: 54,
+    // v54 — chương trình khuyến mãi: thời gian bắt đầu, giới hạn tổng lượt, giới hạn mỗi khách,
+    //  số lượt đã dùng (tăng nguyên tử khi đặt đơn, trả lại khi huỷ đơn). Mã cũ: NULL = không giới hạn.
+    sql: `ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS starts_at INTEGER;
+      ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS usage_limit INTEGER;
+      ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS per_customer_limit INTEGER;
+      ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 export async function migrate(env) {

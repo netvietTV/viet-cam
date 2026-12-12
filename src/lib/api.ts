@@ -6,6 +6,8 @@ import { STORAGE_KEYS } from '../constants/index.ts';
 export class ApiError extends Error {
   status?: number;
   missingSecret?: string;
+  /** Toàn bộ nội dung lỗi server trả về (vd { field, suggestion } khi trùng đường dẫn). */
+  data?: any;
 
   constructor(message: string, status?: number) {
     super(message);
@@ -71,6 +73,7 @@ export async function api<T = any>(path: string, options: RequestOptions = {}): 
   if (!response.ok) {
     const error = new ApiError((data && data.error) || 'Có lỗi xảy ra, vui lòng thử lại', response.status);
     if (data && data.missingSecret) error.missingSecret = data.missingSecret;
+    error.data = data;
     // Only drop the session when the 401 actually applies to the token we are holding now.
     // Requests overlap (a page render fires several in parallel, and a request issued just
     // before login/logout can answer after it); clearing unconditionally let one straggler
@@ -85,6 +88,7 @@ export async function api<T = any>(path: string, options: RequestOptions = {}): 
 export const get = <T = any>(path: string) => api<T>(path);
 export const post = <T = any>(path: string, body: unknown) => api<T>(path, { method: 'POST', body });
 export const patch = <T = any>(path: string, body: unknown) => api<T>(path, { method: 'PATCH', body });
+export const put = <T = any>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body });
 export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' });
 
 export function errorMessage(error: unknown): string {

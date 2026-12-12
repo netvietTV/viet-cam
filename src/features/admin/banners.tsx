@@ -11,7 +11,7 @@ import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { canWrite } from '../../admin/perms.ts';
-import { Chip, Modal, ModuleHead } from './ui.tsx';
+import { Chip, Modal, ModuleHead, confirmDialog } from './ui.tsx';
 import { VisibilitySwitch } from './products.tsx';
 import type { Banner } from '../../types/index.ts';
 import type { AdminBanner, BannerPayload } from '../../types/admin.ts';
@@ -375,10 +375,16 @@ function BannerList({ title, hint, items, editable, now, onEdit, onChanged }: {
                     type="button"
                     data-delete-banner={banner.id}
                     disabled={!!busy}
-                    onClick={() => {
-                      if (window.confirm('Xoá banner "' + banner.title + '"? Không khôi phục được — muốn tạm ẩn thì dùng công tắc.')) {
-                        run(banner.id, () => deleteBanner(banner.id), 'Đã xoá banner');
-                      }
+                    title="Xoá banner"
+                    aria-label={'Xoá banner ' + banner.title}
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: 'Xoá banner "' + banner.title + '"?',
+                        message: 'Không khôi phục được. Muốn tạm ẩn thì dùng công tắc hiển thị.',
+                        confirmLabel: 'Xoá banner',
+                        tone: 'danger',
+                      });
+                      if (ok) run(banner.id, () => deleteBanner(banner.id), 'Đã xoá banner');
                     }}
                   >
                     <Icon name="trash-2" size={14} />

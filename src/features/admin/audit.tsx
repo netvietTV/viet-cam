@@ -8,14 +8,15 @@ import { fetchAudit } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { Chip, EmptyRow, ExportBar, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, ModuleHead, Pager, SearchBox, collectAll } from './ui.tsx';
 import type { AuditLog, AuditResponse } from '../../types/admin.ts';
 
 const MODULE_NAMES: Record<string, string> = {
   auth: 'Đăng nhập', products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
   shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá', content: 'Nội dung',
   programs: 'Chương trình BH', policies: 'Suất bảo hiểm', premiums: 'Phí bảo hiểm', agents: 'Đại lý',
-  reconciliations: 'Đối soát', staff: 'Nhân viên', export: 'Sao lưu', banners: 'Banner',
+  reconciliations: 'Đối soát', staff: 'Nhân viên', export: 'Sao lưu', banners: 'Banner', posts: 'Bài viết',
+  'post-categories': 'Chuyên mục bài viết',
 };
 
 const RANGES: [string, string][] = [
@@ -108,7 +109,8 @@ export function AuditModule() {
             { key: 'status', label: 'Kết quả' },
             { key: 'ip', label: 'IP' },
           ]}
-          rows={rows.map((log) => ({
+          items={rows}
+          mapRow={(log) => ({
             time: formatDate(log.createdAt, true),
             actor: log.actorEmail,
             role: log.actorRoleLabel,
@@ -116,7 +118,8 @@ export function AuditModule() {
             summary: log.summary,
             status: String(log.status),
             ip: log.ip,
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchAudit(params(page)), 'logs')}
         />
       </ModuleHead>
 

@@ -14,7 +14,7 @@ const MODULE_LABELS = {
   customers: 'Khách hàng', shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá',
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
-  export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner',
+  export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner', posts: 'Bài viết', 'post-categories': 'Chuyên mục bài viết',
 };
 
 const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
@@ -61,12 +61,21 @@ const SPECIFIC = {
   'banners POST': 'Thêm banner',
   'banners PATCH id': 'Sửa banner',
   'banners DELETE id': 'Xoá banner',
+  'posts POST': 'Tạo bài viết',
+  'posts PUT id': 'Sửa bài viết',
+  'posts DELETE id': 'Xoá bài viết',
+  'post-categories POST': 'Tạo chuyên mục bài viết',
+  'post-categories PUT id': 'Sửa chuyên mục bài viết',
+  'post-categories DELETE id': 'Xoá chuyên mục bài viết',
+  'vouchers POST': 'Tạo mã giảm giá',
+  'vouchers PUT id': 'Sửa mã giảm giá',
+  'vouchers DELETE id': 'Xoá mã giảm giá',
 };
 
 export function describe(method, rest, url) {
   const head = rest[0] || '';
   const label = MODULE_LABELS[head] || head;
-  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder'].includes(part)).join('/');
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import'].includes(part)).join('/');
   let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
   if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
   if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
@@ -76,6 +85,7 @@ export function describe(method, rest, url) {
   if (head === 'orders' && rest[2] === 'payment') summary = 'Cập nhật thanh toán đơn';
   if (head === 'staff' && rest[2] === 'reset-password') summary = 'Đặt lại mật khẩu nhân viên';
   if (head === 'banners' && rest[1] === 'reorder') summary = 'Sắp xếp lại banner';
+  if (head === 'products' && rest[1] === 'import') summary = 'Nhập sản phẩm từ file';
   if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
   const action = summary;
   if (target && !['pay'].includes(target)) summary += ' ' + target;

@@ -11,7 +11,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { MOVEMENT_KIND } from './labels.ts';
 import { compactMoney } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox, collectAll } from './ui.tsx';
 import type {
   AdminInventoryItem,
   AdminInventoryResponse,
@@ -150,12 +150,14 @@ export function InventoryModule() {
             { key: 'sold', label: 'Đã bán', type: 'number' },
             { key: 'value', label: 'Giá trị tồn', type: 'number' },
           ]}
-          rows={rows.map((item) => ({
+          items={rows}
+          mapRow={(item) => ({
             name: item.name,
             stock: item.stock,
             sold: item.sold,
             value: item.stock * item.price,
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchInventory(page, applied), 'items')}
         />
         <button className="btn btn-ghost btn-sm" type="button" onClick={reload} disabled={loading}>
           <Icon name="refresh-cw" size={15} /> Làm mới

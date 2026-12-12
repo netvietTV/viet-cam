@@ -559,3 +559,60 @@ export interface ActivateResponse {
   alreadyActivated: boolean;
   policy: PublicPolicy;
 }
+
+// ------------------------------------------------------------------ bài viết (Tin tức)
+export type PostStatus = 'draft' | 'published' | 'scheduled';
+
+export interface AdminPost {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  cover: string;
+  category: string;
+  tags: string[];
+  status: PostStatus;
+  publishAt: number | null;
+  authorName: string;
+  createdAt: number;
+  updatedAt: number;
+  seoScore: number;
+  // chỉ có khi lấy chi tiết
+  body?: string;
+  coverAlt?: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  ogImage?: string;
+}
+
+export interface AdminPostsResponse {
+  posts: AdminPost[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+  counts: { all: number; draft: number; published: number; scheduled: number };
+}
+
+export interface PostPayload {
+  title: string;
+  slug: string;
+  excerpt: string;
+  body: string;
+  cover: string;
+  coverAlt: string;
+  category: string;
+  tags: string[];
+  metaTitle: string;
+  metaDescription: string;
+  ogImage: string;
+  publish: 'draft' | 'now' | 'schedule';
+  publishAt?: number;
+}
+
+export interface AdminPostCategory {
+  slug: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  count: number;
+}

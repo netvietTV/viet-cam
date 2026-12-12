@@ -11,7 +11,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { POLICY_STATUS, PREMIUM_STATUS, labelOf } from './labels.ts';
 import { compactMoney } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, collectAll, confirmDialog } from './ui.tsx';
 import type { InsurancePolicy, PremiumsResponse } from '../../types/admin.ts';
 
 const TABS: [string, string][] = [
@@ -57,7 +57,7 @@ export function PremiumsModule() {
 
   const pay = async (codes: string[], label: string) => {
     if (!codes.length) return;
-    if (!window.confirm(label)) return;
+    if (!(await confirmDialog({ title: label, confirmLabel: 'Ghi nhận thanh toán' }))) return;
     setPaying(true);
     try {
       const result = await payPremiums(codes);
@@ -86,14 +86,16 @@ export function PremiumsModule() {
             { key: 'status', label: 'Thanh toán' },
             { key: 'issuedAt', label: 'Cấp ngày' },
           ]}
-          rows={rows.map((policy) => ({
+          items={rows}
+          mapRow={(policy) => ({
             code: policy.code,
             program: policy.programName,
             customer: policy.customerName,
             premium: policy.premiumFee,
             status: labelOf(PREMIUM_STATUS, policy.premiumStatus).label,
             issuedAt: formatDate(policy.issuedAt, true),
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchPremiums(page, status), 'premiums')}
         />
         <button
           className="btn btn-sm"

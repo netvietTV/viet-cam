@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle } from '../server.js';
+import { isSeoPath } from '../server/seo.js';
 import { getEnv } from '../server/platform/env.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,7 +76,8 @@ const server = http
   .createServer(async (req, res) => {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:' + port));
     try {
-      if (url.pathname === '/api' || url.pathname.startsWith('/api/')) await serveApi(req, res, url);
+      // Giống vercel.json: /api/* và các trang SEO dựng sẵn (server/seo.js) đi qua function.
+      if (url.pathname === '/api' || url.pathname.startsWith('/api/') || isSeoPath(url.pathname)) await serveApi(req, res, url);
       else serveStatic(req, res, url);
     } catch (error) {
       console.error('[dev] ' + req.method + ' ' + url.pathname + ' → ' + (error.stack || error));

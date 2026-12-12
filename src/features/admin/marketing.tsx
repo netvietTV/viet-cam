@@ -17,7 +17,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { CHANNEL_LABEL, CAMPAIGN_STATUS, labelOf } from './labels.ts';
 import { compactMoney, percent } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, Meter, Modal, ModuleHead, Pager } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, Meter, Modal, ModuleHead, Pager, collectAll } from './ui.tsx';
 import type { Campaign, CampaignsResponse, VouchersResponse } from '../../types/admin.ts';
 
 const CHANNELS = ['facebook', 'tiktok', 'google', 'zalo', 'email', 'kol', 'offline'];
@@ -193,7 +193,8 @@ export function MarketingModule() {
             { key: 'revenue', label: 'Doanh thu', type: 'number' },
             { key: 'roas', label: 'ROAS', type: 'number' },
           ]}
-          rows={rows.map((campaign) => ({
+          items={rows}
+          mapRow={(campaign) => ({
             name: campaign.name,
             channel: CHANNEL_LABEL[campaign.channel] || campaign.channel,
             status: labelOf(CAMPAIGN_STATUS, campaign.status).label,
@@ -201,7 +202,8 @@ export function MarketingModule() {
             spent: campaign.spent,
             revenue: campaign.revenue,
             roas: campaign.roas,
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchCampaigns(page), 'campaigns')}
         />
         <button className="btn btn-sm" type="button" id="add-campaign" onClick={() => setModal({ campaign: null })}>
           <Icon name="plus" size={15} /> Thêm chiến dịch

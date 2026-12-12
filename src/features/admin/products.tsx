@@ -17,7 +17,7 @@ import { fetchCategories } from '../../services/catalog.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { money } from '../../lib/money.ts';
-import { EmptyRow, ExportBar, Modal, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { EmptyRow, ExportBar, Modal, ModuleHead, Pager, SearchBox, collectAll, confirmDialog } from './ui.tsx';
 import type { AdminProduct, AdminProductsResponse } from '../../types/admin.ts';
 import type { Category } from '../../types/index.ts';
 
@@ -84,12 +84,15 @@ function visibilityWarnings(price: number, stock: number): string[] {
   return warnings;
 }
 
-function confirmShow(name: string, price: number, stock: number): boolean {
+async function confirmShow(name: string, price: number, stock: number): Promise<boolean> {
   const warnings = visibilityWarnings(price, stock);
   if (!warnings.length) return true;
-  return window.confirm(
-    'Hiển thị "' + name + '" trên cửa hàng?\n\n' + warnings.map((w) => '• ' + w).join('\n') + '\n\nVẫn hiển thị?',
-  );
+  return confirmDialog({
+    title: 'Hiển thị "' + name + '" trên cửa hàng?',
+    message: [...warnings.map((w) => '• ' + w), 'Vẫn hiển thị sản phẩm này?'],
+    confirmLabel: 'Vẫn hiển thị',
+    tone: 'danger',
+  });
 }
 
 /** Công tắc bật/tắt hiển thị trên cửa hàng. */
@@ -183,7 +186,7 @@ function ProductForm({
       description: form.description.trim(),
       active: form.active,
     };
-    if (form.active && !confirmShow(body.name || 'sản phẩm', body.price, body.stock)) {
+    if (form.active && !(await confirmShow(body.name || 'sản phẩm', body.price, body.stock))) {
       setSaving(false);
       return;
     }
@@ -387,7 +390,7 @@ export function ProductsModule() {
 
   /** Bật/tắt hiển thị ngay trên bảng (cập nhật giao diện trước, lỗi thì trả lại như cũ). */
   const toggleVisibility = async (product: AdminProduct, next: boolean) => {
-    if (next && !confirmShow(product.name, product.price, product.stock)) return;
+    if (next && !(await confirmShow(product.name, product.price, product.stock))) return;
     setToggling((current) => ({ ...current, [product.id]: true }));
     setRows((current) => current.map((row) => (row.id === product.id ? { ...row, active: next } : row)));
     try {
@@ -409,11 +412,12 @@ export function ProductsModule() {
   };
 
   const remove = async (product: AdminProduct) => {
-    const confirmed = window.confirm(
-      'Xoá vĩnh viễn sản phẩm "' +
-        product.name +
-        '"?\n\nSản phẩm sẽ bị gỡ khỏi catalogue và không thể hoàn tác. Các đơn hàng cũ vẫn giữ nguyên.',
-    );
+    const confirmed = await confirmDialog({
+      title: 'Xoá vĩnh viễn "' + product.name + '"?',
+      message: 'Sản phẩm bị gỡ khỏi cửa hàng và không thể hoàn tác. Các đơn hàng cũ vẫn giữ nguyên.',
+      confirmLabel: 'Xoá sản phẩm',
+      tone: 'danger',
+    });
     if (!confirmed) return;
     try {
       await deleteProduct(product.id);
@@ -445,14 +449,16 @@ export function ProductsModule() {
             { key: 'sold', label: 'Đã bán', type: 'number' },
             { key: 'active', label: 'Trạng thái' },
           ]}
-          rows={rows.map((product) => ({
+          items={rows}
+          mapRow={(product) => ({
             name: product.name,
             category: product.categorySlug,
             price: product.price,
             stock: product.stock,
             sold: product.sold,
             active: product.active ? 'Đang hiển thị' : 'Đã ẩn',
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchAdminProducts(page, applied, statusFilter), 'products')}
         />
         <button className="btn btn-sm" type="button" id="add-product" onClick={() => setModal({ product: null })}>
           <Icon name="plus" size={15} /> Thêm sản phẩm

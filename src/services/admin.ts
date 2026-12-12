@@ -1,7 +1,7 @@
 // Admin API — mọi endpoint /api/admin/* dùng bởi dashboard.
 // Endpoint cũ (overview / products / orders) giữ nguyên chữ ký để không phá vỡ luồng đang chạy.
 
-import { api, ApiError, del, get, getToken, patch, post } from '../lib/api.ts';
+import { api, ApiError, del, get, getToken, patch, post, put } from '../lib/api.ts';
 import type {
   ActivateResponse,
   AdminCustomersResponse,
@@ -38,12 +38,33 @@ import type {
   StaffMember,
   StaffResponse,
   VouchersResponse,
+  AdminPost,
+  AdminPostsResponse,
+  AdminPostCategory,
+  PostPayload,
 } from '../types/admin.ts';
 
 type Query = Record<string, string | number | undefined>;
 
+/** Cỡ trang tạm thời khi gom dữ liệu để xuất file (xem withExportPageSize). 0 = mặc định của server. */
+let exportPageSize = 0;
+
+/**
+ * Gọi một hàm fetch danh sách với cỡ trang lớn (500). Cờ chỉ bật trong lúc hàm dựng URL
+ * (đồng bộ, trước lần await đầu tiên) nên không ảnh hưởng request khác đang chạy song song.
+ */
+export function withExportPageSize<T>(call: () => Promise<T>): Promise<T> {
+  exportPageSize = 500;
+  try {
+    return call();
+  } finally {
+    exportPageSize = 0;
+  }
+}
+
 function qs(params: Query): string {
   const search = new URLSearchParams();
+  if (exportPageSize && params.page !== undefined) search.set('size', String(exportPageSize));
   Object.keys(params).forEach((key) => {
     const value = params[key];
     if (value === undefined || value === '') return;
@@ -385,3 +406,18 @@ export const updateBanner = (id: string, body: Partial<BannerPayload>) =>
 export const deleteBanner = (id: string) => del<{ ok: boolean }>('/admin/banners/' + encodeURIComponent(id));
 
 export const reorderBanners = (ids: string[]) => post<{ ok: boolean }>('/admin/banners/reorder', { ids });
+
+// ------------------------------------------------------------------ bài viết (Tin tức)
+export const fetchAdminPosts = (page = 1, status = '', q = '', category = ''): Promise<AdminPostsResponse> =>
+  get<AdminPostsResponse>('/admin/posts' + qs({ page, status, q, category }));
+export const fetchAdminPost = (id: string): Promise<{ post: AdminPost }> => get<{ post: AdminPost }>('/admin/posts/' + encodeURIComponent(id));
+export const createPost = (body: PostPayload): Promise<{ ok: boolean; post: AdminPost }> => post('/admin/posts', body);
+export const updatePost = (id: string, body: PostPayload): Promise<{ ok: boolean; post: AdminPost }> =>
+  put('/admin/posts/' + encodeURIComponent(id), body);
+export const deletePost = (id: string): Promise<{ ok: boolean }> => del('/admin/posts/' + encodeURIComponent(id));
+export const fetchAdminPostCategories = (): Promise<{ categories: AdminPostCategory[] }> => get('/admin/post-categories');
+export const createPostCategory = (body: { name: string; slug?: string; description?: string; sortOrder?: number }) =>
+  post<{ ok: boolean; slug: string }>('/admin/post-categories', body);
+export const updatePostCategory = (slug: string, body: { name: string; description?: string; sortOrder?: number }) =>
+  put<{ ok: boolean }>('/admin/post-categories/' + encodeURIComponent(slug), body);
+export const deletePostCategory = (slug: string) => del<{ ok: boolean }>('/admin/post-categories/' + encodeURIComponent(slug));

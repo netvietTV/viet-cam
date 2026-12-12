@@ -6,6 +6,7 @@
 
 import { LoadingRow } from '../components/loading-row.tsx';
 import { Toasts } from '../components/toasts.tsx';
+import { DialogHost } from '../features/admin/ui.tsx';
 import { ErrorBoundary } from '../components/error-boundary.tsx';
 import { useStore } from '../hooks/use-store.ts';
 import { getSession, refreshSession, subscribeSession } from '../features/auth/store.ts';
@@ -70,6 +71,7 @@ export function AdminApp() {
     <>
       {content}
       <Toasts />
+      <DialogHost />
     </>
   );
 }

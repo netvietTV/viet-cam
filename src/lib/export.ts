@@ -32,6 +32,17 @@ function download(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** CSV (UTF-8 có BOM để Excel đọc đúng tiếng Việt), phân tách bằng dấu phẩy. */
+export function downloadCsv(filename: string, columns: ExportColumn[], rows: ExportRow[]): void {
+  const cell = (value: unknown): string => {
+    const text = String(value === null || value === undefined ? '' : value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const lines = [columns.map((column) => cell(column.label)).join(',')];
+  rows.forEach((row) => lines.push(columns.map((column) => cell(row[column.key])).join(',')));
+  download(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), filename + '.csv');
+}
+
 function cellXml(column: ExportColumn, row: ExportRow): string {
   const raw = row[column.key];
   const value = raw === null || raw === undefined ? '' : raw;

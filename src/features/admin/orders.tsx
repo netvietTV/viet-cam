@@ -13,7 +13,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { ORDER_STATUSES, PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { compactMoney } from './format.ts';
-import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox, collectAll, confirmDialog, promptDialog } from './ui.tsx';
 import { PAYMENT_STATUS, labelOf } from './labels.ts';
 import type { AdminOrder, AdminOrdersResponse } from '../../types/admin.ts';
 
@@ -26,7 +26,17 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
     const next = event.target.value;
     if (
       next === 'cancelled' &&
-      !window.confirm('Huỷ đơn ' + order.code + '?\n\nHàng sẽ được nhập lại kho và suất bảo hiểm chưa kích hoạt của đơn bị huỷ. Đơn đã huỷ không mở lại được.')
+      !(await confirmDialog({
+        title: 'Huỷ đơn ' + order.code + '?',
+        message: [
+          '• Hàng trong đơn được nhập lại kho.',
+          '• Suất bảo hiểm chưa kích hoạt của đơn bị huỷ.',
+          '• Đơn đã huỷ không mở lại được.',
+        ],
+        confirmLabel: 'Huỷ đơn',
+        cancelLabel: 'Giữ đơn',
+        tone: 'danger',
+      }))
     ) {
       event.target.value = order.status;
       return;
@@ -76,17 +86,35 @@ function PaymentCell({ order, onChanged }: { order: AdminOrder; onChanged: () =>
   const update = async (next: string) => {
     let ref = '';
     if (next === 'paid') {
-      const input = window.prompt(
-        'Xác nhận đã thu ' + money(order.total) + ' cho đơn ' + order.code + '.\nMã giao dịch / ghi chú (có thể để trống):',
-        '',
-      );
+      const input = await promptDialog({
+        title: 'Xác nhận đã thu ' + money(order.total),
+        message: 'Đơn ' + order.code + ' · ' + order.name,
+        label: 'Mã giao dịch / ghi chú (có thể để trống)',
+        placeholder: 'VD: FT2612120001',
+        maxLength: 120,
+        confirmLabel: 'Xác nhận đã thu',
+      });
       if (input === null) return;
-      ref = input.trim();
+      ref = input;
     } else if (next === 'refunded') {
-      const input = window.prompt('Đánh dấu đã hoàn tiền đơn ' + order.code + '.\nMã giao dịch hoàn / ghi chú:', '');
+      const input = await promptDialog({
+        title: 'Đánh dấu đã hoàn tiền đơn ' + order.code,
+        message: 'Số tiền: ' + money(order.total),
+        label: 'Mã giao dịch hoàn / ghi chú',
+        maxLength: 120,
+        required: true,
+        confirmLabel: 'Đã hoàn tiền',
+        tone: undefined,
+      });
       if (input === null) return;
-      ref = input.trim();
-    } else if (!window.confirm('Chuyển đơn ' + order.code + ' về "Chưa thu"?')) {
+      ref = input;
+    } else if (
+      !(await confirmDialog({
+        title: 'Chuyển đơn ' + order.code + ' về "Chưa thu"?',
+        message: 'Mã giao dịch đã ghi trước đó sẽ được giữ trong nhật ký thao tác.',
+        confirmLabel: 'Chuyển về chưa thu',
+      }))
+    ) {
       return;
     }
     setSaving(true);
@@ -202,7 +230,8 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
             { key: 'status', label: 'Trạng thái' },
             { key: 'createdAt', label: 'Ngày' },
           ]}
-          rows={rows.map((order) => ({
+          items={rows}
+          mapRow={(order) => ({
             code: order.code,
             name: order.name,
             phone: order.phone,
@@ -213,7 +242,8 @@ export function OrdersModule({ initialStatus = '' }: { initialStatus?: string })
             paymentRef: order.paymentRef || '',
             status: STATUS_MAP[order.status] ? STATUS_MAP[order.status].label : order.status,
             createdAt: formatDate(order.createdAt, true),
-          }))}
+          })}
+          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment), 'orders')}
         />
       </ModuleHead>
 

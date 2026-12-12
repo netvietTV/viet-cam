@@ -8,6 +8,8 @@
 //   SUPABASE_SERVICE_ROLE_KEY  khoá service role (CHỈ đặt ở server, không đưa ra trình duyệt)
 //   SUPABASE_STORAGE_BUCKET    tên bucket ảnh, mặc định "media"
 //   LOCAL_STORAGE_DIR          chạy local không có Supabase: lưu ảnh vào thư mục này
+//   SITE_URL                   tên miền chính, vd https://www.vietcam360.vn (canonical, sitemap).
+//                              Không đặt → dùng tên miền của request.
 
 import path from 'node:path';
 import { createPgClient, PgD1 } from './pg-d1.js';
@@ -44,6 +46,7 @@ export function getEnv(source = process.env) {
     SHARED_STORAGE: storage,
     APP_ID: source.APP_ID || 'vietcam',
     APP_SESSION_SECRET: source.APP_SESSION_SECRET,
+    SITE_URL: String(source.SITE_URL || '').replace(/\/+$/, ''),
     // Không còn danh tính "chủ app" của Nexrall: quản trị viên là app_users.role = 'admin'.
     OWNER_ID: '',
     USER_ID: '',

@@ -238,6 +238,7 @@ export interface RouteParams {
   code?: string;
   tab?: string;
   slug?: string;
+  tag?: string;
 }
 
 /** Every page module receives { params, query } — mirrors a Next.js page component's props. */
@@ -255,4 +256,54 @@ export interface ProductQuery {
   flash?: boolean;
   minPrice?: string;
   maxPrice?: string;
+}
+
+// ------------------------------------------------------------------ bài viết (Tin tức)
+export interface PostCard {
+  slug: string;
+  title: string;
+  excerpt: string;
+  cover: string;
+  coverAlt: string;
+  category: string;
+  categoryName: string;
+  tags: string[];
+  publishedAt: number | null;
+  updatedAt: number | null;
+  readingMinutes: number;
+  authorName: string;
+}
+
+export interface PostHeading {
+  level: 2 | 3;
+  id: string;
+  text: string;
+}
+
+export interface PostDetail extends PostCard {
+  body: string;
+  headings: PostHeading[];
+  metaTitle: string;
+  metaDescription: string;
+  ogImage: string;
+}
+
+export interface PostListResponse {
+  posts: PostCard[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+export interface PostDetailResponse {
+  post: PostDetail;
+  related: PostCard[];
+}
+
+export interface PostCategory {
+  slug: string;
+  name: string;
+  description: string;
+  count: number;
 }

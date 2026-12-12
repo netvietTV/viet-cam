@@ -31,7 +31,7 @@ export const BRAND = {
   ],
   workHours: '8h30–17h30, thứ 2 đến thứ 6',
   /** Mã số thuế doanh nghiệp (in trên footer, trang liên hệ, hoá đơn). */
-  taxId: '0306085201',
+  taxId: '0311243171',
   /** Nhãn địa chỉ trụ sở pháp lý của công ty. */
   companyLabel: 'Trụ sở công ty',
   /** Địa chỉ trụ sở công ty, một dòng (footer, trang liên hệ, hoá đơn). */

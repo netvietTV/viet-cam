@@ -11,7 +11,7 @@ import { getSession } from '../../features/auth/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { canWrite, PERMISSION_LABELS } from '../../admin/perms.ts';
-import { Chip, EmptyRow, Kpi, Modal, ModuleHead, SearchBox } from './ui.tsx';
+import { Chip, EmptyRow, Kpi, Modal, ModuleHead, SearchBox, confirmDialog } from './ui.tsx';
 import type { StaffMember, StaffResponse, StaffRole } from '../../types/admin.ts';
 
 function PasswordNotice({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
@@ -192,25 +192,40 @@ export function StaffModule() {
       toast('Đã đổi chức vụ của ' + member.name, 'ok');
     });
 
-  const toggleLock = (member: StaffMember) => {
+  const toggleLock = async (member: StaffMember) => {
     const locking = member.status === 'active';
-    if (locking && !window.confirm('Khoá tài khoản ' + member.email + '?\nNhân viên bị đăng xuất ngay và không đăng nhập được nữa. Lịch sử thao tác vẫn được giữ.')) return;
+    if (
+      locking &&
+      !(await confirmDialog({
+        title: 'Khoá tài khoản ' + member.email + '?',
+        message: 'Nhân viên bị đăng xuất ngay và không đăng nhập được nữa. Lịch sử thao tác vẫn được giữ.',
+        confirmLabel: 'Khoá tài khoản',
+        tone: 'danger',
+      }))
+    ) return;
     run(member, async () => {
       await updateStaff(member.id, { status: locking ? 'locked' : 'active' });
       toast(locking ? 'Đã khoá ' + member.email : 'Đã mở khoá ' + member.email, 'ok');
     });
   };
 
-  const resetPassword = (member: StaffMember) => {
-    if (!window.confirm('Tạo mật khẩu mới cho ' + member.email + '? Mật khẩu cũ hết hiệu lực.')) return;
+  const resetPassword = async (member: StaffMember) => {
+    if (!(await confirmDialog({ title: 'Tạo mật khẩu mới cho ' + member.email + '?', message: 'Mật khẩu cũ hết hiệu lực ngay.', confirmLabel: 'Tạo mật khẩu mới' }))) return;
     run(member, async () => {
       const result = await resetStaffPassword(member.id);
       setNotice({ email: member.email, password: result.password });
     });
   };
 
-  const removeStaff = (member: StaffMember) => {
-    if (!window.confirm('Gỡ quyền nhân viên của ' + member.email + '?\nTài khoản trở thành tài khoản khách hàng thường, không vào được trang quản trị.')) return;
+  const removeStaff = async (member: StaffMember) => {
+    if (
+      !(await confirmDialog({
+        title: 'Gỡ quyền nhân viên của ' + member.email + '?',
+        message: 'Tài khoản trở thành tài khoản khách hàng thường, không vào được trang quản trị.',
+        confirmLabel: 'Gỡ quyền',
+        tone: 'danger',
+      }))
+    ) return;
     run(member, async () => {
       await updateStaff(member.id, { role: 'customer' });
       toast('Đã gỡ quyền nhân viên của ' + member.email, 'ok');

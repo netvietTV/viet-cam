@@ -25,7 +25,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'banner', 'noi-dung', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'nhat-ky', 'sao-luu',
 ];
 
@@ -38,7 +38,7 @@ export const ROLE_PERMISSIONS = {
   manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
-    'van-chuyen': 'w', marketing: 'r',
+    'van-chuyen': 'w', marketing: 'r', 'tao-qr': 'w',
   },
   warehouse: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'w', 'don-hang': 'r', 'van-chuyen': 'w',
@@ -48,11 +48,12 @@ export const ROLE_PERMISSIONS = {
     'phi-bao-hiem': 'w', 'doi-soat': 'w', 'bao-cao': 'r', 'dai-ly': 'r',
   },
   insurance: {
-    dashboard: 'r', 'don-hang': 'r', 'chuong-trinh': 'w', qr: 'w', 'phi-bao-hiem': 'r',
+    dashboard: 'r', 'don-hang': 'r', 'chuong-trinh': 'w', qr: 'w', 'tao-qr': 'w', 'phi-bao-hiem': 'r',
     'dai-ly': 'r', 'bao-cao': 'r',
   },
   marketing: {
-    dashboard: 'r', 'san-pham': 'r', marketing: 'w', banner: 'w', 'noi-dung': 'w', 'dai-ly': 'w', 'khach-hang': 'r',
+    dashboard: 'r', 'san-pham': 'r', marketing: 'w', banner: 'w', 'noi-dung': 'w', 'bai-viet': 'w', 'tao-qr': 'w',
+    'dai-ly': 'w', 'khach-hang': 'r',
   },
 };
 
@@ -88,7 +89,7 @@ export function modulesForEndpoint(rest, method) {
     case 'reports': return ['bao-cao'];
     case 'reconciliations': return ['doi-soat'];
     case 'products': return ['san-pham'];
-    case 'upload': return ['san-pham', 'noi-dung', 'banner'];
+    case 'upload': return ['san-pham', 'noi-dung', 'banner', 'bai-viet'];
     case 'banners': return ['banner'];
     case 'inventory': return ['ton-kho'];
     case 'orders':
@@ -99,6 +100,8 @@ export function modulesForEndpoint(rest, method) {
     case 'campaigns':
     case 'vouchers': return ['marketing'];
     case 'content': return ['noi-dung'];
+    case 'posts':
+    case 'post-categories': return ['bai-viet'];
     // Tổng quan hiển thị tiến độ chương trình bảo hiểm → ai xem được tổng quan thì đọc được chương trình.
     case 'programs': return read ? ['chuong-trinh', 'dashboard'] : ['chuong-trinh'];
     case 'policies': return ['qr'];
