@@ -43,6 +43,9 @@ async function run(request) {
     // Chỉ trả mã lỗi (ENOTFOUND, 28P01…) — không lộ chuỗi kết nối hay chi tiết hệ thống.
     const code = String((error && (error.code || error.errno)) || 'UNKNOWN').slice(0, 40);
     const body = { error: 'Đã có lỗi xảy ra, vui lòng thử lại', code };
+    // Lỗi của bộ chia kết nối Supabase (XX000: "max clients reached", "Tenant or user not found"…) không
+    // chứa bí mật — trả kèm để chẩn đoán được ngay. Vẫn lọc mọi thứ trông như chuỗi kết nối.
+    if (code === 'XX000' && error && error.message && !/postgres(ql)?:\/\//i.test(error.message)) body.detail = String(error.message).slice(0, 160);
     return Response.json(body, { status: 500 });
   }
 }

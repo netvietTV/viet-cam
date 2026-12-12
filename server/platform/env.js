@@ -18,13 +18,34 @@ import { setRateLimiter } from '../lib/http.js';
 
 let cached = null;
 
+/**
+ * Supabase pooler cổng 5432 (chế độ session) chỉ cho ~15 kết nối cùng lúc. Function Vercel bị đóng băng
+ * vẫn giữ kết nối, nên hạn mức cạn dần → lỗi XX000 "max clients reached" và cả web báo 500.
+ * Tự chuyển sang cổng 6543 (chế độ transaction — Supabase khuyên dùng cho serverless). Code đã tương
+ * thích (prepare: false, transaction gói gọn trong batch). Đặt PG_KEEP_SESSION_PORT=1 để giữ nguyên.
+ */
+function poolerUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (/\.pooler\.supabase\.com$/.test(url.hostname) && url.port === '5432' && !process.env.PG_KEEP_SESSION_PORT) {
+      url.port = '6543';
+      return url.toString();
+    }
+  } catch {
+    /* chuỗi lạ: dùng nguyên */
+  }
+  return raw;
+}
+
 export function getEnv(source = process.env) {
   if (cached) return cached;
 
   if (!source.DATABASE_URL) throw new Error('Thiếu biến môi trường DATABASE_URL');
   if (!source.APP_SESSION_SECRET) throw new Error('Thiếu biến môi trường APP_SESSION_SECRET');
 
-  const sql = createPgClient(source.DATABASE_URL, { max: Number(source.PG_POOL_MAX) || 5 });
+  // Trên Vercel mỗi bản function chạy một yêu cầu mỗi lúc và có thể bị đóng băng mà vẫn giữ kết nối:
+  // mặc định 2 kết nối/bản để không làm cạn hạn mức của Supabase.
+  const sql = createPgClient(poolerUrl(source.DATABASE_URL), { max: Number(source.PG_POOL_MAX) || (source.VERCEL ? 2 : 5) });
 
   let storage = null;
   if (source.SUPABASE_URL && source.SUPABASE_SERVICE_ROLE_KEY) {
