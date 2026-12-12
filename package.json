@@ -11,7 +11,8 @@
     "db:pull": "node --env-file-if-exists=.env.local scripts/db-pull.mjs",
     "db:up": "docker start vietcam-pg || docker run -d --name vietcam-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=vietcam -p 54329:5432 postgres:16-alpine",
     "test:smoke": "node --env-file-if-exists=.env.local scripts/smoke-test.mjs",
-    "admin": "node --env-file-if-exists=.env.local scripts/make-admin.mjs"
+    "admin": "node --env-file-if-exists=.env.local scripts/make-admin.mjs",
+    "supabase:check": "node --env-file-if-exists=.env.local scripts/check-supabase.mjs"
   },
   "dependencies": {
     "postgres": "^3.4.11",
