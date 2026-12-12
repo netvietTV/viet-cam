@@ -1,0 +1,24 @@
+{
+  "name": "vietcam-local",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Môi trường chạy local cho Việt Cam (Nexrall / Cloudflare Worker) bằng wrangler + esbuild",
+  "scripts": {
+    "build": "node dev/build.mjs",
+    "dev": "node dev/build.mjs && wrangler dev",
+    "watch": "node dev/build.mjs --watch",
+    "db:reset": "node -e \"require('fs').rmSync('.wrangler/state',{recursive:true,force:true})\"",
+    "db:pull": "node dev/db-pull.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "lucide": "^0.460.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "postgres": "^3.4.11"
+  }
+}
