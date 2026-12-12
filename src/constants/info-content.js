@@ -1,0 +1,226 @@
+// Nội dung 8 trang thông tin (/trang/:slug) — MỘT nguồn dùng chung cho:
+//   - giao diện (src/app/info/page.tsx — mỗi trang một bố cục riêng)
+//   - máy chủ (server/seo.js — tiêu đề, mô tả, H1, nội dung dựng sẵn, dữ liệu có cấu trúc cho Google)
+// File JS thuần (không TypeScript) để server đọc trực tiếp. Thông tin doanh nghiệp lấy từ brand-data.js.
+//
+// Chỉ ghi các cam kết đã có trong chính sách hiện hành. Thêm cam kết mới (thời gian phản hồi, hạn mức…)
+// cần chủ doanh nghiệp xác nhận trước.
+
+import { BRAND_DATA as BRAND } from '../lib/brand-data.js';
+
+const tel = BRAND.hotline.replace(/\s/g, '');
+
+export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'dieu-khoan', 'lien-he'];
+
+/** Sản phẩm giới thiệu trên trang "Về Việt Cam" — trỏ tới trang sản phẩm thật. */
+export const ABOUT_PRODUCTS = [
+  { href: '/san-pham/gao-st25-lua-tom-5kg', name: 'Gạo ST25', spec: 'Túi 5kg', text: '100% gạo ST25 — giống lúa ba lần đạt danh hiệu Gạo ngon nhất thế giới. Cơm dẻo, thơm nhẹ.', image: '/api/media/products/ef376e06-b2ae-48ce-bde2-441d029064ba.jpg' },
+  { href: '/san-pham/gao-nang-hoa-9-5kg', name: 'Gạo Nàng Hoa 9', spec: 'Túi 5kg', text: 'Gạo thơm hạt dài cho bữa cơm hằng ngày. Độ ẩm ≤ 14,5%, tạp chất ≤ 0,5%.', image: '/api/media/products/9e95b423-18d6-4b28-903f-08e037ccff2b.jpg' },
+  { href: '/san-pham/gao-tim-than-2kg', name: 'Gạo Tím Than', spec: 'Túi 2kg', text: 'Màu tím đậm tự nhiên, vị đậm. Hạn sử dụng 12 tháng kể từ ngày sản xuất.', image: '/api/media/products/b113ada0-918c-46f3-8112-b84895ceaf4a.jpg' },
+];
+
+export const INFO_PAGES = {
+  've-chung-toi': {
+    title: 'Giới thiệu Việt Cam',
+    nav: 'Về Việt Cam',
+    seoTitle: 'Giới thiệu Việt Cam — Gạo Việt đóng túi, bán trực tiếp',
+    description: 'Việt Cam tự chọn lô gạo, đóng túi dòng Hạt Ngọc Gia Đình Việt và bán trực tiếp: gạo ST25, Nàng Hoa 9, Tím Than. Một người bán, một chính sách, một đầu mối hỗ trợ.',
+    kicker: 'Về chúng tôi',
+    lead: 'Việt Cam tự chọn lô gạo, tự đóng túi và bán trực tiếp đến bữa cơm của bạn. Không qua shop trung gian — mọi đơn hàng đều do một bên chịu trách nhiệm.',
+    image: '/images/hero-1.jpg',
+    imageAlt: 'Cánh đồng lúa chín vàng',
+    story: [
+      'Dòng gạo “Hạt Ngọc Gia Đình Việt” (The Pearl of Vietnamese Families) ra đời với một mong muốn giản dị: mỗi gia đình Việt có được túi gạo ngon, rõ nguồn gốc, đúng như mô tả.',
+      'Mỗi túi gạo ghi rõ thành phần, khối lượng tịnh, hướng dẫn nấu, cách bảo quản và giá trị dinh dưỡng — để bạn biết chính xác mình đang mua gì.',
+    ],
+    values: [
+      { icon: 'ear', title: 'Một người bán', text: 'Một hoá đơn, một chính sách đổi trả, một đầu mối hỗ trợ cho toàn bộ đơn hàng.' },
+      { icon: 'truck', title: 'Giao toàn quốc', text: 'Giao 1–3 ngày, miễn phí vận chuyển cho đơn từ 500.000₫.' },
+      { icon: 'home', title: 'Kiểm tra khi nhận', text: 'Xem túi gạo trước khi thanh toán; không đúng mô tả là đổi.' },
+      { icon: 'shield', title: 'Kèm quyền lợi bảo hiểm', text: 'Túi 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong 01 tháng.' },
+    ],
+    koc: 'Việt Cam mở chương trình affiliate cho KOC, reviewer và cộng tác viên: hoa hồng 8% cho CTV và 12% cho KOC, kèm bảng theo dõi click, đơn hàng và thu nhập.',
+  },
+
+  'chuong-trinh-bao-hiem': {
+    title: 'Chương trình quyền lợi bảo hiểm',
+    nav: 'Quyền lợi bảo hiểm',
+    seoTitle: 'Mua gạo nhận quyền lợi bảo hiểm 01 tháng — Thể lệ | Việt Cam',
+    description: 'Mua 01 túi gạo Việt Cam 2kg hoặc 5kg, nhận quyền lợi bảo hiểm 01 tháng: Bảo hiểm MIC 50 triệu đồng hoặc Bảo Minh 80 triệu đồng. Xem quyền lợi, cách nhận và điều kiện.',
+    kicker: 'Mua gạo – nhận quyền lợi',
+    lead: 'Mua gạo chất lượng — nhận thêm quyền lợi bảo vệ bản thân và gia đình. Chương trình của Việt Cam dành cho khách mua gạo đủ điều kiện.',
+    image: '/images/hero-3.jpg',
+    imageAlt: 'Bông lúa chín trĩu hạt',
+    plans: [
+      { name: 'Bảo hiểm MIC', amount: '50 triệu đồng', note: 'Số tiền bảo hiểm' },
+      { name: 'Bảo hiểm Bảo Minh', amount: '80 triệu đồng', note: 'Số tiền bảo hiểm' },
+    ],
+    planNote: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong thời hạn 01 tháng, chọn một trong hai gói.',
+    steps: [
+      { title: 'Mua túi gạo đủ điều kiện', text: 'Túi gạo Việt Cam 2kg hoặc 5kg — mỗi túi tương ứng một suất.' },
+      { title: 'Đơn hàng được xác nhận', text: 'Hệ thống ghi nhận số suất tương ứng cho đơn hàng.' },
+      { title: 'Khai báo người được bảo hiểm', text: 'Hồ sơ có hiệu lực sau khi được đơn vị bảo hiểm chấp thuận.' },
+    ],
+    sections: [
+      { h: 'Hạn mức chương trình', p: 'Tổng hạn mức dự kiến 100.000 suất. Mỗi túi gạo hợp lệ tương ứng một người được bảo hiểm. Chương trình kết thúc khi hết hạn mức hoặc hết thời gian công bố.' },
+      { h: 'Điều kiện đang được hoàn thiện', p: 'Thể lệ chi tiết (số suất tối đa mỗi đơn, thời điểm giữ hạn mức với đơn COD, xử lý khi huỷ/hoàn đơn) đang được chốt và sẽ công bố đầy đủ trước khi chương trình chạy chính thức.' },
+    ],
+    notes: [
+      'Quyền lợi không thay thế bảo hiểm khác khách hàng đang có.',
+      'Không dùng thông tin quét mã QR để quảng cáo.',
+      'Hồ sơ được xử lý theo quy định bảo mật thông tin của Việt Cam.',
+    ],
+  },
+
+  'tro-giup': {
+    title: 'Trung tâm trợ giúp',
+    nav: 'Câu hỏi thường gặp',
+    seoTitle: 'Câu hỏi thường gặp khi mua gạo online — Trợ giúp | Việt Cam',
+    description: 'Giải đáp câu hỏi thường gặp khi mua gạo tại Việt Cam: cách đặt hàng, thời gian giao, kiểm tra hàng, huỷ đơn, hoá đơn VAT, bảo quản gạo và quyền lợi bảo hiểm.',
+    kicker: 'Hỗ trợ khách hàng',
+    lead: 'Tổng hợp các câu hỏi thường gặp khi mua gạo tại Việt Cam. Không tìm thấy câu trả lời? Gọi hotline hoặc gửi email cho chúng tôi.',
+    image: '/images/hero-2.jpg',
+    imageAlt: 'Cánh đồng lúa',
+    groups: [
+      {
+        name: 'Đặt hàng & thanh toán',
+        items: [
+          ['Làm sao để đặt hàng?', 'Chọn sản phẩm → Thêm vào giỏ (hoặc Mua ngay) → Đăng nhập → Điền địa chỉ nhận hàng → Chọn phương thức vận chuyển & thanh toán → Đặt hàng. Bạn sẽ nhận mã đơn để tra cứu trong mục "Đơn hàng của tôi".'],
+          ['Tôi muốn xuất hoá đơn VAT?', 'Ghi yêu cầu vào ô "Ghi chú" khi đặt hàng, kèm tên công ty và mã số thuế. Hoá đơn điện tử được gửi qua email trong 24h sau khi đơn hoàn tất.'],
+          ['Cách huỷ đơn hàng?', 'Đơn ở trạng thái "Chờ xác nhận" có thể huỷ bằng cách liên hệ Việt Cam qua hotline hoặc email. Sau khi đơn đã bàn giao cho đơn vị vận chuyển, bạn có thể từ chối nhận hàng khi shipper liên hệ.'],
+        ],
+      },
+      {
+        name: 'Giao hàng & nhận hàng',
+        items: [
+          ['Thời gian giao hàng bao lâu?', 'Nội thành Hà Nội và TP.HCM: 1–2 ngày. Các tỉnh thành khác: 2–4 ngày làm việc. Đơn đặt trong Flash Sale có thể chậm hơn 1 ngày do lượng đơn tăng.'],
+          ['Tôi có được kiểm tra hàng trước khi thanh toán?', 'Có. Với đơn COD, bạn được kiểm tra tình trạng túi và khối lượng trước khi trả tiền. Nếu không đúng mô tả, bạn có quyền từ chối nhận hàng.'],
+        ],
+      },
+      {
+        name: 'Sản phẩm & quyền lợi',
+        items: [
+          ['Gạo mua về bảo quản thế nào?', 'Để túi gạo nơi khô ráo, thoáng mát, tránh ánh nắng trực tiếp và đậy kín sau khi mở túi. Với gia đình dùng ít, nên chọn túi 2kg hoặc 5kg thay vì bao lớn.'],
+          ['Mua gạo có được nhận quyền lợi bảo hiểm không?', 'Có. Khi mua 01 túi gạo Việt Cam 2kg hoặc 5kg, khách hàng được hưởng quyền lợi bảo hiểm trong thời hạn 01 tháng: Bảo hiểm MIC 50 triệu đồng hoặc Bảo hiểm Bảo Minh 80 triệu đồng.'],
+        ],
+      },
+    ],
+  },
+
+  'van-chuyen': {
+    title: 'Chính sách vận chuyển',
+    nav: 'Vận chuyển',
+    seoTitle: 'Chính sách vận chuyển — Giao gạo toàn quốc | Việt Cam',
+    description: 'Việt Cam giao gạo toàn quốc: phí 30.000₫, miễn phí cho đơn từ 500.000₫; giao nhanh nội thành 24h 45.000₫. Theo dõi đơn theo từng bước, hỗ trợ khi thất lạc hư hỏng.',
+    kicker: 'Giao hàng',
+    lead: 'Việt Cam giao hàng toàn quốc thông qua đối tác vận chuyển, có theo dõi hành trình và chịu trách nhiệm khi hàng thất lạc, hư hỏng.',
+    image: '/images/hero-2.jpg',
+    imageAlt: 'Cánh đồng lúa chín',
+    rates: [
+      { name: 'Giao tiêu chuẩn', price: '30.000₫', time: '2–4 ngày', note: 'Miễn phí cho đơn từ 500.000₫', highlight: true },
+      { name: 'Giao nhanh nội thành', price: '45.000₫', time: 'Trong 24h', note: 'Hà Nội, TP.HCM — đơn đặt trước 12h trưa' },
+    ],
+    timeline: ['Chờ xác nhận', 'Đã xác nhận', 'Đang giao', 'Hoàn thành'],
+    sections: [
+      { h: 'Thời gian xử lý đơn', p: 'Đơn được xác nhận trong giờ hành chính và đóng gói trong ngày. Đơn đặt sau 17h sẽ được xử lý vào sáng hôm sau.' },
+      { h: 'Theo dõi đơn hàng', p: 'Mỗi đơn có mã VC… để tra cứu tại mục "Đơn hàng của tôi". Trạng thái được cập nhật theo từng bước.' },
+      { h: 'Trường hợp thất lạc / hư hỏng', p: 'Việt Cam chịu trách nhiệm với hàng hoá trong quá trình vận chuyển. Báo ngay trong 48h kể từ khi nhận hàng để được gửi lại hoặc hoàn tiền.' },
+    ],
+  },
+
+  'doi-tra': {
+    title: 'Đổi trả & hoàn tiền',
+    nav: 'Đổi trả',
+    seoTitle: 'Chính sách đổi trả & hoàn tiền | Việt Cam',
+    description: 'Gạo sai loại, sai khối lượng, bao bì hư hỏng hoặc ẩm mốc khi nhận — Việt Cam đổi lại hoặc hoàn tiền. Thời hạn 48h / 7 ngày, lấy hàng tận nhà, hoàn tiền 3–5 ngày.',
+    kicker: 'Cam kết',
+    lead: 'Gạo không đúng mô tả, sai quy cách hoặc bao bì hư hỏng khi giao — Việt Cam đổi lại hoặc hoàn tiền cho bạn.',
+    image: '/images/hero-1.jpg',
+    imageAlt: 'Ruộng lúa xanh',
+    stats: [
+      { value: '48h', label: 'báo lỗi bao bì, khối lượng' },
+      { value: '7 ngày', label: 'với gạo ẩm mốc, côn trùng trong túi chưa mở' },
+      { value: '1–2 ngày', label: 'nhân viên đến lấy hàng tận nhà' },
+      { value: '3–5 ngày', label: 'hoàn tiền sau khi nhận lại hàng' },
+    ],
+    conditions: [
+      'Giao sai loại gạo hoặc sai quy cách',
+      'Túi rách, hư hỏng trong vận chuyển',
+      'Khối lượng không đúng niêm yết',
+      'Gạo có dấu hiệu ẩm mốc khi nhận',
+    ],
+    conditionsNote: 'Vui lòng giữ nguyên túi và chụp ảnh để đối chiếu.',
+    steps: [
+      { title: 'Gửi yêu cầu', text: 'Liên hệ hotline hoặc email kèm mã đơn và ảnh sản phẩm.' },
+      { title: 'Lấy hàng tận nhà', text: 'Với lỗi thuộc về người bán, Việt Cam bố trí nhân viên tới lấy hàng trong 1–2 ngày làm việc.' },
+      { title: 'Đổi mới hoặc hoàn tiền', text: 'Hoàn qua chuyển khoản hoặc ví điện tử trong 3–5 ngày làm việc. Đơn COD được hoàn 100% giá trị hàng hoá và phí ship phát sinh do lỗi của Việt Cam.' },
+    ],
+  },
+
+  'bao-mat': {
+    title: 'Chính sách bảo mật thông tin',
+    nav: 'Bảo mật',
+    seoTitle: 'Chính sách bảo mật thông tin khách hàng | Việt Cam',
+    description: 'Việt Cam chỉ thu thập thông tin tối thiểu để xử lý đơn hàng, không bán dữ liệu, mã hoá mật khẩu và bảo vệ hồ sơ quyền lợi bảo hiểm. Tìm hiểu quyền của bạn.',
+    kicker: 'Quyền riêng tư',
+    lead: 'Việt Cam chỉ thu thập thông tin tối thiểu cần thiết để xử lý đơn hàng và bảo vệ dữ liệu của bạn.',
+    image: '/images/hero-3.jpg',
+    imageAlt: 'Bông lúa',
+    sections: [
+      { icon: 'database', h: 'Dữ liệu chúng tôi lưu', p: 'Họ tên, số điện thoại, email và địa chỉ giao hàng; lịch sử đơn hàng của bạn. Mật khẩu được băm bằng PBKDF2 (100.000 vòng, muối ngẫu nhiên) và không bao giờ lưu ở dạng đọc được.' },
+      { icon: 'ban', h: 'Chúng tôi không bán dữ liệu', p: 'Thông tin khách hàng không được chia sẻ cho bên thứ ba ngoài đơn vị vận chuyển (chỉ gồm tên, số điện thoại và địa chỉ giao hàng) và đơn vị bảo hiểm trong phạm vi hồ sơ quyền lợi bạn đăng ký.' },
+      { icon: 'shield-check', h: 'Dữ liệu quyền lợi bảo hiểm', p: 'Thông tin khai báo để nhận quyền lợi bảo hiểm là dữ liệu nhạy cảm: chỉ nhân sự xử lý hồ sơ được truy cập, không dùng cho quảng cáo và không gửi sang nền tảng quảng cáo.' },
+      { icon: 'user-cog', h: 'Quyền của bạn', p: 'Bạn có thể yêu cầu xem, chỉnh sửa hoặc xoá dữ liệu cá nhân bằng cách liên hệ Việt Cam. Yêu cầu được xử lý trong 7 ngày làm việc.' },
+      { icon: 'credit-card', h: 'Thanh toán', p: 'Việt Cam không lưu số thẻ. Mọi giao dịch qua cổng thanh toán được xử lý bởi đơn vị đạt chuẩn PCI DSS và xác thực 3D Secure khi cổng được kích hoạt.' },
+    ],
+  },
+
+  'dieu-khoan': {
+    title: 'Điều khoản sử dụng',
+    nav: 'Điều khoản',
+    seoTitle: 'Điều khoản sử dụng website | Việt Cam',
+    description: 'Điều khoản sử dụng website Việt Cam: tài khoản, giá và thông tin sản phẩm, chương trình quyền lợi bảo hiểm, chương trình affiliate/KOC và nội dung đánh giá.',
+    kicker: 'Pháp lý',
+    lead: 'Khi sử dụng website Việt Cam, bạn đồng ý với các điều khoản dưới đây.',
+    image: '/images/hero-1.jpg',
+    imageAlt: 'Cánh đồng lúa',
+    sections: [
+      { h: 'Tài khoản', p: 'Bạn chịu trách nhiệm bảo mật thông tin đăng nhập. Mọi hoạt động phát sinh từ tài khoản của bạn được coi là do bạn thực hiện. Việt Cam có quyền tạm khoá tài khoản có dấu hiệu gian lận.' },
+      { h: 'Giá và thông tin sản phẩm', p: 'Giá niêm yết bằng VND theo từng quy cách đóng gói, đã gồm VAT. Trong trường hợp sai giá nghiêm trọng do lỗi hệ thống, Việt Cam sẽ liên hệ trước khi xử lý và bạn có quyền huỷ đơn.' },
+      { h: 'Chương trình quyền lợi bảo hiểm', p: 'Quyền lợi chỉ áp dụng cho đơn hàng đủ điều kiện theo thể lệ đang hiệu lực, trong hạn mức chương trình. Việt Cam có quyền từ chối các đơn có dấu hiệu trục lợi (đặt trùng, không nhận hàng, huỷ hàng loạt) và sẽ công bố thể lệ đầy đủ trước khi chương trình chạy chính thức.' },
+      { h: 'Chương trình Affiliate / KOC', p: 'Không spam, không tự đặt đơn qua link của chính mình, không dùng thủ đoạn làm sai lệch lượt click. Hoa hồng không áp dụng cho đơn huỷ, hoàn tiền hoặc đơn có dấu hiệu gian lận. Việt Cam có quyền điều chỉnh tỷ lệ hoa hồng và sẽ thông báo trước 15 ngày.' },
+      { h: 'Nội dung đánh giá', p: 'Đánh giá phải phản ánh trải nghiệm thật. Việt Cam có quyền xoá đánh giá chứa nội dung xúc phạm, quảng cáo hoặc sai sự thật.' },
+    ],
+  },
+
+  'lien-he': {
+    title: 'Liên hệ Việt Cam',
+    nav: 'Liên hệ',
+    seoTitle: 'Liên hệ Việt Cam — Hotline ' + BRAND.hotline + ', địa chỉ văn phòng',
+    description: 'Liên hệ Việt Cam: hotline ' + BRAND.hotline + ' (' + BRAND.workHours + '), email ' + BRAND.email + '. Văn phòng đại diện tại 34 Bạch Đằng 2, Tân Sơn Hòa, TP.HCM — bản đồ chỉ đường.',
+    kicker: 'Liên hệ',
+    lead: 'Hỗ trợ về đơn hàng, đổi trả, chương trình quyền lợi và hợp tác — Việt Cam phản hồi trong giờ làm việc.',
+    image: '/images/hero-2.jpg',
+    imageAlt: 'Cánh đồng lúa',
+    channels: [
+      { icon: 'phone', label: 'Hotline', value: BRAND.hotline, href: 'tel:' + tel, note: BRAND.workHours },
+      { icon: 'mail', label: 'Email', value: BRAND.email, href: 'mailto:' + BRAND.email, note: 'Đơn hàng, đổi trả, KOC/affiliate, hoá đơn VAT' },
+    ],
+    places: [
+      { label: BRAND.officeLabel, address: BRAND.address, mapQuery: 'Số 34 Bạch Đằng 2, Tân Sơn Hòa, Thành phố Hồ Chí Minh' },
+      { label: BRAND.companyLabel, address: BRAND.companyAddress, mapQuery: 'Số 69 đường số 1, KDC City Land, Hạnh Thông, Thành phố Hồ Chí Minh', extra: 'Mã số thuế: ' + BRAND.taxId },
+    ],
+  },
+};
+
+/** Câu hỏi thường gặp dạng phẳng — dùng cho dữ liệu có cấu trúc FAQPage. */
+export function faqItems() {
+  return INFO_PAGES['tro-giup'].groups.flatMap((g) => g.items);
+}
+
+export function mapEmbedUrl(query) {
+  return 'https://www.google.com/maps?q=' + encodeURIComponent(query) + '&hl=vi&z=16&output=embed';
+}
+export function mapDirectionsUrl(query) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(query);
+}

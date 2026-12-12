@@ -14,8 +14,10 @@ import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
+import { BRAND_DATA } from '../src/lib/brand-data.js';
+import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/];
+const HTML_ROUTES = [/^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -141,12 +143,11 @@ function robots(origin) {
 
 async function sitemap(env, origin) {
   const now = nowSeconds();
-  const [products, categories, posts, postCats, pages] = await Promise.all([
+  const [products, categories, posts, postCats] = await Promise.all([
     env.DB.prepare('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC').all(),
     env.DB.prepare('SELECT slug FROM categories ORDER BY sort_order ASC').all(),
     env.DB.prepare(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`).bind(now).all(),
     env.DB.prepare(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`).bind(now).all(),
-    env.DB.prepare("SELECT slug, updated_at FROM content_entries WHERE status = 'published' AND type = 'page'").all(),
   ]);
   const entries = [];
   const add = (path, { lastmod, priority, changefreq, image, imageTitle } = {}) => {
@@ -167,7 +168,9 @@ async function sitemap(env, origin) {
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
   for (const p of postRows) add('/tin-tuc/' + p.slug, { priority: '0.7', changefreq: 'monthly', lastmod: p.updated_at, image: p.cover, imageTitle: p.title });
   for (const c of postCats.results || []) add('/tin-tuc/chuyen-muc/' + c.category, { priority: '0.5', changefreq: 'weekly' });
-  for (const p of pages.results || []) add('/trang/' + p.slug, { priority: '0.4', changefreq: 'monthly', lastmod: p.updated_at });
+  // 8 trang thông tin (nội dung trong src/constants/info-content.js). Trước đây sitemap lấy slug từ bảng
+  // content_entries — các slug đó không có trang riêng nên Google thấy trùng nội dung trang Giới thiệu.
+  for (const slug of INFO_PAGE_ORDER) add('/trang/' + slug, { priority: slug === 've-chung-toi' || slug === 'lien-he' ? '0.6' : '0.4', changefreq: 'monthly', image: INFO_PAGES[slug].image, imageTitle: INFO_PAGES[slug].title });
 
   const xml =
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -375,6 +378,98 @@ async function categoryPage(env, origin, template, slug) {
   }));
 }
 
+// ------------------------------------------------------------------ trang thông tin /trang/:slug
+function organizationLd(origin) {
+  const B = BRAND_DATA;
+  const postal = (street) => ({ '@type': 'PostalAddress', streetAddress: street, addressLocality: 'Thành phố Hồ Chí Minh', addressCountry: 'VN' });
+  return {
+    '@context': 'https://schema.org',
+    '@type': ['Organization', 'Store'],
+    '@id': origin + '/#organization',
+    name: B.name,
+    url: origin + '/',
+    logo: origin + '/images/logo.png',
+    image: origin + '/images/hero-1.jpg',
+    description: INFO_PAGES['ve-chung-toi'].description,
+    telephone: '+84' + B.hotline.replace(/\s/g, '').replace(/^0/, ''),
+    email: B.email,
+    taxID: B.taxId,
+    address: postal(B.address.replace(/, Thành phố Hồ Chí Minh$/, '')),
+    location: [
+      { '@type': 'Place', name: B.officeLabel, address: postal(B.address.replace(/, Thành phố Hồ Chí Minh$/, '')) },
+      { '@type': 'Place', name: B.companyLabel, address: postal(B.companyAddress.replace(/, Thành phố Hồ Chí Minh$/, '')) },
+    ],
+    openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:30', closes: '17:30' }],
+    contactPoint: [{ '@type': 'ContactPoint', telephone: '+84' + B.hotline.replace(/\s/g, '').replace(/^0/, ''), contactType: 'customer service', areaServed: 'VN', availableLanguage: 'Vietnamese' }],
+    currenciesAccepted: 'VND',
+  };
+}
+
+function infoBodyHtml(slug, page) {
+  const p = (t) => '<p>' + escapeHtml(t) + '</p>';
+  const h2 = (t) => '<h2>' + escapeHtml(t) + '</h2>';
+  const list = (items) => '<ul>' + items.map((t) => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>';
+  const B = BRAND_DATA;
+  let html = '';
+  if (slug === 've-chung-toi') {
+    html += h2('Hạt Ngọc Gia Đình Việt') + page.story.map(p).join('');
+    html += h2('Gạo của chúng tôi') + '<ul>' + ABOUT_PRODUCTS.map((x) => '<li><a href="' + x.href + '">' + escapeHtml(x.name + ' — ' + x.spec) + '</a>: ' + escapeHtml(x.text) + '</li>').join('') + '</ul>';
+    html += h2('Vì sao chọn Việt Cam?') + list(page.values.map((v) => v.title + ': ' + v.text));
+    html += h2('Thông tin doanh nghiệp') + list([B.companyLabel + ': ' + B.companyAddress, 'Mã số thuế: ' + B.taxId, B.officeLabel + ': ' + B.address, 'Hotline: ' + B.hotline, 'Email: ' + B.email]);
+  } else if (slug === 'chuong-trinh-bao-hiem') {
+    html += p(page.planNote) + list(page.plans.map((x) => x.name + ': ' + x.amount));
+    html += h2('Cách nhận quyền lợi') + '<ol>' + page.steps.map((x) => '<li>' + escapeHtml(x.title + ' — ' + x.text) + '</li>').join('') + '</ol>';
+    html += page.sections.map((x) => h2(x.h) + p(x.p)).join('') + h2('Lưu ý') + list(page.notes);
+    html += '<p><a href="/bao-hiem">Xem poster chương trình</a></p>';
+  } else if (slug === 'tro-giup') {
+    html += page.groups.map((g) => h2(g.name) + g.items.map((it) => '<h3>' + escapeHtml(it[0]) + '</h3>' + p(it[1])).join('')).join('');
+  } else if (slug === 'van-chuyen') {
+    html += h2('Phí vận chuyển') + list(page.rates.map((r) => r.name + ': ' + r.price + ' (' + r.time + ') — ' + r.note));
+    html += h2('Hành trình đơn hàng') + '<ol>' + page.timeline.map((t) => '<li>' + escapeHtml(t) + '</li>').join('') + '</ol>';
+    html += page.sections.map((x) => h2(x.h) + p(x.p)).join('');
+  } else if (slug === 'doi-tra') {
+    html += list(page.stats.map((x) => x.value + ': ' + x.label));
+    html += h2('Trường hợp được đổi trả') + list(page.conditions) + p(page.conditionsNote);
+    html += h2('Quy trình đổi trả') + '<ol>' + page.steps.map((x) => '<li>' + escapeHtml(x.title + ' — ' + x.text) + '</li>').join('') + '</ol>';
+  } else if (slug === 'dieu-khoan') {
+    html += page.sections.map((x, i) => h2('Điều ' + (i + 1) + '. ' + x.h) + p(x.p)).join('');
+  } else if (slug === 'lien-he') {
+    html += list(page.channels.map((c) => c.label + ': ' + c.value + ' — ' + c.note));
+    html += page.places.map((x) => h2(x.label) + p(x.address + (x.extra ? '. ' + x.extra : ''))).join('');
+  } else {
+    html += (page.sections || []).map((x) => h2(x.h) + p(x.p)).join('');
+  }
+  return html;
+}
+
+function infoPage(origin, template, slug) {
+  const page = INFO_PAGES[slug];
+  if (!page) return null;
+  const canonical = origin + '/trang/' + slug;
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: page.title, path: '/trang/' + slug }];
+  const ld = [jsonLd(breadcrumb(origin, crumbs))];
+  if (slug === 'tro-giup') {
+    ld.push(jsonLd({
+      '@context': 'https://schema.org', '@type': 'FAQPage',
+      mainEntity: faqItems().map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    }));
+  } else if (slug === 've-chung-toi') {
+    ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'AboutPage', name: page.title, url: canonical, about: { '@id': origin + '/#organization' } }));
+    ld.push(jsonLd(organizationLd(origin)));
+  } else if (slug === 'lien-he') {
+    ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'ContactPage', name: page.title, url: canonical, about: { '@id': origin + '/#organization' } }));
+    ld.push(jsonLd(organizationLd(origin)));
+  } else {
+    ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, url: canonical, description: page.description }));
+  }
+  const body = crumbsHtml(crumbs) + '<h1>' + escapeHtml(page.title) + '</h1><p>' + escapeHtml(page.lead) + '</p>' + infoBodyHtml(slug, page) +
+    '<nav><h2>Thông tin khác</h2><ul>' + INFO_PAGE_ORDER.filter((k) => k !== slug).map((k) => '<li><a href="/trang/' + k + '">' + escapeHtml(INFO_PAGES[k].title) + '</a></li>').join('') + '</ul></nav>';
+  return htmlResponse(render(template, {
+    title: page.seoTitle, description: page.description, canonical, image: absolute(origin, page.image),
+    extraHead: ld.join('\n  '), body,
+  }), 200, 3600);
+}
+
 export async function handleSeo(request, env, url) {
   const origin = env.SITE_URL || url.origin;
   const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -391,6 +486,7 @@ export async function handleSeo(request, env, url) {
     else if ((m = path.match(/^\/tin-tuc\/([^/]+)$/))) response = await blogPostPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/san-pham\/([^/]+)$/))) response = await productPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/danh-muc\/([^/]+)$/))) response = await categoryPage(env, origin, template, decodeURIComponent(m[1]));
+    else if ((m = path.match(/^\/trang\/([^/]+)$/))) response = infoPage(origin, template, decodeURIComponent(m[1]));
     if (response) return response;
     // Không tìm thấy: trả mã 404 thật cho Google, giao diện React vẫn hiện trang "không tìm thấy".
     return htmlResponse(render(template, {

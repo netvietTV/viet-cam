@@ -58,10 +58,10 @@ export interface TrustItem {
 }
 
 export const TRUST_ITEMS: TrustItem[] = [
-  { icon: 'sprout', title: 'Gạo chọn từng lứa', sub: 'Việt Cam tự chọn lô và đóng túi', cls: '' },
+  { icon: 'ear', title: 'Gạo chọn từng lứa', sub: 'Việt Cam tự chọn lô và đóng túi', cls: '' },
   { icon: 'truck', title: 'Freeship từ 500K', sub: 'Giao 1–3 ngày toàn quốc', cls: 'b' },
-  { icon: 'rotate-ccw', title: 'Đổi trả tận nhà', sub: 'Không đúng mô tả là đổi', cls: 'g' },
-  { icon: 'shield-check', title: 'Quyền lợi bảo vệ', sub: 'Túi 2kg, 5kg tặng bảo hiểm 1 tháng', cls: 'b' },
+  { icon: 'home', title: 'Đổi trả tận nhà', sub: 'Không đúng mô tả là đổi', cls: 'g' },
+  { icon: 'shield', title: 'Quyền lợi bảo vệ', sub: 'Túi 2kg, 5kg tặng bảo hiểm 1 tháng', cls: 'b' },
 ];
 
 export const HERO_INTERVAL_MS = 6000;

@@ -7,6 +7,7 @@ import { CopyButton } from '../components/copy-button.tsx';
 import { useLoad } from '../hooks/use-load.ts';
 import { fetchHome, fetchProducts } from '../services/catalog.ts';
 import { FLASH_TICK_MS, TRUST_ITEMS } from '../constants/home-content.ts';
+import { CategoryIcon, RiceIcon } from '../components/rice-icons.tsx';
 import { FALLBACK_SIDE, HeroBanner } from '../components/hero-banner.tsx';
 import { money } from '../lib/money.ts';
 import { pad2 } from '../lib/format.ts';
@@ -60,7 +61,7 @@ export default function HomePage() {
         {TRUST_ITEMS.map((item) => (
           <div key={item.title} className={'trust-item ' + item.cls}>
             <div className="ti-ico">
-              <Icon name={item.icon} size={19} />
+              <RiceIcon name={item.icon} size={40} />
             </div>
             <div>
               <strong>{item.title}</strong>
@@ -70,6 +71,8 @@ export default function HomePage() {
         ))}
       </div>
 
+      {/* Số liệu nhỏ (vài khách, 0 đơn) làm shop mới trông kém tin cậy — chỉ hiện khi đã đủ lớn. */}
+      {(stats.orders || 0) >= 100 ? (
       <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginTop: 10 }}>
         <span className="tiny muted">
           <b style={{ color: '#17202f' }}>{stats.products || 0}</b> sản phẩm gạo
@@ -81,6 +84,7 @@ export default function HomePage() {
           <b style={{ color: '#17202f' }}>{stats.orders || 0}</b> đơn hàng đã xử lý
         </span>
       </div>
+      ) : null}
 
       {categories.length ? (
         <section className="section">
@@ -92,14 +96,8 @@ export default function HomePage() {
           <div className="cats-grid">
             {categories.map((category) => (
               <a className="cat-tile" href={'/danh-muc/' + category.slug} key={category.slug}>
-                <span
-                  className="ico"
-                  style={{
-                    background: (category.tint || '#fde9e7') + '1a',
-                    color: category.tint || 'var(--red)',
-                  }}
-                >
-                  <Icon name={category.icon || 'shopping-bag'} size={21} />
+                <span className="ico">
+                  <CategoryIcon slug={category.slug} size={52} />
                 </span>
                 <span>{category.name}</span>
               </a>

@@ -26,6 +26,13 @@ const rewriteImports = (code) =>
   code.replace(/((?:from|import)\s*\(?\s*['"])(\.{1,2}\/[^'"]+?)\.tsx?(['"])/g, '$1$2.js$3');
 
 async function buildFile(file) {
+  // File .js thuần trong src (dữ liệu dùng chung với server, vd src/lib/brand-data.js): chép nguyên.
+  if (file.endsWith('.js')) {
+    const destJs = path.join(out, path.relative(root, file));
+    fs.mkdirSync(path.dirname(destJs), { recursive: true });
+    fs.copyFileSync(file, destJs);
+    return;
+  }
   if (file.endsWith('.d.ts') || !/\.tsx?$/.test(file)) return;
   const src = fs.readFileSync(file, 'utf8');
   const result = await esbuild.transform(src, {
