@@ -12,7 +12,60 @@ import { money } from '../../lib/money.ts';
 import { PROGRAM_STATUS, labelOf } from './labels.ts';
 import { compactMoney, percent } from './format.ts';
 import { Chip, ExportBar, Kpi, Meter, Modal, ModuleHead } from './ui.tsx';
-import type { InsuranceProgram, ProgramsResponse } from '../../types/admin.ts';
+import type { InsuranceProgram, ProgramBenefit, ProgramsResponse } from '../../types/admin.ts';
+
+const BENEFIT_ICONS = [
+  { value: 'shield-check', label: 'Khiên' },
+  { value: 'shield-plus', label: 'Khiên y tế' },
+  { value: 'heart-pulse', label: 'Sức khoẻ' },
+  { value: 'hospital', label: 'Bệnh viện' },
+  { value: 'stethoscope', label: 'Khám bệnh' },
+  { value: 'hand-coins', label: 'Tiền mặt' },
+];
+
+interface BenefitRow {
+  icon: string;
+  title: string;
+  amount: string;
+  note: string;
+}
+
+/** Danh sách gói/quyền lợi hiển thị trên poster /bao-hiem (tối đa 4). */
+function BenefitsEditor({ rows, onChange }: { rows: BenefitRow[]; onChange: (rows: BenefitRow[]) => void }) {
+  const set = (index: number, key: keyof BenefitRow, value: string) =>
+    onChange(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+  return (
+    <div className="field">
+      <label>Quyền lợi hiển thị trên poster</label>
+      <div className="benefit-rows">
+        {rows.map((row, index) => (
+          <div className="benefit-row" key={index}>
+            <select className="select" aria-label="Biểu tượng" value={row.icon} onChange={(e: any) => set(index, 'icon', e.target.value)}>
+              {BENEFIT_ICONS.map((icon) => (
+                <option key={icon.value} value={icon.value}>{icon.label}</option>
+              ))}
+            </select>
+            <input className="input" placeholder="Tên gói, vd: Bảo hiểm MIC" value={row.title} onChange={(e: any) => set(index, 'title', e.target.value)} />
+            <input className="input" type="number" min={0} step={1000000} placeholder="Số tiền (₫)" value={row.amount} onChange={(e: any) => set(index, 'amount', e.target.value)} />
+            <input className="input" placeholder="Ghi chú (tuỳ chọn)" value={row.note} onChange={(e: any) => set(index, 'note', e.target.value)} />
+            <button className="btn btn-ghost btn-sm" type="button" aria-label="Xoá dòng" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+              <Icon name="trash-2" size={15} />
+            </button>
+          </div>
+        ))}
+      </div>
+      {rows.length < 4 ? (
+        <button className="btn btn-ghost btn-sm" type="button" id="pg-benefit-add" onClick={() => onChange([...rows, { icon: 'shield-check', title: '', amount: '', note: '' }])}>
+          <Icon name="plus" size={15} /> Thêm gói quyền lợi
+        </button>
+      ) : null}
+      <div className="tiny muted">
+        Từ 2 gói trở lên, poster hiển thị "Chọn 1 trong … gói" và chữ HOẶC giữa các gói. Xem poster tại{' '}
+        <a href="/bao-hiem" target="_blank" rel="noopener">/bao-hiem</a>.
+      </div>
+    </div>
+  );
+}
 
 const STATUSES = ['draft', 'active', 'paused', 'ended'];
 
@@ -40,6 +93,9 @@ function ProgramForm({
     minBagKg: program ? String(program.minBagKg || 0) : '0',
     terms: program ? program.terms : '',
   });
+  const [benefits, setBenefits] = React.useState<BenefitRow[]>(() =>
+    (program && program.benefits ? program.benefits : []).map((b: ProgramBenefit) => ({ icon: b.icon, title: b.title, amount: String(b.amount || ''), note: b.note || '' })),
+  );
   const [error, setError] = React.useState('');
   const [saving, setSaving] = React.useState(false);
 
@@ -64,6 +120,9 @@ function ProgramForm({
       minBags: Number(form.minBags),
       minBagKg: Number(form.minBagKg) || 0,
       terms: form.terms.trim(),
+      benefits: benefits
+        .filter((row) => row.title.trim())
+        .map((row) => ({ icon: row.icon, title: row.title.trim(), amount: Number(row.amount) || 0, note: row.note.trim() })),
     };
     try {
       if (isEdit && program) {
@@ -154,6 +213,7 @@ function ProgramForm({
           chưa khai báo khối lượng sẽ không được tính.
         </div>
       </div>
+      <BenefitsEditor rows={benefits} onChange={setBenefits} />
       <div className="field">
         <label htmlFor="pg-terms">Thể lệ / điều kiện</label>
         <textarea className="textarea" id="pg-terms" {...field('terms')} />

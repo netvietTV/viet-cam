@@ -25,7 +25,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
       { h: 'Chúng tôi bán gì?', p: 'Gạo đặc sản (ST25, Nàng Hương, Tài Nguyên), gạo thơm dùng hàng ngày, gạo lứt, gạo mầm, gạo nếp, combo tiết kiệm và các bộ quà tặng gạo. Mỗi sản phẩm ghi rõ quy cách đóng gói và giá theo từng túi.' },
       { h: 'Vì sao chọn mua tại Việt Cam?', p: 'Bạn mua trực tiếp từ người bán duy nhất: một hoá đơn, một chính sách đổi trả, một đầu mối hỗ trợ cho toàn bộ đơn hàng. Gạo được đóng túi kín, có mã lô để đối chiếu khi cần hỗ trợ.' },
       { h: 'Trải nghiệm mua sắm quen thuộc', p: 'Vẫn đầy đủ tiện ích như mua trên sàn thương mại điện tử lớn: Flash Sale, mã giảm giá, miễn phí vận chuyển theo ngưỡng đơn, đánh giá sản phẩm và theo dõi đơn hàng theo từng bước.' },
-      { h: 'Chương trình quyền lợi kèm theo', p: 'Khi mua gạo trên 5kg, khách hàng thuộc diện áp dụng được nhận quyền lợi bảo hiểm tai nạn theo thể lệ chương trình. Chi tiết điều kiện, hạn mức và cách nhận quyền lợi có tại trang "Chương trình quyền lợi bảo hiểm".' },
+      { h: 'Chương trình quyền lợi kèm theo', p: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong thời hạn 01 tháng theo thể lệ chương trình. Chi tiết điều kiện, hạn mức và cách nhận quyền lợi có tại trang "Chương trình quyền lợi bảo hiểm".' },
       { h: 'Chương trình KOC & Cộng tác viên', p: 'Việt Cam mở chương trình affiliate cho KOC, reviewer và cộng tác viên: hoa hồng 8% cho CTV và 12% cho KOC, kèm dashboard theo dõi click, đơn hàng và thu nhập.' },
     ],
     bullets: [
@@ -40,10 +40,10 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     title: 'Chương trình quyền lợi bảo hiểm',
     lead: 'Mua gạo chất lượng — nhận thêm quyền lợi bảo vệ bản thân và gia đình. Đây là chương trình của Việt Cam dành cho khách mua gạo đủ điều kiện.',
     sections: [
-      { h: 'Quyền lợi', p: 'Khách mua gạo trên 5kg thuộc diện áp dụng được nhận bảo hiểm tai nạn 30 ngày cho người được bảo hiểm, quyền lợi tử vong do tai nạn mức 30.000.000 đồng/người. Việt Cam thanh toán phí bảo hiểm.' },
+      { h: 'Quyền lợi', p: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong thời hạn 01 tháng, chọn một trong hai gói: Bảo hiểm MIC 50.000.000 đồng hoặc Bảo hiểm Bảo Minh 80.000.000 đồng. Xem poster quyền lợi tại /bao-hiem.' },
       { h: 'Hạn mức chương trình', p: 'Tổng hạn mức dự kiến 100.000 suất. Mỗi túi gạo hợp lệ tương ứng một người được bảo hiểm. Chương trình kết thúc khi hết hạn mức hoặc hết thời gian công bố.' },
       { h: 'Cách nhận quyền lợi', p: 'Sau khi đơn hàng đủ điều kiện được xác nhận, hệ thống ghi nhận số suất tương ứng cho đơn. Khách hàng khai báo thông tin người được bảo hiểm để hoàn tất hồ sơ; hồ sơ chỉ có hiệu lực sau khi được đơn vị bảo hiểm chấp thuận.' },
-      { h: 'Điều kiện đang được hoàn thiện', p: 'Thể lệ chi tiết (cách tính "trên 5kg" theo tổng trọng lượng đơn hay từng túi, số suất tối đa mỗi đơn, thời điểm giữ hạn mức với đơn COD, xử lý khi huỷ/hoàn đơn) đang được chốt và sẽ công bố đầy đủ trước khi chương trình chạy chính thức.' },
+      { h: 'Điều kiện đang được hoàn thiện', p: 'Thể lệ chi tiết (số suất tối đa mỗi đơn, thời điểm giữ hạn mức với đơn COD, xử lý khi huỷ/hoàn đơn) đang được chốt và sẽ công bố đầy đủ trước khi chương trình chạy chính thức.' },
     ],
     bullets: [
       'Quyền lợi không thay thế bảo hiểm khác khách hàng đang có',

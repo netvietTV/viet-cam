@@ -375,6 +375,8 @@ export interface InsuranceProgram {
   durationDays: number;
   minBags: number;
   minBagKg: number;
+  /** Các gói/quyền lợi hiển thị trên poster /bao-hiem. */
+  benefits: ProgramBenefit[];
   startsAt: number;
   endsAt: number;
   terms: string;
@@ -386,6 +388,13 @@ export interface InsuranceProgram {
   budgetLeft: number;
   quotaUsedPercent: number;
   budgetUsedPercent: number;
+}
+
+export interface ProgramBenefit {
+  icon: string;
+  title: string;
+  amount: number;
+  note: string;
 }
 
 export interface ProgramsResponse {

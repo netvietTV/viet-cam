@@ -13,6 +13,7 @@
 //   /dang-nhap, /dang-ky  → app/account/page.tsx
 //   /affiliate             → app/affiliate/page.tsx
 //   /trang/:slug           → app/info/page.tsx
+//   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
 //   anything else           → app/not-found.tsx
 
 import HomePage from './page.tsx';
@@ -25,6 +26,7 @@ import AccountPage from './account/page.tsx';
 import AffiliatePage from './affiliate/page.tsx';
 import ActivatePage from './activate/page.tsx';
 import InfoPage from './info/page.tsx';
+import InsurancePosterPage from './insurance/page.tsx';
 import NotFoundPage from './not-found.tsx';
 import type { RouteInfo } from '../lib/router.ts';
 import type { PageProps, RouteParams } from '../types/index.ts';
@@ -62,6 +64,7 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/dang-ky$/, page: AccountPage, params: () => ({ tab: 'signup' }) },
   { pattern: /^\/affiliate$/, page: AffiliatePage, params: () => ({}) },
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
+  { pattern: /^\/bao-hiem$/, page: InsurancePosterPage, params: () => ({}) },
   {
     pattern: /^\/trang\/([^/]+)$/,
     page: InfoPage,

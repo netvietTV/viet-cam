@@ -41,10 +41,10 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     image: 'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/2532dd14-9068-4dae-886f-69fac351ff10.jpeg',
     eyebrow: 'Mua gạo, thêm an tâm',
-    title: 'Mua gạo trên 5kg — nhận quyền lợi bảo vệ gia đình',
-    sub: 'Chương trình tặng bảo hiểm tai nạn 30 ngày cho người được bảo hiểm theo thể lệ. Điều kiện và cách nhận quyền lợi có tại trang chương trình.',
+    title: 'Mua túi gạo 2kg, 5kg — tặng bảo hiểm 1 tháng',
+    sub: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm 01 tháng: MIC 50 triệu hoặc Bảo Minh 80 triệu đồng.',
     cta: [
-      { label: 'Xem thể lệ chương trình', href: '/trang/chuong-trinh-bao-hiem', cls: 'btn' },
+      { label: 'Xem quyền lợi', href: '/bao-hiem', cls: 'btn' },
       { label: 'Trở thành KOC', href: '/affiliate', cls: 'btn btn-ghost' },
     ],
   },
@@ -61,7 +61,7 @@ export const TRUST_ITEMS: TrustItem[] = [
   { icon: 'sprout', title: 'Gạo chọn từng lứa', sub: 'Việt Cam tự chọn lô và đóng túi', cls: '' },
   { icon: 'truck', title: 'Freeship từ 500K', sub: 'Giao 1–3 ngày toàn quốc', cls: 'b' },
   { icon: 'rotate-ccw', title: 'Đổi trả tận nhà', sub: 'Không đúng mô tả là đổi', cls: 'g' },
-  { icon: 'shield-check', title: 'Quyền lợi bảo vệ', sub: 'Mua trên 5kg có quyền lợi kèm theo', cls: 'b' },
+  { icon: 'shield-check', title: 'Quyền lợi bảo vệ', sub: 'Túi 2kg, 5kg tặng bảo hiểm 1 tháng', cls: 'b' },
 ];
 
 export const HERO_INTERVAL_MS = 6000;

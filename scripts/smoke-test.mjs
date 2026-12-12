@@ -58,7 +58,7 @@ try {
 
   const created = await call('admin tạo sản phẩm', 'POST', '/admin/products', {
     id: 'smoke-' + run, name: 'Gạo Smoke ' + run, categorySlug: 'gao-dac-san', price: 185000, priceOld: 210000,
-    stock: 50, short: 'Túi 5kg', description: 'Sản phẩm kiểm thử', thumb: (upload && upload.url) || '',
+    stock: 50, weightKg: 5, short: 'Túi 5kg', description: 'Sản phẩm kiểm thử', thumb: (upload && upload.url) || '',
   });
   const productId = (created.product && created.product.id) || created.id || 'smoke-' + run;
   await call('admin danh sách sản phẩm (tìm kiếm)', 'GET', '/admin/products?q=smoke');
@@ -105,6 +105,23 @@ try {
 
   // ---------- admin: bảo hiểm ----------
   await call('admin chương trình BH', 'GET', '/admin/programs');
+  const poster = await call('poster BH công khai', 'GET', '/insurance/program', undefined, { auth: false });
+  const pp = poster && poster.program;
+  check('poster có danh sách quyền lợi', pp && Array.isArray(pp.benefits) && pp.benefits.length > 0 && pp.benefits.every((b) => b.title && b.amount >= 0));
+  check('poster không lộ ngân sách/hạn mức', pp && !('budgetTotal' in pp) && !('quotaTotal' in pp));
+  const listed = await call('admin đọc quyền lợi chương trình', 'GET', '/admin/programs');
+  const base = listed && (listed.programs || []).find((p) => p.id === 'prog-vietcam-pa30');
+  check('admin trả về benefits', base && Array.isArray(base.benefits));
+  if (base) {
+    const original = base.benefits;
+    await call('admin sửa quyền lợi (lọc icon lạ)', 'PATCH', '/admin/programs/prog-vietcam-pa30', {
+      benefits: [{ icon: '<script>', title: 'Smoke gói', amount: '1000', note: 'x' }, { title: '' }],
+    });
+    const after = await call('poster sau khi sửa', 'GET', '/insurance/program', undefined, { auth: false });
+    const b = after && after.program && after.program.benefits;
+    check('benefits được làm sạch', b && b.length === 1 && b[0].icon === 'script' && b[0].amount === 1000, JSON.stringify(b));
+    await call('admin khôi phục quyền lợi', 'PATCH', '/admin/programs/prog-vietcam-pa30', { benefits: original });
+  }
   const issued = await call('admin cấp suất BH', 'POST', '/admin/programs/prog-vietcam-pa30/issue', {});
   check('cấp được suất BH', issued && (issued.created > 0 || issued.ok), JSON.stringify(issued).slice(0, 140));
   const policies = await call('admin danh sách suất BH', 'GET', '/admin/policies');

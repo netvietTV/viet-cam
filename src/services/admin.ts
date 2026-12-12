@@ -27,6 +27,7 @@ import type {
   PendingShipmentsResponse,
   PoliciesResponse,
   PremiumsResponse,
+  ProgramBenefit,
   ProgramsResponse,
   PublicPolicyResponse,
   Reconciliation,
@@ -256,6 +257,7 @@ export interface ProgramPayload {
   durationDays: number;
   minBags: number;
   minBagKg?: number;
+  benefits?: ProgramBenefit[];
   endsAt?: number;
   terms: string;
 }

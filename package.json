@@ -16,9 +16,10 @@
     "reset-password": "node --env-file-if-exists=.env.local scripts/reset-password.mjs"
   },
   "dependencies": {
-    "postgres": "^3.4.11",
     "esbuild": "^0.24.0",
     "lucide": "^0.460.0",
+    "postgres": "^3.4.11",
+    "qrcode-generator": "^1.4.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

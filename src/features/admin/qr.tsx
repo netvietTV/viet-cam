@@ -16,7 +16,7 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { POLICY_STATUS, PREMIUM_STATUS, labelOf } from './labels.ts';
 import { compactMoney } from './format.ts';
-import { activationUrl, loadQrLib, qrSvg } from './qr-code.ts';
+import { activationUrl, loadQrLib, qrSvg } from '../../lib/qr-code.ts';
 import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox } from './ui.tsx';
 import type { InsurancePolicy, PoliciesResponse } from '../../types/admin.ts';
 

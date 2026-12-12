@@ -1,7 +1,8 @@
 // Nạp thư viện QR (qrcode-generator, ~10KB, UMD) theo nhu cầu rồi dựng SVG.
-// Không nạp sẵn trong index.html vì chỉ phân hệ QR mới cần.
+// Không nạp sẵn trong index.html vì chỉ trang poster bảo hiểm và phân hệ QR mới cần.
+// Thư viện được build chép vào dist/vendor (scripts/build.mjs) — không gọi CDN ngoài.
 
-const SRC = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+const SRC = '/vendor/qrcode-generator/qrcode.js';
 let loader: Promise<any> | null = null;
 
 export function loadQrLib(): Promise<any> {

@@ -471,6 +471,12 @@ const EXTRA_MIGRATIONS = [
        'Tham gia miễn phí', '/affiliate', NULL, NULL, 'green', 'trending-up', 2, 1, 0, 0)
       ON CONFLICT (id) DO NOTHING;`,
   },
+  {
+    id: 52,
+    // v52 — danh sách quyền lợi hiển thị trên poster giới thiệu bảo hiểm (/bao-hiem):
+    //  JSON [{ icon, title, amount, note }]. Trống → poster dùng benefit_amount như trước.
+    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS benefits TEXT;`,
+  },
 ];
 
 export async function migrate(env) {

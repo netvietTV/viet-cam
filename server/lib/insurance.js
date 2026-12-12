@@ -24,6 +24,19 @@ export function newToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
+/** benefits (JSON trong DB) → danh sách đã làm sạch; hỏng / trống → []. */
+export function parseBenefits(raw) {
+  let list = [];
+  try { list = JSON.parse(raw || '[]'); } catch (_) { list = []; }
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 8).map((item) => ({
+    icon: String((item && item.icon) || 'shield-plus').replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'shield-plus',
+    title: String((item && item.title) || '').slice(0, 120),
+    amount: Math.max(0, Math.round(Number(item && item.amount) || 0)),
+    note: String((item && item.note) || '').slice(0, 160),
+  })).filter((item) => item.title);
+}
+
 export async function activeProgram(env) {
   return env.DB.prepare(
     "SELECT * FROM insurance_programs WHERE status = 'active' ORDER BY starts_at DESC LIMIT 1",

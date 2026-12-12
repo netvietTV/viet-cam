@@ -2,7 +2,7 @@
 // Không cần đăng nhập: khách quét QR là mở được trang kích hoạt.
 
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
-import { maskName } from '../lib/insurance.js';
+import { maskName, activeProgram, parseBenefits } from '../lib/insurance.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit
   FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id`;
@@ -86,9 +86,33 @@ async function activate(request, env) {
   return json({ ok: true, alreadyActivated: false, policy: publicView(updated) });
 }
 
+/** Thông tin công khai của chương trình đang chạy — cho poster giới thiệu /bao-hiem. */
+async function publicProgram(env) {
+  const program = await activeProgram(env);
+  if (!program) return json({ program: null });
+  const benefits = parseBenefits(program.benefits);
+  return json({
+    program: {
+      code: program.code,
+      name: program.name,
+      partner: program.partner || '',
+      durationDays: Number(program.duration_days || 0),
+      minBagKg: Number(program.min_bag_kg || 0),
+      premiumFee: Number(program.premium_fee || 0),
+      benefitAmount: Number(program.benefit_amount || 0),
+      benefits: benefits.length
+        ? benefits
+        : [{ icon: 'shield-plus', title: 'Quyền lợi bảo hiểm', amount: Number(program.benefit_amount || 0), note: '' }],
+      terms: program.terms || '',
+      endsAt: program.ends_at ? Number(program.ends_at) : null,
+    },
+  });
+}
+
 export async function handle(request, env, segments, url) {
   if (segments[0] !== 'insurance') return null;
 
+  if (segments[1] === 'program' && request.method === 'GET') return publicProgram(env);
   if (segments[1] === 'lookup' && request.method === 'GET') return lookup(request, env, url);
   if (segments[1] === 'activate' && request.method === 'POST') return activate(request, env);
 
