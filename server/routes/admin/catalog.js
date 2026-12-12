@@ -4,6 +4,24 @@ import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http
 import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { saveImage } from '../media.js';
 
+/** Bộ ảnh sản phẩm (trang chi tiết): chỉ link nội bộ /api/media/… hoặc https://, tối đa 8, không trùng;
+ *  ảnh đại diện luôn đứng đầu. */
+function galleryOf(list, thumb) {
+  const out = [];
+  const push = (value) => {
+    const url = String(value || '').trim().slice(0, 500);
+    if (!url || !(url.startsWith('/api/media/') || url.startsWith('https://'))) return;
+    if (!out.includes(url)) out.push(url);
+  };
+  push(thumb);
+  for (const item of Array.isArray(list) ? list : []) push(item);
+  return out.slice(0, 8);
+}
+
+function parseImages(raw) {
+  try { const list = JSON.parse(raw || '[]'); return Array.isArray(list) ? list : []; } catch (_) { return []; }
+}
+
 function productPayload(body) {
   const name = cleanText(body.name, 160);
   const categorySlug = cleanText(body.categorySlug || body.category, 60);
@@ -95,7 +113,7 @@ async function createProduct(request, env) {
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,5,0,?,?,?,?,?)`,
     ).bind(
       id, id, data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice, data.isFlash,
-      data.thumb, JSON.stringify([data.thumb]), data.badge, data.short, data.description || data.short,
+      data.thumb, JSON.stringify(galleryOf(body.images, data.thumb)), data.badge, data.short, data.description || data.short,
       data.stock, data.active, Number((maxRow && maxRow.m) || 0) + 1, now, data.weightKg,
     ),
     env.DB.prepare(
@@ -137,12 +155,19 @@ async function updateProduct(request, env, id, url) {
     weightKg: body.weightKg !== undefined ? body.weightKg : existing.weight_kg,
   });
 
+  // Bộ ảnh: gửi `images` → thay cả bộ; chỉ đổi ảnh đại diện → ảnh mới thay ảnh đại diện cũ trong bộ
+  // (trước đây bộ ảnh không bao giờ được cập nhật nên trang chi tiết vẫn hiện ảnh cũ).
+  const oldImages = parseImages(existing.images);
+  const images = body.images !== undefined
+    ? galleryOf(body.images, data.thumb)
+    : galleryOf(oldImages.filter((url) => url !== existing.thumb), data.thumb);
+
   await env.DB.prepare(
     `UPDATE products SET name = ?, category_slug = ?, brand = ?, price = ?, price_old = ?, flash_price = ?,
-      is_flash = ?, thumb = ?, badge = ?, short = ?, description = ?, stock = ?, active = ?, weight_kg = ? WHERE id = ?`,
+      is_flash = ?, thumb = ?, images = ?, badge = ?, short = ?, description = ?, stock = ?, active = ?, weight_kg = ? WHERE id = ?`,
   ).bind(
     data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice,
-    data.isFlash, data.thumb, data.badge, data.short, data.description, data.stock, data.active, data.weightKg, id,
+    data.isFlash, data.thumb, JSON.stringify(images), data.badge, data.short, data.description, data.stock, data.active, data.weightKg, id,
   ).run();
 
   await cacheDel(env, CACHE_KEYS);
