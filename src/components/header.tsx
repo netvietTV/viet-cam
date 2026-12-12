@@ -149,11 +149,11 @@ function SearchBox() {
           : null}
       </div>
       <div className="search-hints">
-        <a href="/tim-kiem?q=ST25">gạo ST25</a>
-        <a href="/tim-kiem?q=g%E1%BA%A1o%20l%E1%BB%A9t">gạo lứt</a>
-        <a href="/tim-kiem?q=g%E1%BA%A1o%20n%E1%BA%BFp">gạo nếp</a>
-        <a href="/tim-kiem?q=Jasmine">gạo Jasmine</a>
-        <a href="/danh-muc/combo-tiet-kiem">combo tiết kiệm</a>
+        {/* Chỉ gợi ý từ khoá có sản phẩm thật — tránh dẫn khách tới trang "không tìm thấy" */}
+        <a href="/tim-kiem?q=ST25">Gạo ST25</a>
+        <a href="/tim-kiem?q=N%C3%A0ng%20Hoa">Nàng Hoa 9</a>
+        <a href="/tim-kiem?q=T%C3%ADm%20Than">Gạo Tím Than</a>
+        <a href="/bao-hiem">Mua gạo tặng bảo hiểm</a>
       </div>
     </div>
   );
