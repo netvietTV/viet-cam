@@ -1,29 +1,27 @@
-// Khu quản trị riêng — sidebar 14 phân hệ, không dùng header/footer của trang bán hàng.
-// Mỗi phân hệ có hash riêng (#/quan-tri?m=...) để deep-link và kiểm thử được.
-// Toàn bộ logic cũ (sản phẩm, đơn hàng, modal) đã chuyển sang src/features/admin/*.
+// Khung trang quản trị — sidebar 14 phân hệ + topbar. Mỗi phân hệ có đường dẫn riêng
+// (/admin, /admin/san-pham, /admin/don-hang?status=pending…) để deep-link được.
+// Nội dung từng phân hệ nằm ở src/features/admin/*.
 
-import { Icon } from '../../components/icon.tsx';
-import { EmptyState } from '../../components/empty-state.tsx';
-import { LoadingRow } from '../../components/loading-row.tsx';
-import { BrandMark } from '../../components/brand-logo.tsx';
-import { useStore } from '../../hooks/use-store.ts';
-import { getSession, logout, subscribeSession } from '../../features/auth/store.ts';
-import { BRAND } from '../../lib/brand.ts';
-import { DashboardModule } from '../../features/admin/dashboard.tsx';
-import { ProductsModule } from '../../features/admin/products.tsx';
-import { InventoryModule } from '../../features/admin/inventory.tsx';
-import { OrdersModule } from '../../features/admin/orders.tsx';
-import { CustomersModule } from '../../features/admin/customers.tsx';
-import { ShippingModule } from '../../features/admin/shipping.tsx';
-import { MarketingModule } from '../../features/admin/marketing.tsx';
-import { ContentModule } from '../../features/admin/content.tsx';
-import { AgentsModule } from '../../features/admin/agents.tsx';
-import { ProgramsModule } from '../../features/admin/programs.tsx';
-import { QrModule } from '../../features/admin/qr.tsx';
-import { PremiumsModule } from '../../features/admin/premiums.tsx';
-import { ReconciliationModule } from '../../features/admin/reconciliation.tsx';
-import { ReportsModule } from '../../features/admin/reports.tsx';
-import type { PageProps } from '../../types/index.ts';
+import { Icon } from '../components/icon.tsx';
+import { BrandMark } from '../components/brand-logo.tsx';
+import { logout } from '../features/auth/store.ts';
+import { BRAND } from '../lib/brand.ts';
+import { navigate } from '../lib/router.ts';
+import { DashboardModule } from '../features/admin/dashboard.tsx';
+import { ProductsModule } from '../features/admin/products.tsx';
+import { InventoryModule } from '../features/admin/inventory.tsx';
+import { OrdersModule } from '../features/admin/orders.tsx';
+import { CustomersModule } from '../features/admin/customers.tsx';
+import { ShippingModule } from '../features/admin/shipping.tsx';
+import { MarketingModule } from '../features/admin/marketing.tsx';
+import { ContentModule } from '../features/admin/content.tsx';
+import { AgentsModule } from '../features/admin/agents.tsx';
+import { ProgramsModule } from '../features/admin/programs.tsx';
+import { QrModule } from '../features/admin/qr.tsx';
+import { PremiumsModule } from '../features/admin/premiums.tsx';
+import { ReconciliationModule } from '../features/admin/reconciliation.tsx';
+import { ReportsModule } from '../features/admin/reports.tsx';
+import type { PublicUser } from '../types/index.ts';
 
 interface ModuleDef {
   key: string;
@@ -58,36 +56,27 @@ const MODULES: ModuleDef[] = [
 
 const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính'];
 
-function Gate() {
-  return (
-    <div className="container page">
-      <div className="card adm-gate">
-        <EmptyState
-          icon="shield-alert"
-          title="Khu vực quản trị"
-          sub="Đăng nhập bằng tài khoản quản trị Việt Cam để mở dashboard vận hành."
-          action={
-            <a className="btn" href="#/dang-nhap?next=/quan-tri">
-              Đăng nhập quản trị
-            </a>
-          }
-        />
-      </div>
-    </div>
-  );
+export function moduleHref(key: string): string {
+  return key === 'dashboard' ? '/admin' : '/admin/' + key;
 }
 
-export default function AdminPage({ query }: PageProps) {
-  const session = useStore(subscribeSession, getSession);
-  const currentKey = MODULES.some((module) => module.key === query.m) ? (query.m as string) : 'dashboard';
-  const current = MODULES.find((module) => module.key === currentKey) || MODULES[0];
+export function isModuleKey(key: string): boolean {
+  return MODULES.some((module) => module.key === key);
+}
 
-  if (!session.loaded) return <LoadingRow text="Đang kiểm tra quyền truy cập…" />;
-  if (!session.isAdmin) return <Gate />;
+interface ShellProps {
+  moduleKey: string;
+  query: Record<string, string>;
+  user: PublicUser | null;
+}
+
+export function AdminShell({ moduleKey, query, user }: ShellProps) {
+  const currentKey = isModuleKey(moduleKey) ? moduleKey : 'dashboard';
+  const current = MODULES.find((module) => module.key === currentKey) || MODULES[0];
 
   const onLogout = () => {
     logout();
-    location.hash = '#/';
+    navigate('/admin/login');
   };
 
   return (
@@ -113,7 +102,7 @@ export default function AdminPage({ query }: PageProps) {
                     <a
                       key={module.key}
                       id={'nav-' + module.key}
-                      href={'#/quan-tri?m=' + module.key}
+                      href={moduleHref(module.key)}
                       className={module.key === currentKey ? 'active' : undefined}
                     >
                       <Icon name={module.icon} size={15} />
@@ -127,7 +116,7 @@ export default function AdminPage({ query }: PageProps) {
         </div>
 
         <div className="adm-side-foot">
-          <a href="#/">
+          <a href="/" target="_blank" rel="noopener">
             <Icon name="store" size={15} /> Xem cửa hàng
           </a>
           <button type="button" id="admin-logout" onClick={onLogout}>
@@ -141,11 +130,11 @@ export default function AdminPage({ query }: PageProps) {
           <div>
             <h1>{current.label}</h1>
             <div className="crumb">
-              {'Quản trị · ' + current.group + ' · ' + (session.user ? session.user.email : 'chủ cửa hàng')}
+              {'Quản trị · ' + current.group + ' · ' + (user ? user.email : 'quản trị viên')}
             </div>
           </div>
           <div className="adm-toolbar">
-            <a className="btn btn-ghost btn-sm" href="#/">
+            <a className="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">
               <Icon name="external-link" size={14} /> Cửa hàng
             </a>
           </div>

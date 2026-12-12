@@ -100,7 +100,7 @@ export default function HomePage() {
           </div>
         </div>
         <div className="hero-side">
-          <a className="side-card red" href="#/flash-sale">
+          <a className="side-card red" href="/flash-sale">
             <h3>⚡ Flash Sale mỗi ngày</h3>
             <p>Giảm tới 62% — số lượng có hạn</p>
             <span className="go">
@@ -108,7 +108,7 @@ export default function HomePage() {
             </span>
             <Icon name="zap" size={96} />
           </a>
-          <a className="side-card green" href="#/affiliate">
+          <a className="side-card green" href="/affiliate">
             <h3>KOC &amp; Cộng tác viên</h3>
             <p>Hoa hồng tới 12% mỗi đơn hàng</p>
             <span className="go">
@@ -154,7 +154,7 @@ export default function HomePage() {
           </div>
           <div className="cats-grid">
             {categories.map((category) => (
-              <a className="cat-tile" href={'#/danh-muc/' + category.slug} key={category.slug}>
+              <a className="cat-tile" href={'/danh-muc/' + category.slug} key={category.slug}>
                 <span
                   className="ico"
                   style={{
@@ -208,7 +208,7 @@ export default function HomePage() {
             <h2>
               <Icon name="ticket-percent" size={18} /> Mã giảm giá đang chạy
             </h2>
-            <a className="link" href="#/flash-sale">
+            <a className="link" href="/flash-sale">
               Xem tất cả <Icon name="chevron-right" size={14} />
             </a>
           </div>
@@ -236,7 +236,7 @@ export default function HomePage() {
           <h2>
             <Icon name="flame" size={18} style={{ color: 'var(--red)' }} /> Bán chạy nhất tuần
           </h2>
-          <a className="link" href="#/danh-muc/all">
+          <a className="link" href="/danh-muc/all">
             Xem tất cả <Icon name="chevron-right" size={14} />
           </a>
         </div>
@@ -257,7 +257,7 @@ export default function HomePage() {
             <h2>
               <Icon name="gift" size={18} style={{ color: 'var(--gold-600)' }} /> Combo &amp; quà tặng gạo
             </h2>
-            <a className="link" href="#/danh-muc/qua-tang">
+            <a className="link" href="/danh-muc/qua-tang">
               Xem bộ quà <Icon name="chevron-right" size={14} />
             </a>
           </div>
@@ -277,10 +277,10 @@ export default function HomePage() {
               thu nhập ngay trong dashboard.
             </p>
             <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a className="btn" href="#/affiliate">
+              <a className="btn" href="/affiliate">
                 Đăng ký làm KOC
               </a>
-              <a className="btn btn-ghost" href="#/affiliate">
+              <a className="btn btn-ghost" href="/affiliate">
                 Xem chính sách hoa hồng
               </a>
             </div>
@@ -307,7 +307,7 @@ export default function HomePage() {
           <h2>
             <Icon name="sparkles" size={18} style={{ color: 'var(--green)' }} /> Gợi ý hôm nay
           </h2>
-          <a className="link" href="#/danh-muc/all">
+          <a className="link" href="/danh-muc/all">
             Tất cả sản phẩm <Icon name="chevron-right" size={14} />
           </a>
         </div>

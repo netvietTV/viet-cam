@@ -351,6 +351,36 @@ const EXTRA_MIGRATIONS = [
       ('vietcam-bao-hiem', 'Việt Cam Bảo Hiểm', 'shield-check', '#14A44D', -1)
      ON CONFLICT (slug) DO NOTHING`,
   },
+  {
+    id: 49,
+    // v49 — gạo lên trước, ba mảng Việt Cam (Credit / Đầu Tư / Bảo Hiểm) xuống cuối;
+    //  icon mới hợp với cửa hàng gạo. Mỗi câu một dòng UPDATE để chạy được cả SQLite lẫn Postgres.
+    sql: `UPDATE categories SET
+        sort_order = CASE slug
+          WHEN 'gao-dac-san' THEN 0
+          WHEN 'gao-hang-ngay' THEN 1
+          WHEN 'gao-lut-gao-mam' THEN 2
+          WHEN 'gao-nep' THEN 3
+          WHEN 'combo-tiet-kiem' THEN 4
+          WHEN 'qua-tang' THEN 5
+          WHEN 'phu-kien-bao-quan' THEN 6
+          WHEN 'vietcam-credit' THEN 7
+          WHEN 'vietcam-dau-tu' THEN 8
+          WHEN 'vietcam-bao-hiem' THEN 9
+          ELSE sort_order END,
+        icon = CASE slug
+          WHEN 'gao-dac-san' THEN 'wheat'
+          WHEN 'gao-hang-ngay' THEN 'cooking-pot'
+          WHEN 'gao-lut-gao-mam' THEN 'sprout'
+          WHEN 'gao-nep' THEN 'soup'
+          WHEN 'combo-tiet-kiem' THEN 'package-open'
+          WHEN 'qua-tang' THEN 'gift'
+          WHEN 'phu-kien-bao-quan' THEN 'amphora'
+          WHEN 'vietcam-credit' THEN 'hand-coins'
+          WHEN 'vietcam-dau-tu' THEN 'chart-column-increasing'
+          WHEN 'vietcam-bao-hiem' THEN 'shield-plus'
+          ELSE icon END`,
+  },
 ];
 
 export async function migrate(env) {

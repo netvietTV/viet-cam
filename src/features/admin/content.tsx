@@ -138,7 +138,7 @@ export function ContentModule() {
                     </div>
                   </td>
                   <td className="tiny">
-                    <a href={'#/trang/' + entry.slug} style={{ color: 'var(--blue)' }}>{'/trang/' + entry.slug}</a>
+                    <a href={'/trang/' + entry.slug} style={{ color: 'var(--blue)' }}>{'/trang/' + entry.slug}</a>
                   </td>
                   <td className="tiny">{CONTENT_TYPE[entry.type] || entry.type}</td>
                   <td>

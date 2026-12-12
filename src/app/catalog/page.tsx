@@ -59,10 +59,10 @@ export default function CatalogPage({ params, query }: PageProps) {
   const totalLabel = data.list.total ? data.list.total + ' sản phẩm' : 'Chưa có sản phẩm';
 
   const hashBase = params.category
-    ? '#/danh-muc/' + params.category
+    ? '/danh-muc/' + params.category
     : params.flash
-      ? '#/flash-sale'
-      : '#/tim-kiem';
+      ? '/flash-sale'
+      : '/tim-kiem';
 
   const buildHash = (patch: { sort?: string; minPrice?: string; maxPrice?: string }): string => {
     const nextSort = patch.sort !== undefined ? patch.sort : sort;
@@ -105,7 +105,7 @@ export default function CatalogPage({ params, query }: PageProps) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>{title}</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>{title}</span>
       </nav>
       <div className="page-head">
         <div>
@@ -165,7 +165,7 @@ export default function CatalogPage({ params, query }: PageProps) {
             title="Không tìm thấy sản phẩm"
             sub="Thử từ khoá khác hoặc bỏ bộ lọc giá."
             action={
-              <a className="btn btn-outline btn-sm" href="#/danh-muc/all">
+              <a className="btn btn-outline btn-sm" href="/danh-muc/all">
                 Xem tất cả sản phẩm
               </a>
             }

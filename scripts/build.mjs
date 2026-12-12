@@ -46,10 +46,13 @@ async function buildFile(file) {
 
 function buildStatic() {
   for (const f of walk(path.join(root, 'styles'))) copy(f, path.join(out, path.relative(root, f)));
-  const html = fs
-    .readFileSync(path.join(root, 'index.html'), 'utf8')
-    .replace('/src/main.tsx', '/src/main.js');
-  fs.writeFileSync(path.join(out, 'index.html'), html);
+  // index.html = trang bán hàng, admin.html = trang quản trị (/admin).
+  for (const page of ['index.html', 'admin.html']) {
+    const html = fs
+      .readFileSync(path.join(root, page), 'utf8')
+      .replace(/(\/src\/[^"']+)\.tsx(["'])/g, '$1.js$2');
+    fs.writeFileSync(path.join(out, page), html);
+  }
 }
 
 function buildCdn() {
@@ -84,4 +87,5 @@ if (watch) {
   fs.watch(path.join(root, 'src'), { recursive: true }, (_, name) => name && onChange(path.join(root, 'src', name))());
   fs.watch(path.join(root, 'styles'), { recursive: true }, () => onChange(null)());
   fs.watch(path.join(root, 'index.html'), () => onChange(null)());
+  fs.watch(path.join(root, 'admin.html'), () => onChange(null)());
 }

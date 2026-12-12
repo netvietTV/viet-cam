@@ -59,7 +59,11 @@ function serveStatic(req, res, url) {
   let file = path.join(dist, decodeURIComponent(url.pathname));
   if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-  if (!fs.existsSync(file)) file = path.join(dist, 'index.html');
+  // Giống rewrite trong vercel.json: /admin/* → admin.html, còn lại → index.html.
+  if (!fs.existsSync(file)) {
+    const isAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
+    file = path.join(dist, isAdmin ? 'admin.html' : 'index.html');
+  }
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Cache-Control': 'no-cache',

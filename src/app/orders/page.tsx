@@ -35,7 +35,7 @@ function ItemsList({ items }: { items: OrderItem[] }) {
     <>
       {(items || []).map((item, index) => (
         <div className="mini-line" key={(item.productId || '') + index}>
-          <a href={'#/san-pham/' + encodeURIComponent(item.productId || '')}>
+          <a href={'/san-pham/' + encodeURIComponent(item.productId || '')}>
             <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
           </a>
           <div>
@@ -86,7 +86,7 @@ function OrderDetail({ order }: { order: Order }) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <a href="#/don-hang">Đơn hàng</a> <span>/</span> <span>{order.code}</span>
+        <a href="/">Trang chủ</a> <span>/</span> <a href="/don-hang">Đơn hàng</a> <span>/</span> <span>{order.code}</span>
       </nav>
       <div className="page-head">
         <div>
@@ -96,7 +96,7 @@ function OrderDetail({ order }: { order: Order }) {
             <StatusChip status={order.status} />
           </p>
         </div>
-        <a className="btn btn-ghost btn-sm" href="#/don-hang">
+        <a className="btn btn-ghost btn-sm" href="/don-hang">
           <Icon name="arrow-left" size={14} /> Tất cả đơn hàng
         </a>
       </div>
@@ -137,7 +137,7 @@ function OrderDetail({ order }: { order: Order }) {
               {order.paymentMethod === 'cod' ? 'Thanh toán khi nhận hàng.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
             </p>
           </section>
-          <a className="btn btn-ghost" href="#/trang/tro-giup">
+          <a className="btn btn-ghost" href="/trang/tro-giup">
             Cần hỗ trợ? Liên hệ Việt Cam
           </a>
         </aside>
@@ -159,7 +159,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
             title="Bạn chưa có đơn hàng nào"
             sub="Khám phá các loại gạo và đặt đơn đầu tiên tại Việt Cam."
             action={
-              <a className="btn" href="#/danh-muc/all">
+              <a className="btn" href="/danh-muc/all">
                 Mua sắm ngay
               </a>
             }
@@ -172,7 +172,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>Đơn hàng của tôi</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>Đơn hàng của tôi</span>
       </nav>
       <div className="page-head">
         <h1>Đơn hàng của tôi</h1>
@@ -201,7 +201,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
                 <div className="row" style={{ gap: 10 }}>
                   <span className="tiny muted">Thành tiền</span>
                   <span className="price">{money(order.total)}</span>
-                  <a className="btn btn-outline btn-sm" href={'#/don-hang/' + encodeURIComponent(order.code)}>
+                  <a className="btn btn-outline btn-sm" href={'/don-hang/' + encodeURIComponent(order.code)}>
                     Chi tiết
                   </a>
                 </div>
@@ -238,7 +238,7 @@ export default function OrdersPage({ params }: PageProps) {
             title="Đăng nhập để xem đơn hàng"
             sub="Lịch sử đơn hàng được lưu theo tài khoản Việt Cam của bạn."
             action={
-              <a className="btn" href={'#/dang-nhap?next=' + encodeURIComponent('/don-hang')}>
+              <a className="btn" href={'/dang-nhap?next=' + encodeURIComponent('/don-hang')}>
                 Đăng nhập
               </a>
             }
@@ -257,7 +257,7 @@ export default function OrdersPage({ params }: PageProps) {
             title="Không tải được đơn hàng"
             sub={error}
             action={
-              <a className="btn btn-ghost" href="#/don-hang">
+              <a className="btn btn-ghost" href="/don-hang">
                 Về danh sách đơn hàng
               </a>
             }

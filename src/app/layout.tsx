@@ -5,37 +5,14 @@ import { Header } from '../components/header.tsx';
 import { Footer } from '../components/footer.tsx';
 import { Toasts } from '../components/toasts.tsx';
 import { LoadingRow } from '../components/loading-row.tsx';
-import { PageError } from '../components/page-error.tsx';
+import { ErrorBoundary } from '../components/error-boundary.tsx';
 import { RouteView } from './routes.tsx';
-import { useHashRoute } from '../hooks/use-hash-route.ts';
+import { useRoute, subscribeRoute } from '../lib/router.ts';
 import { captureRef, trackRefClick } from '../features/affiliate/ref.ts';
 import { getSession, refreshSession } from '../features/auth/store.ts';
 
-class ErrorBoundary extends React.Component {
-  constructor(props: any) {
-    super(props);
-    (this as any).state = { error: null };
-  }
-
-  static getDerivedStateFromError(error: any) {
-    return { error };
-  }
-
-  componentDidCatch(error: any) {
-    console.error('[vietcam] render error: ' + String((error && error.message) || error));
-  }
-
-  render() {
-    const state = (this as any).state;
-    if (state && state.error) {
-      return <PageError message={(state.error && state.error.message) || 'Vui lòng thử lại.'} />;
-    }
-    return (this as any).props.children;
-  }
-}
-
 export function RootLayout() {
-  const route = useHashRoute();
+  const route = useRoute();
   const [version, setVersion] = React.useState(0);
   const [booted, setBooted] = React.useState(false);
 
@@ -58,29 +35,27 @@ export function RootLayout() {
   }, []);
 
   // vietcam:refresh = "re-run the current page" (kept from the previous build so admin/affiliate/
-  // account flows behave identically); hashchange also re-captures the affiliate ref.
+  // account flows behave identically); mỗi lần chuyển trang cũng bắt lại mã giới thiệu ?ref=.
   React.useEffect(() => {
     const onRefresh = () => setVersion((value) => value + 1);
-    const onHashChange = () => {
+    window.addEventListener('vietcam:refresh', onRefresh);
+    const unsubscribe = subscribeRoute(() => {
       captureRef();
       trackRefClick();
-    };
-    window.addEventListener('vietcam:refresh', onRefresh);
-    window.addEventListener('hashchange', onHashChange);
+    });
     return () => {
       window.removeEventListener('vietcam:refresh', onRefresh);
-      window.removeEventListener('hashchange', onHashChange);
+      unsubscribe();
     };
   }, []);
 
   React.useEffect(() => {
     window.scrollTo(0, 0);
-  }, [route.hash, version]);
+  }, [route.href, version]);
 
-  const pageKey = route.hash + ':' + version;
-  // Khu quản trị là một ứng dụng riêng (sidebar + topbar của dashboard) nên không bọc
-  // header/footer của trang bán hàng.
-  const standalone = route.path === '/quan-tri';
+  const pageKey = route.href + ':' + version;
+  // Khu quản trị đã tách thành ứng dụng riêng ở /admin (admin.html), không render ở đây.
+  const standalone = false;
 
   return (
     <>

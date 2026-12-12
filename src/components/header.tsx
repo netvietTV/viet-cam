@@ -27,8 +27,7 @@ function TopbarAuth() {
     event.preventDefault();
     logout();
     toast('Đã đăng xuất', '');
-    if (location.hash === '#/' || location.hash === '') refreshApp();
-    else location.hash = '#/';
+    navigate('/');
   };
 
   return (
@@ -36,25 +35,25 @@ function TopbarAuth() {
       {user ? (
         <>
           <span className="avatar">{initials(user.name)}</span>
-          <a href="#/tai-khoan">{user.name}</a>
+          <a href="/tai-khoan">{user.name}</a>
           <span className="topbar-divider"></span>
-          <a href="#/don-hang">Đơn hàng</a>
+          <a href="/don-hang">Đơn hàng</a>
           {session.isAdmin ? (
             <>
               <span className="topbar-divider"></span>
-              <a href="#/quan-tri">Quản trị</a>
+              <a href="/admin">Quản trị</a>
             </>
           ) : null}
           <span className="topbar-divider"></span>
-          <a href="#/" onClick={onLogout}>
+          <a href="/" onClick={onLogout}>
             Đăng xuất
           </a>
         </>
       ) : (
         <>
-          <a href="#/dang-nhap">Đăng nhập</a>
+          <a href="/dang-nhap">Đăng nhập</a>
           <span className="topbar-divider"></span>
-          <a href="#/dang-nhap">Đăng ký</a>
+          <a href="/dang-nhap">Đăng ký</a>
         </>
       )}
     </div>
@@ -105,13 +104,13 @@ function SearchBox() {
     event.preventDefault();
     const query = term.trim();
     setOpen(false);
-    navigate(query ? '#/tim-kiem?q=' + encodeURIComponent(query) : '#/');
+    navigate(query ? '/tim-kiem?q=' + encodeURIComponent(query) : '/');
   };
 
   const openSuggestion = (id: string) => {
     setOpen(false);
     setTerm('');
-    navigate('#/san-pham/' + encodeURIComponent(id));
+    navigate('/san-pham/' + encodeURIComponent(id));
   };
 
   return (
@@ -150,11 +149,11 @@ function SearchBox() {
           : null}
       </div>
       <div className="search-hints">
-        <a href="#/tim-kiem?q=ST25">gạo ST25</a>
-        <a href="#/tim-kiem?q=g%E1%BA%A1o%20l%E1%BB%A9t">gạo lứt</a>
-        <a href="#/tim-kiem?q=g%E1%BA%A1o%20n%E1%BA%BFp">gạo nếp</a>
-        <a href="#/tim-kiem?q=Jasmine">gạo Jasmine</a>
-        <a href="#/danh-muc/combo-tiet-kiem">combo tiết kiệm</a>
+        <a href="/tim-kiem?q=ST25">gạo ST25</a>
+        <a href="/tim-kiem?q=g%E1%BA%A1o%20l%E1%BB%A9t">gạo lứt</a>
+        <a href="/tim-kiem?q=g%E1%BA%A1o%20n%E1%BA%BFp">gạo nếp</a>
+        <a href="/tim-kiem?q=Jasmine">gạo Jasmine</a>
+        <a href="/danh-muc/combo-tiet-kiem">combo tiết kiệm</a>
       </div>
     </div>
   );
@@ -174,15 +173,15 @@ function CatNav({ path }: { path: string }) {
   const categories = data || [];
   const active = navKey(path);
   const links: NavLink[] = [
-    { href: '#/', key: 'home', label: 'Trang chủ' },
-    { href: '#/flash-sale', key: 'flash', label: 'Flash Sale', icon: 'zap', hot: true },
+    { href: '/', key: 'home', label: 'Trang chủ' },
+    { href: '/flash-sale', key: 'flash', label: 'Flash Sale', icon: 'zap', hot: true },
     ...categories.map((category) => ({
-      href: '#/danh-muc/' + category.slug,
+      href: '/danh-muc/' + category.slug,
       key: 'cat:' + category.slug,
       label: category.name,
       icon: category.icon,
     })),
-    { href: '#/affiliate', key: 'affiliate', label: 'KOC / Affiliate', icon: 'users' },
+    { href: '/affiliate', key: 'affiliate', label: 'KOC / Affiliate', icon: 'users' },
   ];
 
   return (
@@ -205,7 +204,7 @@ function CatNav({ path }: { path: string }) {
 function CartButton() {
   const count = useStore(subscribeCart, cartCount);
   return (
-    <a className="cart-btn" href="#/gio-hang" aria-label="Giỏ hàng">
+    <a className="cart-btn" href="/gio-hang" aria-label="Giỏ hàng">
       <Icon name="shopping-cart" size={19} />
       <span className="label">Giỏ hàng</span>
       <span className="cart-count" id="cart-count">
@@ -222,16 +221,16 @@ export function Header({ path }: { path: string }) {
         <div className="container">
           <ul className="topbar-links">
             <li>
-              <a href="#/affiliate">Kênh KOC &amp; Cộng tác viên</a>
+              <a href="/affiliate">Kênh KOC &amp; Cộng tác viên</a>
             </li>
             <li>
-              <a href="#/trang/ve-chung-toi">Về Việt Cam</a>
+              <a href="/trang/ve-chung-toi">Về Việt Cam</a>
             </li>
             <li>
-              <a href="#/trang/tro-giup">Trung tâm trợ giúp</a>
+              <a href="/trang/tro-giup">Trung tâm trợ giúp</a>
             </li>
             <li>
-              <a href="#/trang/van-chuyen">Vận chuyển</a>
+              <a href="/trang/van-chuyen">Vận chuyển</a>
             </li>
           </ul>
           <div className="topbar-right">
@@ -241,7 +240,7 @@ export function Header({ path }: { path: string }) {
                 <span className="text">{BRAND.hotline}</span>
               </a>
             ) : (
-              <a className="topbar-hot" href="#/trang/lien-he">
+              <a className="topbar-hot" href="/trang/lien-he">
                 <Icon name="mail" size={13} />
                 <span className="text">Liên hệ 8h–17h30</span>
               </a>
@@ -254,14 +253,14 @@ export function Header({ path }: { path: string }) {
 
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="#" aria-label={BRAND.wordmark + ' — về trang chủ'}>
+          <a className="brand" href="/" aria-label={BRAND.wordmark + ' — về trang chủ'}>
             <BrandLockup size={30} />
           </a>
 
           <SearchBox />
 
           <div className="header-actions">
-            <a className="icon-btn" href="#/tai-khoan" aria-label="Tài khoản của tôi">
+            <a className="icon-btn" href="/tai-khoan" aria-label="Tài khoản của tôi">
               <Icon name="user" size={18} />
             </a>
             <CartButton />

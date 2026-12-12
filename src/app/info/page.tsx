@@ -9,12 +9,12 @@ export default function InfoPage({ params }: PageProps) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>{page.title}</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>{page.title}</span>
       </nav>
       <div className="info-layout">
         <aside className="info-nav">
           {INFO_PAGE_ORDER.map((key) => (
-            <a key={key} href={'#/trang/' + key} className={key === slug ? 'active' : undefined}>
+            <a key={key} href={'/trang/' + key} className={key === slug ? 'active' : undefined}>
               {INFO_PAGES[key].title}
             </a>
           ))}
@@ -44,7 +44,7 @@ export default function InfoPage({ params }: PageProps) {
               {BRAND.hotline}
             </a>{' '}
             hoặc{' '}
-            <a href="#/affiliate" style={{ color: 'var(--blue)', fontWeight: 600 }}>
+            <a href="/affiliate" style={{ color: 'var(--blue)', fontWeight: 600 }}>
               tìm hiểu chương trình KOC
             </a>
             .

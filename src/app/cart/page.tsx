@@ -9,7 +9,7 @@ import { navigate } from '../../lib/format.ts';
 import type { CartItem } from '../../types/index.ts';
 
 function CartRow({ item }: { item: CartItem }) {
-  const href = '#/san-pham/' + encodeURIComponent(item.id);
+  const href = '/san-pham/' + encodeURIComponent(item.id);
   return (
     <div className="cart-row" data-id={item.id}>
       <a href={href}>
@@ -73,7 +73,7 @@ export default function CartPage() {
             title="Giỏ hàng đang trống"
             sub="Khám phá các loại gạo của Việt Cam."
             action={
-              <a className="btn" href="#/danh-muc/all">
+              <a className="btn" href="/danh-muc/all">
                 Mua sắm ngay
               </a>
             }
@@ -91,7 +91,7 @@ export default function CartPage() {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>Giỏ hàng</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>Giỏ hàng</span>
       </nav>
       <h1 style={{ fontSize: 22, marginBottom: 14 }}>{'Giỏ hàng của bạn (' + items.length + ' sản phẩm)'}</h1>
 
@@ -104,7 +104,7 @@ export default function CartPage() {
             ))}
           </div>
           <div className="cart-foot">
-            <a className="btn btn-ghost btn-sm" href="#/danh-muc/all">
+            <a className="btn btn-ghost btn-sm" href="/danh-muc/all">
               <Icon name="arrow-left" size={14} /> Chọn thêm sản phẩm
             </a>
             <span className="tiny muted">Việt Cam giao hàng toàn quốc trong 1–3 ngày</span>
@@ -151,12 +151,12 @@ export default function CartPage() {
                 toast('Giỏ hàng đang trống', 'err');
                 return;
               }
-              navigate('#/thanh-toan');
+              navigate('/thanh-toan');
             }}
           >
             Tiến hành thanh toán
           </button>
-          <a className="btn btn-ghost btn-block" href="#/danh-muc/all">
+          <a className="btn btn-ghost btn-block" href="/danh-muc/all">
             Tiếp tục mua sắm
           </a>
           <p className="tiny muted center">Thanh toán an toàn · Kiểm tra hàng trước khi trả tiền</p>

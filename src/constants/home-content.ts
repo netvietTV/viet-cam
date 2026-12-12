@@ -24,8 +24,8 @@ export const HERO_SLIDES: HeroSlide[] = [
     title: 'Gửi trọn an tâm trong từng túi gạo',
     sub: 'Gạo ST25, gạo thơm, gạo lứt, gạo nếp chọn lọc từ vùng trồng Việt Nam. Đóng túi kín, ghi rõ quy cách, giao 1–3 ngày toàn quốc.',
     cta: [
-      { label: 'Xem gạo đặc sản', href: '#/danh-muc/gao-dac-san', cls: 'btn' },
-      { label: 'Chương trình quyền lợi', href: '#/trang/chuong-trinh-bao-hiem', cls: 'btn btn-ghost' },
+      { label: 'Xem gạo đặc sản', href: '/danh-muc/gao-dac-san', cls: 'btn' },
+      { label: 'Chương trình quyền lợi', href: '/trang/chuong-trinh-bao-hiem', cls: 'btn btn-ghost' },
     ],
   },
   {
@@ -34,8 +34,8 @@ export const HERO_SLIDES: HeroSlide[] = [
     title: 'Gạo mới theo lứa, quy cách rõ ràng',
     sub: 'Túi 1kg, 2kg, 5kg, 10kg, 25kg — chọn đúng lượng dùng cho gia đình. Mỗi túi có mã lô để đối chiếu khi cần hỗ trợ.',
     cta: [
-      { label: 'Gạo dùng hàng ngày', href: '#/danh-muc/gao-hang-ngay', cls: 'btn' },
-      { label: 'Combo tiết kiệm', href: '#/danh-muc/combo-tiet-kiem', cls: 'btn btn-ghost' },
+      { label: 'Gạo dùng hàng ngày', href: '/danh-muc/gao-hang-ngay', cls: 'btn' },
+      { label: 'Combo tiết kiệm', href: '/danh-muc/combo-tiet-kiem', cls: 'btn btn-ghost' },
     ],
   },
   {
@@ -44,8 +44,8 @@ export const HERO_SLIDES: HeroSlide[] = [
     title: 'Mua gạo trên 5kg — nhận quyền lợi bảo vệ gia đình',
     sub: 'Chương trình tặng bảo hiểm tai nạn 30 ngày cho người được bảo hiểm theo thể lệ. Điều kiện và cách nhận quyền lợi có tại trang chương trình.',
     cta: [
-      { label: 'Xem thể lệ chương trình', href: '#/trang/chuong-trinh-bao-hiem', cls: 'btn' },
-      { label: 'Trở thành KOC', href: '#/affiliate', cls: 'btn btn-ghost' },
+      { label: 'Xem thể lệ chương trình', href: '/trang/chuong-trinh-bao-hiem', cls: 'btn' },
+      { label: 'Trở thành KOC', href: '/affiliate', cls: 'btn btn-ghost' },
     ],
   },
 ];

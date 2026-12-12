@@ -56,10 +56,10 @@ export default function CheckoutPage() {
             sub="Việt Cam cần thông tin tài khoản để lưu đơn hàng và hỗ trợ giao nhận."
             action={
               <>
-                <a className="btn" href={'#/dang-nhap?next=' + encodeURIComponent('/thanh-toan')}>
+                <a className="btn" href={'/dang-nhap?next=' + encodeURIComponent('/thanh-toan')}>
                   Đăng nhập / Đăng ký
                 </a>
-                <a className="btn btn-ghost" href="#/gio-hang">
+                <a className="btn btn-ghost" href="/gio-hang">
                   Quay lại giỏ hàng
                 </a>
               </>
@@ -79,7 +79,7 @@ export default function CheckoutPage() {
             title="Giỏ hàng đang trống"
             sub="Thêm sản phẩm trước khi thanh toán."
             action={
-              <a className="btn" href="#/danh-muc/all">
+              <a className="btn" href="/danh-muc/all">
                 Mua sắm ngay
               </a>
             }
@@ -157,7 +157,7 @@ export default function CheckoutPage() {
       });
       clearCart();
       toast('Đặt hàng thành công! Mã đơn ' + data.order.code, 'ok');
-      navigate('#/don-hang/' + encodeURIComponent(data.order.code));
+      navigate('/don-hang/' + encodeURIComponent(data.order.code));
     } catch (error) {
       toast(errorMessage(error), 'err');
       setPlacing(false);
@@ -167,7 +167,7 @@ export default function CheckoutPage() {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <a href="#/gio-hang">Giỏ hàng</a> <span>/</span> <span>Thanh toán</span>
+        <a href="/">Trang chủ</a> <span>/</span> <a href="/gio-hang">Giỏ hàng</a> <span>/</span> <span>Thanh toán</span>
       </nav>
       <h1 style={{ fontSize: 22, marginBottom: 14 }}>Thanh toán đơn hàng</h1>
 
@@ -342,7 +342,7 @@ export default function CheckoutPage() {
           </button>
           <p className="tiny muted center">
             Bằng việc đặt hàng, bạn đồng ý với{' '}
-            <a href="#/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
+            <a href="/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
               điều khoản
             </a>{' '}
             của Việt Cam.

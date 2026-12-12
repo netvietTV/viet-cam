@@ -35,10 +35,8 @@ export function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/** Navigate a hash-router page (assignment to the same hash does not fire hashchange). */
-export function navigate(hash: string): void {
-  location.hash = hash;
-}
+/** Chuyển trang (History API). Nhận cả cách viết cũ "#/x". */
+export { navigate } from './router.ts';
 
 /** Ask the layout to re-run the current page (same contract as the previous build). */
 export function refreshApp(): void {

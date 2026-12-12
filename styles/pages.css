@@ -59,7 +59,7 @@
 .trust-item span { font-size: 11.5px; color: var(--muted); }
 
 /* ----------------------------------------------------------- category tiles */
-.cats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+.cats-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .cat-tile {
   background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 8px;
   display: grid; justify-items: center; gap: 8px; text-align: center; transition: 0.15s;

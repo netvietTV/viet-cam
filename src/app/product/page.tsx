@@ -46,7 +46,7 @@ export default function ProductPage({ params }: PageProps) {
   const add = (thenCheckout: boolean) => {
     addToCart(product, qty);
     if (thenCheckout) {
-      navigate('#/thanh-toan');
+      navigate('/thanh-toan');
       return;
     }
     toast('Đã thêm vào giỏ hàng', 'ok');
@@ -74,8 +74,8 @@ export default function ProductPage({ params }: PageProps) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span>{' '}
-        <a href={'#/danh-muc/' + product.categorySlug}>{product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
+        <a href="/">Trang chủ</a> <span>/</span>{' '}
+        <a href={'/danh-muc/' + product.categorySlug}>{product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
         <span>{product.name.slice(0, 48)}</span>
       </nav>
 
@@ -215,7 +215,7 @@ export default function ProductPage({ params }: PageProps) {
                 <span>Chat 8h–22h</span>
               </div>
             </div>
-            <a className="btn btn-ghost btn-sm" href="#/trang/tro-giup">
+            <a className="btn btn-ghost btn-sm" href="/trang/tro-giup">
               Liên hệ
             </a>
           </div>
@@ -294,7 +294,7 @@ export default function ProductPage({ params }: PageProps) {
             ) : (
               <div className="notice">
                 Bạn cần{' '}
-                <a href="#/dang-nhap" style={{ color: 'var(--blue)', fontWeight: 600 }}>
+                <a href="/dang-nhap" style={{ color: 'var(--blue)', fontWeight: 600 }}>
                   đăng nhập
                 </a>{' '}
                 để viết đánh giá sản phẩm.
@@ -335,7 +335,7 @@ export default function ProductPage({ params }: PageProps) {
         <section className="section">
           <div className="section-head">
             <h2>Sản phẩm tương tự</h2>
-            <a className="link" href={'#/danh-muc/' + product.categorySlug}>
+            <a className="link" href={'/danh-muc/' + product.categorySlug}>
               Xem thêm <Icon name="chevron-right" size={14} />
             </a>
           </div>

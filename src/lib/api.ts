@@ -19,9 +19,17 @@ export interface RequestOptions {
   body?: unknown;
 }
 
+// Trang bán hàng và trang quản trị (/admin) giữ phiên đăng nhập ở hai khoá khác nhau:
+// đăng xuất bên này không ảnh hưởng bên kia.
+let tokenKey: string = STORAGE_KEYS.token;
+
+export function setTokenStorageKey(key: string): void {
+  tokenKey = key;
+}
+
 export function getToken(): string {
   try {
-    return localStorage.getItem(STORAGE_KEYS.token) || '';
+    return localStorage.getItem(tokenKey) || '';
   } catch (_) {
     return '';
   }
@@ -29,8 +37,8 @@ export function getToken(): string {
 
 export function setToken(token: string): void {
   try {
-    if (token) localStorage.setItem(STORAGE_KEYS.token, token);
-    else localStorage.removeItem(STORAGE_KEYS.token);
+    if (token) localStorage.setItem(tokenKey, token);
+    else localStorage.removeItem(tokenKey);
   } catch (_) {
     /* private mode — session just won't persist */
   }

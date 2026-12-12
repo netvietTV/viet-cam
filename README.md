@@ -4,7 +4,8 @@ Chạy trên **Vercel** (giao diện tĩnh + một Vercel Function cho `/api/*`)
 
 | Phần | Công nghệ |
 |---|---|
-| Giao diện | React 18 + TypeScript (`src/`), build từng file bằng esbuild ra `dist/` |
+| Giao diện | React 18 + TypeScript (`src/`), build từng file bằng esbuild ra `dist/`. URL sạch (History API), không dùng `#` |
+| Trang quản trị | Ứng dụng riêng tại `/admin` (`admin.html` + `src/admin/`), trang đăng nhập riêng `/admin/login`, phiên đăng nhập riêng |
 | API | `server.js` + `server/routes/*`, chạy trong Vercel Function `api/index.js` |
 | Database | Supabase PostgreSQL. Route vẫn viết theo API kiểu D1 (`env.DB.prepare(...)`), lớp `server/platform/pg-d1.js` dịch sang Postgres |
 | Ảnh sản phẩm | Supabase Storage (bucket `media`), phục vụ qua `/api/media/<key>` |
@@ -23,10 +24,11 @@ npm run dev                   # http://localhost:3333 — tự khởi động l�
 npm run watch                 # (terminal khác) build lại giao diện khi sửa src/, styles/
 ```
 
-Tạo tài khoản quản trị: đăng ký trên site, rồi:
+Tạo tài khoản quản trị: đăng ký trên site, rồi chạy lệnh dưới. Sau đó đăng nhập tại `/admin`.
 
 ```bash
 npm run admin -- email@cua-ban.vn
+npm run reset-password -- email@cua-ban.vn   # quên mật khẩu: tạo mật khẩu mới
 ```
 
 Các lệnh khác:
@@ -68,6 +70,11 @@ Các lệnh khác:
 Đặt `PROD_URL`, `PROD_ADMIN_EMAIL`, `PROD_ADMIN_PASSWORD` trong `.env.local`, đổi `DATABASE_URL` sang Supabase rồi chạy
 `npm run db:pull`. Export không chứa mật khẩu, nên mọi tài khoản được đặt mật khẩu `LOCAL_USER_PASSWORD`.
 Hãy báo khách đổi mật khẩu, hoặc chỉ chuyển dữ liệu khi chưa có khách thật.
+
+## Đường dẫn
+- Trang bán hàng: `/`, `/danh-muc/<slug>`, `/san-pham/<id>`, `/gio-hang`, `/kich-hoat?code=`…
+- Link cũ dạng `/#/...` (đã chia sẻ, **mã QR đã in trên túi gạo**) tự chuyển sang đường dẫn mới.
+- `/quan-tri` cũ tự chuyển sang `/admin`.
 
 ## Khác biệt so với bản Nexrall
 - Không còn "chủ app" của Nexrall: quyền quản trị là `app_users.role = 'admin'`.

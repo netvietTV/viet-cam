@@ -20,7 +20,7 @@ export function ProductCard({ product }: ProductCardProps) {
     [],
   );
 
-  const href = '#/san-pham/' + encodeURIComponent(product.id);
+  const href = '/san-pham/' + encodeURIComponent(product.id);
   const price = product.finalPrice !== undefined ? product.finalPrice : product.price;
   const off = Number(product.discountPercent) || 0;
   const old = Number(product.priceOld) > Number(price) ? product.priceOld : 0;

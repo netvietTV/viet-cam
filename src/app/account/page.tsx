@@ -3,16 +3,16 @@ import { useStore } from '../../hooks/use-store.ts';
 import { getSession, login, logout, signup, subscribeSession } from '../../features/auth/store.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { initials, refreshApp } from '../../lib/format.ts';
+import { initials, navigate, refreshApp } from '../../lib/format.ts';
 import { BrandFull } from '../../components/brand-logo.tsx';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import type { PageProps, PublicUser } from '../../types/index.ts';
 
-/** After login/signup: navigate once. If the target hash is already current, force a re-render. */
+/** Sau khi đăng nhập/đăng ký: chuyển trang một lần (cùng trang → navigate() tự tải lại nội dung). */
 function afterAuth(next: string): void {
-  const target = next ? '#' + next : '#/tai-khoan';
-  if (location.hash === target) refreshApp();
-  else location.hash = target;
+  // Chỉ nhận đường dẫn nội bộ của trang bán hàng — không cho ?next= dẫn ra ngoài.
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/tai-khoan';
+  navigate(target);
 }
 
 function LoginForm({ next, onSwitch }: { next: string; onSwitch: () => void }) {
@@ -212,12 +212,12 @@ function AuthCard({ initialTab, next }: { initialTab: string; next: string }) {
           </div>
 
           <div className="divider-text">hoặc</div>
-          <a className="btn btn-ghost btn-block" href="#/affiliate">
+          <a className="btn btn-ghost btn-block" href="/affiliate">
             <Icon name="users" size={16} /> Tham gia KOC / Cộng tác viên
           </a>
           <p className="tiny muted center">
             Bằng việc tiếp tục, bạn đồng ý với{' '}
-            <a href="#/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
+            <a href="/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
               điều khoản sử dụng
             </a>{' '}
             của Việt Cam.
@@ -232,13 +232,13 @@ function AccountPanel({ user }: { user: PublicUser }) {
   const onLogout = () => {
     logout();
     toast('Đã đăng xuất', '');
-    location.hash = '#/';
+    navigate('/');
   };
 
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>Tài khoản</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>Tài khoản</span>
       </nav>
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
@@ -258,19 +258,19 @@ function AccountPanel({ user }: { user: PublicUser }) {
           <section className="card pad" style={{ display: 'grid', gap: 10 }}>
             <b style={{ fontSize: 15 }}>Mua sắm của tôi</b>
             <div className="grid-3">
-              <a className="cat-tile" href="#/don-hang">
+              <a className="cat-tile" href="/don-hang">
                 <span className="ico" style={{ background: '#fde9e7', color: 'var(--red)' }}>
                   <Icon name="package" size={20} />
                 </span>
                 <span>Đơn hàng</span>
               </a>
-              <a className="cat-tile" href="#/gio-hang">
+              <a className="cat-tile" href="/gio-hang">
                 <span className="ico" style={{ background: 'var(--blue-50)', color: 'var(--blue)' }}>
                   <Icon name="shopping-cart" size={20} />
                 </span>
                 <span>Giỏ hàng</span>
               </a>
-              <a className="cat-tile" href="#/affiliate">
+              <a className="cat-tile" href="/affiliate">
                 <span className="ico" style={{ background: 'var(--green-50)', color: 'var(--green)' }}>
                   <Icon name="trending-up" size={20} />
                 </span>
@@ -286,10 +286,10 @@ function AccountPanel({ user }: { user: PublicUser }) {
               {BRAND.workHours}
             </p>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <a className="btn btn-ghost btn-sm" href="#/trang/tro-giup">
+              <a className="btn btn-ghost btn-sm" href="/trang/tro-giup">
                 Trung tâm trợ giúp
               </a>
-              <a className="btn btn-ghost btn-sm" href="#/trang/doi-tra">
+              <a className="btn btn-ghost btn-sm" href="/trang/doi-tra">
                 Chính sách đổi trả
               </a>
             </div>
@@ -304,7 +304,7 @@ function AccountPanel({ user }: { user: PublicUser }) {
                 <p className="tiny muted">Mã giới thiệu của bạn</p>
                 <div className="refbox">
                   <code>{user.refCode}</code>
-                  <a className="btn btn-sm" href="#/affiliate">
+                  <a className="btn btn-sm" href="/affiliate">
                     Dashboard
                   </a>
                 </div>
@@ -315,7 +315,7 @@ function AccountPanel({ user }: { user: PublicUser }) {
             ) : (
               <>
                 <p className="tiny muted">Chia sẻ link sản phẩm và nhận hoa hồng tới 12% mỗi đơn hàng thành công.</p>
-                <a className="btn btn-block" href="#/affiliate">
+                <a className="btn btn-block" href="/affiliate">
                   Đăng ký ngay
                 </a>
               </>

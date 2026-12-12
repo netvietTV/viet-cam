@@ -1,19 +1,18 @@
-// Route table — the same URL surface as the pre-migration hash router, expressed as
-// App-Router-style page modules (src/app/<segment>/page.tsx).
+// Bảng route của trang bán hàng (đường dẫn thật, không còn "#"), mỗi trang một module
+// src/app/<segment>/page.tsx. Khu quản trị là ứng dụng riêng ở /admin (src/admin/).
 //
-//   #/                      → app/page.tsx           (home)
-//   #/danh-muc/:category    → app/catalog/page.tsx
-//   #/tim-kiem?q=           → app/catalog/page.tsx
-//   #/flash-sale            → app/catalog/page.tsx
-//   #/san-pham/:id          → app/product/page.tsx
-//   #/gio-hang              → app/cart/page.tsx
-//   #/thanh-toan            → app/checkout/page.tsx
-//   #/don-hang[/:code]      → app/orders/page.tsx
-//   #/tai-khoan             → app/account/page.tsx
-//   #/dang-nhap, #/dang-ky  → app/account/page.tsx
-//   #/affiliate             → app/affiliate/page.tsx
-//   #/quan-tri              → app/admin/page.tsx
-//   #/trang/:slug           → app/info/page.tsx
+//   /                      → app/page.tsx           (home)
+//   /danh-muc/:category    → app/catalog/page.tsx
+//   /tim-kiem?q=           → app/catalog/page.tsx
+//   /flash-sale            → app/catalog/page.tsx
+//   /san-pham/:id          → app/product/page.tsx
+//   /gio-hang              → app/cart/page.tsx
+//   /thanh-toan            → app/checkout/page.tsx
+//   /don-hang[/:code]      → app/orders/page.tsx
+//   /tai-khoan             → app/account/page.tsx
+//   /dang-nhap, /dang-ky  → app/account/page.tsx
+//   /affiliate             → app/affiliate/page.tsx
+//   /trang/:slug           → app/info/page.tsx
 //   anything else           → app/not-found.tsx
 
 import HomePage from './page.tsx';
@@ -24,11 +23,10 @@ import CheckoutPage from './checkout/page.tsx';
 import OrdersPage from './orders/page.tsx';
 import AccountPage from './account/page.tsx';
 import AffiliatePage from './affiliate/page.tsx';
-import AdminPage from './admin/page.tsx';
 import ActivatePage from './activate/page.tsx';
 import InfoPage from './info/page.tsx';
 import NotFoundPage from './not-found.tsx';
-import type { RouteInfo } from '../hooks/use-hash-route.ts';
+import type { RouteInfo } from '../lib/router.ts';
 import type { PageProps, RouteParams } from '../types/index.ts';
 
 interface RouteDef {
@@ -63,7 +61,6 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/dang-nhap$/, page: AccountPage, params: () => ({ tab: 'login' }) },
   { pattern: /^\/dang-ky$/, page: AccountPage, params: () => ({ tab: 'signup' }) },
   { pattern: /^\/affiliate$/, page: AffiliatePage, params: () => ({}) },
-  { pattern: /^\/quan-tri$/, page: AdminPage, params: () => ({}) },
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
   {
     pattern: /^\/trang\/([^/]+)$/,

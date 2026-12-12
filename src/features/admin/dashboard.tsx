@@ -160,7 +160,7 @@ export function DashboardModule() {
         <section className="adm-panel">
           <div className="adm-panel-head">
             <h2>Chương trình bảo hiểm</h2>
-            <a className="tiny bold" href="#/quan-tri?m=chuong-trinh" style={{ color: 'var(--blue)' }}>Quản lý →</a>
+            <a className="tiny bold" href="/admin/chuong-trinh" style={{ color: 'var(--blue)' }}>Quản lý →</a>
           </div>
           <div className="adm-panel-body" style={{ display: 'grid', gap: 14 }}>
             {program ? (
@@ -205,7 +205,7 @@ export function DashboardModule() {
         <section className="adm-panel">
           <div className="adm-panel-head">
             <h2>Đơn hàng gần đây</h2>
-            <a className="tiny bold" href="#/quan-tri?m=don-hang" style={{ color: 'var(--blue)' }}>Xem tất cả →</a>
+            <a className="tiny bold" href="/admin/don-hang" style={{ color: 'var(--blue)' }}>Xem tất cả →</a>
           </div>
           <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
             <table className="tbl">
@@ -256,19 +256,19 @@ export function DashboardModule() {
           </div>
           <div className="adm-panel-body" style={{ display: 'grid', gap: 12 }}>
             <div className="adm-list">
-              <a className="adm-list-row" href="#/quan-tri?m=don-hang&status=pending">
+              <a className="adm-list-row" href="/admin/don-hang?status=pending">
                 <span>Đơn chờ xác nhận</span>
                 <b>{overview.pending}</b>
               </a>
-              <a className="adm-list-row" href="#/quan-tri?m=van-chuyen">
+              <a className="adm-list-row" href="/admin/van-chuyen">
                 <span>Đơn chưa tạo vận đơn</span>
                 <b>{overview.pendingShipments}</b>
               </a>
-              <a className="adm-list-row" href="#/quan-tri?m=phi-bao-hiem&status=pending">
+              <a className="adm-list-row" href="/admin/phi-bao-hiem?status=pending">
                 <span>Phí bảo hiểm chờ thanh toán</span>
                 <b>{money(overview.policies.premium)}</b>
               </a>
-              <a className="adm-list-row" href="#/quan-tri?m=ton-kho">
+              <a className="adm-list-row" href="/admin/ton-kho">
                 <span>Sản phẩm sắp hết hàng</span>
                 <b>{overview.lowStock.length}</b>
               </a>
@@ -308,7 +308,7 @@ export function DashboardModule() {
         <section className="adm-panel">
           <div className="adm-panel-head">
             <h2>Tồn kho cần nhập thêm</h2>
-            <a className="tiny bold" href="#/quan-tri?m=ton-kho" style={{ color: 'var(--blue)' }}>Nhập kho →</a>
+            <a className="tiny bold" href="/admin/ton-kho" style={{ color: 'var(--blue)' }}>Nhập kho →</a>
           </div>
           <div className="adm-panel-body">
             <div className="adm-list">

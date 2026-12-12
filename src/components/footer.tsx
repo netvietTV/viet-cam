@@ -35,22 +35,22 @@ export function Footer() {
             <h4>Mua gạo</h4>
             <ul>
               <li>
-                <a href="#/danh-muc/gao-dac-san">Gạo đặc sản</a>
+                <a href="/danh-muc/gao-dac-san">Gạo đặc sản</a>
               </li>
               <li>
-                <a href="#/danh-muc/gao-hang-ngay">Gạo hàng ngày</a>
+                <a href="/danh-muc/gao-hang-ngay">Gạo hàng ngày</a>
               </li>
               <li>
-                <a href="#/danh-muc/gao-lut-gao-mam">Gạo lứt &amp; Gạo mầm</a>
+                <a href="/danh-muc/gao-lut-gao-mam">Gạo lứt &amp; Gạo mầm</a>
               </li>
               <li>
-                <a href="#/danh-muc/gao-nep">Gạo nếp</a>
+                <a href="/danh-muc/gao-nep">Gạo nếp</a>
               </li>
               <li>
-                <a href="#/danh-muc/combo-tiet-kiem">Combo tiết kiệm</a>
+                <a href="/danh-muc/combo-tiet-kiem">Combo tiết kiệm</a>
               </li>
               <li>
-                <a href="#/flash-sale">Flash Sale hôm nay</a>
+                <a href="/flash-sale">Flash Sale hôm nay</a>
               </li>
             </ul>
           </div>
@@ -59,22 +59,22 @@ export function Footer() {
             <h4>Hỗ trợ</h4>
             <ul>
               <li>
-                <a href="#/trang/tro-giup">Trung tâm trợ giúp</a>
+                <a href="/trang/tro-giup">Trung tâm trợ giúp</a>
               </li>
               <li>
-                <a href="#/trang/lien-he">Liên hệ &amp; địa chỉ</a>
+                <a href="/trang/lien-he">Liên hệ &amp; địa chỉ</a>
               </li>
               <li>
-                <a href="#/don-hang">Tra cứu đơn hàng</a>
+                <a href="/don-hang">Tra cứu đơn hàng</a>
               </li>
               <li>
-                <a href="#/trang/van-chuyen">Chính sách vận chuyển</a>
+                <a href="/trang/van-chuyen">Chính sách vận chuyển</a>
               </li>
               <li>
-                <a href="#/trang/doi-tra">Đổi trả &amp; hoàn tiền</a>
+                <a href="/trang/doi-tra">Đổi trả &amp; hoàn tiền</a>
               </li>
               <li>
-                <a href="#/trang/bao-mat">Bảo mật thông tin</a>
+                <a href="/trang/bao-mat">Bảo mật thông tin</a>
               </li>
             </ul>
           </div>
@@ -83,19 +83,16 @@ export function Footer() {
             <h4>Về Việt Cam</h4>
             <ul>
               <li>
-                <a href="#/trang/ve-chung-toi">Giới thiệu</a>
+                <a href="/trang/ve-chung-toi">Giới thiệu</a>
               </li>
               <li>
-                <a href="#/trang/chuong-trinh-bao-hiem">Chương trình quyền lợi bảo hiểm</a>
+                <a href="/trang/chuong-trinh-bao-hiem">Chương trình quyền lợi bảo hiểm</a>
               </li>
               <li>
-                <a href="#/affiliate">Chương trình KOC</a>
+                <a href="/affiliate">Chương trình KOC</a>
               </li>
               <li>
-                <a href="#/trang/dieu-khoan">Điều khoản sử dụng</a>
-              </li>
-              <li>
-                <a href="#/quan-tri">Quản trị cửa hàng</a>
+                <a href="/trang/dieu-khoan">Điều khoản sử dụng</a>
               </li>
             </ul>
           </div>

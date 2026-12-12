@@ -260,7 +260,7 @@ export function ProgramsModule() {
                 <button className="btn btn-ghost btn-sm" type="button" data-edit-program={program.id} onClick={() => setModal({ program })}>
                   Sửa
                 </button>
-                <a className="btn btn-ghost btn-sm" href="#/quan-tri?m=qr">
+                <a className="btn btn-ghost btn-sm" href="/admin/qr">
                   <Icon name="qr-code" size={15} /> QR / suất
                 </a>
               </div>

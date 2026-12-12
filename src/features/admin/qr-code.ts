@@ -40,5 +40,5 @@ export function qrSvg(text: string, cellSize = 4, margin = 2): string {
 }
 
 export function activationUrl(token: string): string {
-  return location.origin + '/#/kich-hoat?code=' + encodeURIComponent(token);
+  return location.origin + '/kich-hoat?code=' + encodeURIComponent(token);
 }

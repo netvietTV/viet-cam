@@ -90,7 +90,7 @@ export default function ActivatePage({ query }: PageProps) {
   return (
     <div className="container page" style={{ maxWidth: 640 }}>
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>Kích hoạt quyền lợi bảo hiểm</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>Kích hoạt quyền lợi bảo hiểm</span>
       </nav>
 
       <div className="card pad" style={{ display: 'grid', gap: 14 }}>

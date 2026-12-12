@@ -52,10 +52,10 @@ function Hero({ signedIn }: { signedIn: boolean }) {
       </div>
       {signedIn ? null : (
         <div style={{ marginTop: 20, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <a className="btn btn-lg" href={'#/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
+          <a className="btn btn-lg" href={'/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
             Đăng nhập để tham gia
           </a>
-          <a className="btn btn-ghost btn-lg" href={'#/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
+          <a className="btn btn-ghost btn-lg" href={'/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
             Tạo tài khoản miễn phí
           </a>
         </div>
@@ -225,7 +225,7 @@ function Dashboard({ me }: { me: AffiliateMe }) {
   return (
     <div className="container page">
       <nav className="breadcrumb">
-        <a href="#/">Trang chủ</a> <span>/</span> <span>KOC &amp; Affiliate</span>
+        <a href="/">Trang chủ</a> <span>/</span> <span>KOC &amp; Affiliate</span>
       </nav>
 
       <div className="page-head">
@@ -278,13 +278,13 @@ function Dashboard({ me }: { me: AffiliateMe }) {
       <section className="section">
         <div className="section-head">
           <h2>Sản phẩm nên đẩy</h2>
-          <a className="link" href="#/danh-muc/all">
+          <a className="link" href="/danh-muc/all">
             Tất cả sản phẩm
           </a>
         </div>
         <div className="link-grid">
           {featured.map((product) => {
-            const url = origin + '/?ref=' + refCode + '#/san-pham/' + product.id;
+            const url = origin + '/?ref=' + refCode + '/san-pham/' + product.id;
             return (
               <div className="link-item" key={product.id}>
                 <img src={product.thumb} alt={product.name} width={46} height={46} loading="lazy" />
