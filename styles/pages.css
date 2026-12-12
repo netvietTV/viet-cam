@@ -893,3 +893,28 @@ table.tbl tr:last-child td { border-bottom: 0; }
   .ip-related-grid { grid-template-columns: 1fr; }
   .ip-help { padding: 22px; }
 }
+
+/* ---------- Thanh mua cố định trên điện thoại (trang sản phẩm) ---------- */
+.pd-buybar { display: none; }
+@media (max-width: 860px) {
+  .pd-buybar {
+    display: flex; align-items: center; gap: 10px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 130;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(23, 32, 47, 0.10);
+    transform: translateY(110%); transition: transform .22s ease; visibility: hidden;
+  }
+  .pd-buybar.show { transform: none; visibility: visible; }
+  .pd-buybar img { flex: 0 0 44px; width: 44px; height: 44px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+  .pd-buybar-price { flex: 1; min-width: 0; line-height: 1.2; }
+  .pd-buybar-price b { display: block; color: var(--brand); font-size: 17px; font-weight: 800; }
+  .pd-buybar-price b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 1px; }
+  .pd-buybar-price span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-buybar .btn { height: 44px; border-radius: 12px; }
+  .pd-buybar-add { width: 46px; padding: 0; justify-content: center; }
+  .pd-buybar-buy { padding: 0 18px; font-weight: 700; white-space: nowrap; }
+  /* Nút bảo hiểm nổi + chân trang nhường chỗ cho thanh mua */
+  body.has-buybar .ins-fab { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body.has-buybar .site-footer { padding-bottom: 72px; }
+}
+@media print { .pd-buybar { display: none !important; } }

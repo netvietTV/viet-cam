@@ -143,11 +143,30 @@ function robots(origin) {
 
 async function sitemap(env, origin) {
   const now = nowSeconds();
+  // Database lỗi tạm thời (hết kết nối, khởi động nguội) không được làm sitemap trả 503: Google sẽ báo
+  // "Không thể đọc sơ đồ trang web". Mỗi truy vấn thử lại 1 lần; vẫn lỗi thì bỏ phần đó, các trang cố định
+  // (trang chủ, trang thông tin…) vẫn có, và CDN chỉ giữ bản thiếu này 60 giây.
+  let partial = false;
+  const query = async (sql, ...binds) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const stmt = env.DB.prepare(sql);
+        return await (binds.length ? stmt.bind(...binds) : stmt).all();
+      } catch (error) {
+        if (attempt === 1) {
+          partial = true;
+          console.error('[seo] sitemap: ' + String((error && error.message) || error));
+          return { results: [] };
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+  };
   const [products, categories, posts, postCats] = await Promise.all([
-    env.DB.prepare('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC').all(),
-    env.DB.prepare('SELECT slug FROM categories ORDER BY sort_order ASC').all(),
-    env.DB.prepare(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`).bind(now).all(),
-    env.DB.prepare(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`).bind(now).all(),
+    query('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC'),
+    query('SELECT slug FROM categories ORDER BY sort_order ASC'),
+    query(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`, now),
+    query(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`, now),
   ]);
   const entries = [];
   const add = (path, { lastmod, priority, changefreq, image, imageTitle } = {}) => {
@@ -178,7 +197,7 @@ async function sitemap(env, origin) {
     entries.join('\n') +
     '\n</urlset>\n';
   return new Response(xml, {
-    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=600, stale-while-revalidate=86400' },
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=' + (partial ? 60 : 600) + ', stale-while-revalidate=86400' },
   });
 }
 

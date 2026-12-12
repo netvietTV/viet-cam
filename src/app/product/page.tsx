@@ -27,6 +27,20 @@ export default function ProductPage({ params }: PageProps) {
   const [rating, setRating] = React.useState(5);
   const [reviewText, setReviewText] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
+  // Thanh mua cố định (điện thoại): hiện khi khối nút "Thêm vào giỏ / Mua ngay" đã cuộn khỏi màn hình.
+  const actionsRef = React.useRef<HTMLDivElement | null>(null);
+  const [buyBar, setBuyBar] = React.useState(false);
+  React.useEffect(() => {
+    const el = actionsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setBuyBar(!entry.isIntersecting), { threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [data]);
+  React.useEffect(() => {
+    document.body.classList.toggle('has-buybar', buyBar);
+    return () => document.body.classList.remove('has-buybar');
+  }, [buyBar]);
 
   React.useEffect(() => {
     if (!data || !data.product) return;
@@ -179,11 +193,11 @@ export default function ProductPage({ params }: PageProps) {
               </span>
               <span className="row" style={{ gap: 5 }}>
                 <Icon name="rotate-ccw" size={15} style={{ color: 'var(--blue)' }} />
-                Đổi trả 30 ngày
+                Đổi trả 7 ngày
               </span>
               <span className="row" style={{ gap: 5 }}>
-                <Icon name="shield-check" size={15} style={{ color: 'var(--blue)' }} />
-                Bảo hành 12 tháng
+                <Icon name="package-check" size={15} style={{ color: 'var(--blue)' }} />
+                Kiểm tra khi nhận
               </span>
             </div>
           </div>
@@ -213,7 +227,7 @@ export default function ProductPage({ params }: PageProps) {
             <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + (product.weightKg ? ' túi' : ' sản phẩm') : 'Tạm hết hàng'}</span>
           </div>
 
-          <div className="pd-actions">
+          <div className="pd-actions" ref={actionsRef}>
             <button className="btn btn-outline btn-lg" type="button" id="pd-add" disabled={stock <= 0} onClick={() => add(false)}>
               <Icon name="shopping-cart" size={17} />
               Thêm vào giỏ
@@ -221,6 +235,26 @@ export default function ProductPage({ params }: PageProps) {
             <button className="btn btn-lg" type="button" id="pd-buy" disabled={stock <= 0} onClick={() => add(true)}>
               Mua ngay
             </button>
+          </div>
+
+          <div className={'pd-buybar' + (buyBar ? ' show' : '')} aria-hidden={!buyBar}>
+            <img src={product.thumb} alt="" width={44} height={44} />
+            <div className="pd-buybar-price">
+              <b>{money(product.pricePerKg || price)}{product.pricePerKg ? <small>/kg</small> : null}</b>
+              <span>{product.pricePerKg ? money(price) + ' · túi ' + kgLabel(product.weightKg) : qty > 1 ? 'SL: ' + qty : product.name}</span>
+            </div>
+            {stock > 0 ? (
+              <>
+                <button className="btn btn-outline pd-buybar-add" type="button" aria-label="Thêm vào giỏ" tabIndex={buyBar ? 0 : -1} onClick={() => add(false)}>
+                  <Icon name="shopping-cart" size={19} />
+                </button>
+                <button className="btn pd-buybar-buy" type="button" tabIndex={buyBar ? 0 : -1} onClick={() => add(true)}>
+                  Mua ngay
+                </button>
+              </>
+            ) : (
+              <button className="btn pd-buybar-buy" type="button" disabled>Tạm hết hàng</button>
+            )}
           </div>
 
           <div className="shop-card">
