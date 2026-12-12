@@ -17,7 +17,13 @@ function notFound() {
 }
 
 export async function handle(request, env) {
-  await migrate(env);
+  try {
+    await migrate(env);
+  } catch (error) {
+    // Không kết nối/khởi tạo được database: ném tiếp để api/index.js trả mã lỗi.
+    console.error('[api] migrate thất bại: ' + String((error && error.message) || error));
+    throw error;
+  }
 
   const url = new URL(request.url);
 

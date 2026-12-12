@@ -40,7 +40,9 @@ async function run(request) {
     return await server.handle(request, env);
   } catch (error) {
     console.error('[api] lỗi chưa xử lý:', error);
-    return Response.json({ error: 'Đã có lỗi xảy ra, vui lòng thử lại' }, { status: 500 });
+    // Chỉ trả mã lỗi (ENOTFOUND, 28P01…) — không lộ chuỗi kết nối hay chi tiết hệ thống.
+    const code = (error && (error.code || error.errno)) || 'UNKNOWN';
+    return Response.json({ error: 'Đã có lỗi xảy ra, vui lòng thử lại', code: String(code).slice(0, 40) }, { status: 500 });
   }
 }
 
