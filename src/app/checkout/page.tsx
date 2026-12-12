@@ -18,6 +18,7 @@ import {
 } from '../../constants/index.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
+import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
 
 export default function CheckoutPage() {
   const session = useStore(subscribeSession, getSession);
@@ -26,6 +27,9 @@ export default function CheckoutPage() {
   // Snapshot the cart once: placing the order clears the store, and re-reading it on every
   // render would flash the empty-cart screen before navigation happens.
   const [items] = React.useState(() => getCart());
+  React.useEffect(() => {
+    trackBeginCheckout(items.map((item) => ({ item_id: item.id, item_name: item.name, price: item.price, quantity: item.qty })));
+  }, []);
 
   const [form, setForm] = React.useState(() => ({
     name: (user && user.name) || '',
@@ -155,6 +159,7 @@ export default function CheckoutPage() {
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
       });
+      trackPurchase(data.order, items.map((item) => ({ item_id: item.id, item_name: item.name, price: item.price, quantity: item.qty })));
       clearCart();
       toast('Đặt hàng thành công! Mã đơn ' + data.order.code, 'ok');
       navigate('/don-hang/' + encodeURIComponent(data.order.code));

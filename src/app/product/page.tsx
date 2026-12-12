@@ -4,6 +4,7 @@ import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { setSeo } from '../../lib/seo.ts';
+import { trackViewItem } from '../../lib/analytics.ts';
 import { useStore } from '../../hooks/use-store.ts';
 import { submitReview as submitReviewApi, fetchProduct } from '../../services/catalog.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
@@ -51,6 +52,7 @@ export default function ProductPage({ params }: PageProps) {
       image: p.thumb,
       type: 'product',
     });
+    trackViewItem({ item_id: String(p.id), item_name: p.name, price: Number(p.finalPrice) || 0, quantity: 1 });
   }, [data]);
 
   if (loading && !data) return <LoadingRow text="Đang tải…" />;

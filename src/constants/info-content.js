@@ -275,6 +275,7 @@ export const INFO_PAGES = {
       { icon: 'ban', h: 'Chúng tôi không bán dữ liệu', p: 'Thông tin khách hàng không được chia sẻ cho bên thứ ba ngoài đơn vị vận chuyển (chỉ gồm tên, số điện thoại và địa chỉ giao hàng) và đơn vị bảo hiểm trong phạm vi hồ sơ quyền lợi bạn đăng ký.' },
       { icon: 'shield-check', h: 'Dữ liệu quyền lợi bảo hiểm', p: 'Thông tin khai báo để nhận quyền lợi bảo hiểm là dữ liệu nhạy cảm: chỉ nhân sự xử lý hồ sơ được truy cập, không dùng cho quảng cáo và không gửi sang nền tảng quảng cáo.' },
       { icon: 'user-cog', h: 'Quyền của bạn', p: 'Bạn có thể yêu cầu xem, chỉnh sửa hoặc xoá dữ liệu cá nhân bằng cách liên hệ Việt Cam. Yêu cầu được xử lý trong 7 ngày làm việc.' },
+      { icon: 'bar-chart-3', h: 'Thống kê truy cập', p: 'Website dùng Google Analytics và Google Tag Manager (Google LLC) để thống kê lượt truy cập và hành vi mua hàng ẩn danh: trang đã xem, sản phẩm đã xem, thêm vào giỏ, đơn hàng hoàn tất (mã đơn, giá trị). Việt Cam không gửi họ tên, số điện thoại, email hay địa chỉ của bạn cho Google. Bạn có thể chặn bằng trình chặn quảng cáo hoặc tiện ích Google Analytics Opt-out mà không ảnh hưởng đến việc mua hàng.' },
       { icon: 'credit-card', h: 'Thanh toán', p: 'Việt Cam không lưu số thẻ. Mọi giao dịch qua cổng thanh toán được xử lý bởi đơn vị đạt chuẩn PCI DSS và xác thực 3D Secure khi cổng được kích hoạt.' },
     ],
   },

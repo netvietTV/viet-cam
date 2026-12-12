@@ -4,6 +4,7 @@
 
 import { STORAGE_KEYS } from '../../constants/index.ts';
 import type { CartItem } from '../../types/index.ts';
+import { trackAddToCart } from '../../lib/analytics.ts';
 
 const listeners = new Set<() => void>();
 
@@ -73,6 +74,7 @@ export function addToCart(product: CartProductInput, qty = 1): void {
   const id = String(product.id);
   const limit = Number(product.stock) || 99;
   const price = Number(product.finalPrice || product.price) || 0;
+  trackAddToCart({ item_id: id, item_name: product.name || id, price, quantity: qty });
   const existing = items.find((item) => item.id === id);
 
   if (existing) {
