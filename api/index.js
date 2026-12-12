@@ -16,6 +16,21 @@ function load() {
   return modules;
 }
 
+/** Mô tả chuỗi DATABASE_URL để chẩn đoán lỗi kết nối — chỉ tên máy chủ/cổng, KHÔNG BAO GIỜ trả mật khẩu. */
+function describeDatabaseUrl(raw) {
+  const value = String(raw || '');
+  const info = { quoted: /^\s*["']|["']\s*$/.test(value), spaces: value !== value.trim() };
+  try {
+    const parsed = new URL(value.trim().replace(/^["']|["']$/g, ''));
+    info.valid = true;
+    info.host = parsed.hostname || '(trống)';
+    info.port = parsed.port || '(mặc định)';
+  } catch (_) {
+    info.valid = false; // thường do mật khẩu có ký tự @ # / ? % chưa mã hoá
+  }
+  return info;
+}
+
 const errorText = (error) => String((error && (error.stack || error.message)) || error).slice(0, 600);
 
 async function run(request) {
@@ -41,8 +56,10 @@ async function run(request) {
   } catch (error) {
     console.error('[api] lỗi chưa xử lý:', error);
     // Chỉ trả mã lỗi (ENOTFOUND, 28P01…) — không lộ chuỗi kết nối hay chi tiết hệ thống.
-    const code = (error && (error.code || error.errno)) || 'UNKNOWN';
-    return Response.json({ error: 'Đã có lỗi xảy ra, vui lòng thử lại', code: String(code).slice(0, 40) }, { status: 500 });
+    const code = String((error && (error.code || error.errno)) || 'UNKNOWN').slice(0, 40);
+    const body = { error: 'Đã có lỗi xảy ra, vui lòng thử lại', code };
+    if (/^(ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|CONNECT_TIMEOUT)$/.test(code)) body.database = describeDatabaseUrl(process.env.DATABASE_URL);
+    return Response.json(body, { status: 500 });
   }
 }
 
