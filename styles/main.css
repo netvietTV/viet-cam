@@ -395,11 +395,21 @@ main { min-height: 60vh; padding-bottom: 56px; }
 @media (min-width: 640px) { .container { padding: 0 20px; } }
 
 @media (max-width: 1023px) {
+  /* Màn vừa: bớt link phụ trên thanh trên cùng để không đè lên hotline/tài khoản */
+  .topbar-links li:nth-child(2), .topbar-links li:nth-child(4) { display: none; }
   .grid-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .footer-top { grid-template-columns: 1fr 1fr 1fr; }
 }
 
 @media (max-width: 860px) {
+  /* Điện thoại & máy tính bảng: chỉ giữ hotline + tài khoản (các link còn lại có ở chân trang) */
+  .topbar-links { display: none; }
+  .topbar .container { justify-content: space-between; }
+  .topbar-right { flex: 1; min-width: 0; justify-content: space-between; }
+  .topbar-right > .topbar-divider { display: none; }
+  .topbar-user { min-width: 0; }
+  .topbar-user .tb-opt { display: none; }
+  .topbar-name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .header-inner { grid-template-columns: auto 1fr; gap: 12px; }
   .search-wrap { grid-column: 1 / -1; grid-row: 2; }
   .search-hints { display: none; }
@@ -414,16 +424,7 @@ main { min-height: 60vh; padding-bottom: 56px; }
   .container { padding: 0 12px; }
   .topbar .container { height: 32px; font-size: 11.5px; gap: 8px; }
   .topbar-links { gap: 12px; }
-  .topbar-links li:nth-child(2) { display: none; }
   .topbar-right { gap: 10px; }
-  /* Điện thoại: chỉ giữ hotline + tài khoản (các link còn lại có ở chân trang) */
-  .topbar-links { display: none; }
-  .topbar .container { justify-content: space-between; }
-  .topbar-right { flex: 1; min-width: 0; justify-content: space-between; }
-  .topbar-right > .topbar-divider { display: none; }
-  .topbar-user { min-width: 0; }
-  .topbar-user .tb-opt { display: none; }
-  .topbar-name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .catnav a { padding: 10px 10px; font-size: 13px; }
   .grid-products, .grid-products.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }

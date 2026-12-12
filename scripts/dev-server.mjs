@@ -71,7 +71,7 @@ function serveStatic(req, res, url) {
   fs.createReadStream(file).pipe(res);
 }
 
-http
+const server = http
   .createServer(async (req, res) => {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:' + port));
     try {
@@ -84,3 +84,8 @@ http
     }
   })
   .listen(port, () => console.log('[dev] Việt Cam chạy tại http://localhost:' + port));
+
+// Giữ kết nối keep-alive lâu hơn client (mặc định Node đóng sau 5s đúng lúc fetch đang tái dùng
+// kết nối → lỗi "fetch failed / ECONNRESET" ngẫu nhiên khi chạy smoke test hoặc script).
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
