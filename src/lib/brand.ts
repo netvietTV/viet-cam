@@ -1,15 +1,15 @@
 // Nhận diện thương hiệu VIỆT CAM — dùng file logo CHÍNH THỨC do chủ thương hiệu cung cấp:
 // mark kim cương vàng + lá xanh, wordmark "VIET CAM", tagline Agri · Real Estate · Global Trade.
 //
-// File gốc là một khối vuông 4044×4044 trên nền trắng. Ở kích thước nhỏ (header, thẻ shop) chỉ
+// File public/images/logo.png (1024×1024, thu từ bản gốc 4044×4044) trên nền trắng. Ở kích thước nhỏ (header, thẻ shop) chỉ
 // dùng phần MARK, cắt bằng CSS trong `.vc-mark` (styles/main.css) theo toạ độ đo trực tiếp từ
 // file gốc; wordmark render bằng chữ nên luôn sắc nét ở mọi kích thước.
-// Đổi logo: thay LOGO_URL. Đổi vùng crop: sửa `.vc-mark` trong styles/main.css.
+// Đổi logo: thay file public/images/logo.png (giữ bố cục vuông như bản gốc). Đổi vùng crop: sửa `.vc-mark` trong styles/main.css.
 export const LOGO_URL =
-  'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9e865797-6233-4358-b1a2-c9d1c5c9edfb/bb82a2fa-b78f-43b1-bae7-5d26114a3248.png';
+  '/images/logo.png';
 
 /** Kích thước file logo gốc — khai báo cho <img> để trang không nhảy layout khi ảnh tải. */
-export const LOGO_RATIO = { width: 4044, height: 4044 } as const;
+export const LOGO_RATIO = { width: 1024, height: 1024 } as const;
 
 export const BRAND = {
   name: 'Việt Cam',

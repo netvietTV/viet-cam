@@ -40,6 +40,9 @@ export function mapProduct(row) {
     reviewCount: row.review_count || 0,
     stock: row.stock || 0,
     active: row.active !== 0,
+    // Bán theo túi; giá/kg chỉ để khách so sánh (làm tròn tới đồng). Chưa khai báo khối lượng → null.
+    weightKg: Number(row.weight_kg) > 0 ? Number(row.weight_kg) : null,
+    pricePerKg: Number(row.weight_kg) > 0 ? Math.round(finalPrice / Number(row.weight_kg)) : null,
   };
 }
 

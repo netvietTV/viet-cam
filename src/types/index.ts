@@ -21,6 +21,9 @@ export interface Product {
   isFlash: boolean;
   finalPrice: number;
   discountPercent: number;
+  /** Khối lượng tịnh mỗi túi (kg) và giá quy đổi /kg — null nếu sản phẩm chưa khai báo khối lượng. */
+  weightKg?: number | null;
+  pricePerKg?: number | null;
   thumb: string;
   images: string[];
   badge: string;

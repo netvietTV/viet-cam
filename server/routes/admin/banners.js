@@ -26,6 +26,7 @@ function cleanImage(value) {
   const src = cleanText(value, 500);
   if (!src) return '';
   if (src.startsWith('/api/media/')) return src;
+  if (/^\/images\/[\w-]+\.(jpe?g|png|webp)$/i.test(src)) return src; // ảnh có sẵn của site (public/images)
   if (/^https:\/\/[^\s]+$/i.test(src)) return src;
   return null;
 }

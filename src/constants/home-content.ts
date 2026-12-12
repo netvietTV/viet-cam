@@ -19,7 +19,7 @@ export interface HeroSlide {
 
 export const HERO_SLIDES: HeroSlide[] = [
   {
-    image: 'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/033001d4-bb50-474f-8b4e-f7b55db629f6.jpeg',
+    image: '/images/hero-1.jpg',
     eyebrow: 'Gạo Việt cho bữa cơm Việt',
     title: 'Gửi trọn an tâm trong từng túi gạo',
     sub: 'Gạo ST25, gạo thơm, gạo lứt, gạo nếp chọn lọc từ vùng trồng Việt Nam. Đóng túi kín, ghi rõ quy cách, giao 1–3 ngày toàn quốc.',
@@ -29,7 +29,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     ],
   },
   {
-    image: 'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/6344f145-edc8-4398-8e37-372b7faee7f8.jpeg',
+    image: '/images/hero-2.jpg',
     eyebrow: 'Từ vùng trồng đến bữa cơm',
     title: 'Gạo mới theo lứa, quy cách rõ ràng',
     sub: 'Túi 1kg, 2kg, 5kg, 10kg, 25kg — chọn đúng lượng dùng cho gia đình. Mỗi túi có mã lô để đối chiếu khi cần hỗ trợ.',
@@ -39,7 +39,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     ],
   },
   {
-    image: 'https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/116202097826890752/2532dd14-9068-4dae-886f-69fac351ff10.jpeg',
+    image: '/images/hero-3.jpg',
     eyebrow: 'Mua gạo, thêm an tâm',
     title: 'Mua túi gạo 2kg, 5kg — tặng bảo hiểm 1 tháng',
     sub: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm 01 tháng: MIC 50 triệu hoặc Bảo Minh 80 triệu đồng.',

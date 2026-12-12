@@ -9,6 +9,11 @@ export interface ProductCardProps {
   product: Product;
 }
 
+/** 5 → "5kg", 2.5 → "2,5kg" */
+export function kgLabel(kg: number | null | undefined): string {
+  return String(kg || 0).replace('.', ',') + 'kg';
+}
+
 export function ProductCard({ product }: ProductCardProps) {
   const [added, setAdded] = React.useState(false);
   const timer = React.useRef<any>(null);
@@ -48,10 +53,23 @@ export function ProductCard({ product }: ProductCardProps) {
         <a className="pcard-name" href={href}>
           {product.name}
         </a>
-        <div className="pcard-price">
-          <span className="price">{money(price)}</span>
-          {old ? <span className="price-old">{money(old)}</span> : null}
-        </div>
+        {product.pricePerKg ? (
+          <>
+            <div className="pcard-price">
+              <span className="price">{money(product.pricePerKg)}</span>
+              <span className="price-unit">/kg</span>
+            </div>
+            <div className="pcard-bag">
+              {money(price) + ' / túi ' + kgLabel(product.weightKg)}
+              {old ? <span className="price-old">{money(old)}</span> : null}
+            </div>
+          </>
+        ) : (
+          <div className="pcard-price">
+            <span className="price">{money(price)}</span>
+            {old ? <span className="price-old">{money(old)}</span> : null}
+          </div>
+        )}
         <div className="pcard-meta">
           <span className="stars">★</span>
           <span>{(Number(product.rating) || 5).toFixed(1)}</span>

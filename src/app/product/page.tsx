@@ -1,5 +1,5 @@
 import { Icon } from '../../components/icon.tsx';
-import { ProductGrid } from '../../components/product-card.tsx';
+import { ProductGrid, kgLabel } from '../../components/product-card.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -127,8 +127,17 @@ export default function ProductPage({ params }: PageProps) {
           </div>
 
           <div className="pd-price-box">
+            {product.pricePerKg ? (
+              <div className="pd-kg-row">
+                <span className="pd-price-big">{money(product.pricePerKg)}</span>
+                <span className="pd-price-unit">/kg</span>
+              </div>
+            ) : null}
             <div className="row" style={{ gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <span className="pd-price-big">{money(price)}</span>
+              <span className={product.pricePerKg ? 'pd-price-bag' : 'pd-price-big'}>
+                {money(price)}
+                {product.pricePerKg ? <small>{' / túi ' + kgLabel(product.weightKg)}</small> : null}
+              </span>
               {product.priceOld ? (
                 <span className="price-old" style={{ fontSize: 15 }}>
                   {money(product.priceOld)}
@@ -168,7 +177,7 @@ export default function ProductPage({ params }: PageProps) {
           </div>
 
           <div className="pd-row">
-            <span className="tiny muted">Số lượng</span>
+            <span className="tiny muted">{product.weightKg ? 'Số túi' : 'Số lượng'}</span>
             <div className="qty">
               <button type="button" data-qty="-1" aria-label="Giảm" onClick={() => stepQty(-1)}>
                 −
@@ -189,7 +198,7 @@ export default function ProductPage({ params }: PageProps) {
                 +
               </button>
             </div>
-            <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + ' sản phẩm' : 'Tạm hết hàng'}</span>
+            <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + (product.weightKg ? ' túi' : ' sản phẩm') : 'Tạm hết hàng'}</span>
           </div>
 
           <div className="pd-actions">
