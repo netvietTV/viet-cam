@@ -1,18 +1,47 @@
 // Vercel Function: mọi request /api/* được rewrite về đây (xem vercel.json).
 // request.url vẫn giữ đường dẫn gốc nên server.js định tuyến như trước.
+//
+// Code server được nạp bằng import động bên trong try/catch: nếu nạp lỗi (thiếu file khi đóng gói,
+// sai phiên bản Node…) function vẫn trả JSON nói rõ lỗi gì thay vì sập với "Internal Server Error".
 
-import { handle } from '../server.js';
-import { getEnv } from '../server/platform/env.js';
+let modules = null;
+
+function load() {
+  if (!modules) {
+    modules = Promise.all([import('../server.js'), import('../server/platform/env.js')]).catch((error) => {
+      modules = null; // lần sau thử nạp lại
+      throw error;
+    });
+  }
+  return modules;
+}
+
+const errorText = (error) => String((error && (error.stack || error.message)) || error).slice(0, 600);
 
 async function run(request) {
+  let server;
+  let platform;
+  try {
+    [server, platform] = await load();
+  } catch (error) {
+    console.error('[api] nạp mã máy chủ thất bại:', error);
+    return Response.json({ error: 'Máy chủ khởi động lỗi', detail: errorText(error) }, { status: 500 });
+  }
+
   let env;
   try {
-    env = getEnv();
+    env = platform.getEnv();
   } catch (error) {
     console.error('[api] cấu hình thiếu: ' + error.message);
-    return Response.json({ error: 'Máy chủ chưa được cấu hình' }, { status: 503 });
+    return Response.json({ error: 'Máy chủ chưa được cấu hình', detail: error.message }, { status: 503 });
   }
-  return handle(request, env);
+
+  try {
+    return await server.handle(request, env);
+  } catch (error) {
+    console.error('[api] lỗi chưa xử lý:', error);
+    return Response.json({ error: 'Đã có lỗi xảy ra, vui lòng thử lại' }, { status: 500 });
+  }
 }
 
 export const GET = run;
@@ -22,3 +51,5 @@ export const PATCH = run;
 export const DELETE = run;
 export const HEAD = run;
 export const OPTIONS = run;
+
+export default { fetch: run };
