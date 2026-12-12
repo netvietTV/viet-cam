@@ -35,13 +35,13 @@ function TopbarAuth() {
       {user ? (
         <>
           <span className="avatar">{initials(user.name)}</span>
-          <a href="/tai-khoan">{user.name}</a>
-          <span className="topbar-divider"></span>
-          <a href="/don-hang">Đơn hàng</a>
+          <a className="topbar-name" href="/tai-khoan" title={user.name}>{user.name}</a>
+          <span className="topbar-divider tb-opt"></span>
+          <a className="tb-opt" href="/don-hang">Đơn hàng</a>
           {session.isAdmin ? (
             <>
-              <span className="topbar-divider"></span>
-              <a href="/admin">Quản trị</a>
+              <span className="topbar-divider tb-opt"></span>
+              <a className="tb-opt" href="/admin">Quản trị</a>
             </>
           ) : null}
           <span className="topbar-divider"></span>
@@ -167,6 +167,14 @@ interface NavLink {
   hot?: boolean;
 }
 
+const MOBILE_NAV = '(max-width: 860px)';
+
+/**
+ * Menu danh mục.
+ * - Máy tính: hiện các mục vừa đủ một hàng, phần còn lại gom vào "Xem thêm ▾" (đo độ rộng thật của
+ *   từng mục trong một hàng ẩn, tính lại khi đổi kích thước cửa sổ / tải xong font).
+ * - Điện thoại: một hàng vuốt ngang, có vệt mờ ở mép và tự cuộn tới mục đang xem.
+ */
 function CatNav({ path }: { path: string }) {
   const { data } = useLoad<Category[]>(() => api<{ categories: Category[] }>('/categories').then((result) => result.categories || []), []);
 
@@ -184,18 +192,135 @@ function CatNav({ path }: { path: string }) {
     { href: '/affiliate', key: 'affiliate', label: 'KOC / Affiliate', icon: 'users' },
   ];
 
+  const innerRef = React.useRef<HTMLDivElement | null>(null);
+  const measureRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const moreRef = React.useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = React.useState(links.length);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const [edges, setEdges] = React.useState({ left: false, right: false });
+
+  const recompute = React.useCallback(() => {
+    const inner = innerRef.current;
+    const measure = measureRef.current;
+    if (!inner || !measure) return;
+    if (window.matchMedia(MOBILE_NAV).matches) {
+      setVisible(links.length);
+      return;
+    }
+    const items = Array.from(measure.children) as HTMLElement[];
+    const moreWidth = items.length ? items[items.length - 1].offsetWidth : 0; // phần tử cuối = nút "Xem thêm"
+    const widths = items.slice(0, -1).map((item) => item.offsetWidth + 4); // + gap
+    const style = getComputedStyle(inner);
+    const available = inner.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    if (total <= available) {
+      setVisible(links.length);
+      return;
+    }
+    let used = moreWidth;
+    let count = 0;
+    while (count < widths.length && used + widths[count] <= available) used += widths[count++];
+    setVisible(Math.max(1, count));
+  }, [links.length]);
+
+  React.useLayoutEffect(() => {
+    recompute();
+  }, [recompute, data]);
+
+  React.useEffect(() => {
+    const inner = innerRef.current;
+    if (!inner) return;
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => recompute()) : null;
+    if (observer) observer.observe(inner);
+    window.addEventListener('resize', recompute);
+    if ((document as any).fonts && (document as any).fonts.ready) (document as any).fonts.ready.then(recompute);
+    return () => {
+      if (observer) observer.disconnect();
+      window.removeEventListener('resize', recompute);
+    };
+  }, [recompute]);
+
+  // Điện thoại: vệt mờ ở mép còn nội dung + cuộn mục đang xem vào giữa.
+  const updateEdges = React.useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const current = el.querySelector('a.active') as HTMLElement | null;
+    if (current && el.scrollWidth > el.clientWidth) {
+      el.scrollTo({ left: current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2, behavior: 'smooth' });
+    }
+    updateEdges();
+  }, [active, visible, data, updateEdges]);
+
+  React.useEffect(() => setMoreOpen(false), [path]);
+
+  React.useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
+  const renderLink = (link: NavLink, extra = '') => {
+    const className = [link.hot ? 'hot' : '', link.key === active ? 'active' : '', extra].filter(Boolean).join(' ');
+    return (
+      <a key={link.key} href={link.href} data-nav={link.key} className={className || undefined}>
+        {link.icon ? <Icon name={link.icon} size={14} /> : null}
+        {link.label}
+      </a>
+    );
+  };
+
+  const shown = links.slice(0, visible);
+  const hidden = links.slice(visible);
+  const hiddenActive = hidden.some((link) => link.key === active);
+
   return (
     <nav className="catnav" aria-label="Danh mục sản phẩm">
-      <div className="catnav-scroll" id="catnav-scroll">
-        {links.map((link) => {
-          const className = [link.hot ? 'hot' : '', link.key === active ? 'active' : ''].filter(Boolean).join(' ');
-          return (
-            <a key={link.key} href={link.href} data-nav={link.key} className={className || undefined}>
-              {link.icon ? <Icon name={link.icon} size={14} /> : null}
-              {link.label}
-            </a>
-          );
-        })}
+      <div className={'catnav-inner' + (edges.left ? ' fade-l' : '') + (edges.right ? ' fade-r' : '')} ref={innerRef}>
+        <div className="catnav-scroll" id="catnav-scroll" ref={scrollRef} onScroll={updateEdges}>
+          {shown.map((link) => renderLink(link))}
+        </div>
+        {hidden.length ? (
+          <div className="catnav-more" ref={moreRef}>
+            <button
+              type="button"
+              id="catnav-more-btn"
+              className={hiddenActive ? 'active' : undefined}
+              aria-haspopup="true"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((value) => !value)}
+            >
+              <Icon name="layout-grid" size={14} />
+              Xem thêm
+              <Icon name="chevron-down" size={14} className={'catnav-caret' + (moreOpen ? ' up' : '')} />
+            </button>
+            {moreOpen ? <div className="catnav-menu" role="menu">{hidden.map((link) => renderLink(link))}</div> : null}
+          </div>
+        ) : null}
+        <div className="catnav-measure" ref={measureRef} aria-hidden="true">
+          {links.map((link) => renderLink(link))}
+          <button type="button" tabIndex={-1}>
+            <Icon name="layout-grid" size={14} />
+            Xem thêm
+            <Icon name="chevron-down" size={14} />
+          </button>
+        </div>
       </div>
     </nav>
   );

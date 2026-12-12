@@ -207,7 +207,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 /* ------------------------------------------------------------- category nav */
 .catnav { background: #fff; border-bottom: 1px solid var(--line); box-shadow: var(--shadow-sm); position: relative; z-index: 55; }
-.catnav-scroll { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; max-width: var(--container); margin: 0 auto; padding: 0 12px; }
+.catnav-inner { position: relative; display: flex; align-items: stretch; max-width: var(--container); margin: 0 auto; padding: 0 12px; }
+.catnav-scroll { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; scroll-behavior: smooth; }
 .catnav-scroll::-webkit-scrollbar { display: none; }
 .catnav a {
   padding: 11px 12px; font-size: 13.5px; font-weight: 500; color: var(--ink); white-space: nowrap;
@@ -216,6 +217,32 @@ ul { margin: 0; padding: 0; list-style: none; }
 .catnav a:hover { color: var(--red); }
 .catnav a.active { color: var(--red); border-bottom-color: var(--red); font-weight: 700; }
 .catnav a.hot { color: var(--red); font-weight: 700; }
+/* "Xem thêm ▾" — các mục không đủ chỗ trên một hàng (máy tính) */
+.catnav-more { position: relative; flex: none; display: flex; }
+.catnav-more > button, .catnav-measure > button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 11px 12px; border: 0; background: none;
+  font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; border-bottom: 2px solid transparent;
+}
+.catnav-more > button:hover, .catnav-more > button[aria-expanded="true"] { color: var(--red); }
+.catnav-more > button.active { color: var(--red); border-bottom-color: var(--red); font-weight: 700; }
+.catnav-caret { transition: transform .15s ease; }
+.catnav-caret.up { transform: rotate(180deg); }
+.catnav-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 80; min-width: 240px; padding: 6px;
+  display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); animation: catnav-in .14s ease-out;
+}
+.catnav-menu a { padding: 10px 12px; border-radius: 10px; border-bottom: 0; }
+.catnav-menu a:hover { background: var(--red-50); }
+.catnav-menu a.active { background: var(--red-50); border-bottom: 0; }
+@keyframes catnav-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* Hàng ẩn để đo độ rộng thật của từng mục */
+.catnav-measure { position: absolute; left: 0; top: 0; display: flex; gap: 4px; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; white-space: nowrap; }
+/* Vệt mờ ở mép khi còn mục bị khuất (điện thoại vuốt ngang) */
+.catnav-inner::before, .catnav-inner::after { content: ''; position: absolute; top: 0; bottom: 2px; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 1; }
+.catnav-inner::before { left: 0; background: linear-gradient(90deg, #fff 30%, rgba(255,255,255,0)); }
+.catnav-inner::after { right: 0; background: linear-gradient(270deg, #fff 30%, rgba(255,255,255,0)); }
+.catnav-inner.fade-l::before, .catnav-inner.fade-r::after { opacity: 1; }
 
 /* ------------------------------------------------------------------ layout */
 main { min-height: 60vh; padding-bottom: 56px; }
@@ -389,7 +416,15 @@ main { min-height: 60vh; padding-bottom: 56px; }
   .topbar-links { gap: 12px; }
   .topbar-links li:nth-child(2) { display: none; }
   .topbar-right { gap: 10px; }
-  .topbar-hot span.text { display: none; }
+  /* Điện thoại: chỉ giữ hotline + tài khoản (các link còn lại có ở chân trang) */
+  .topbar-links { display: none; }
+  .topbar .container { justify-content: space-between; }
+  .topbar-right { flex: 1; min-width: 0; justify-content: space-between; }
+  .topbar-right > .topbar-divider { display: none; }
+  .topbar-user { min-width: 0; }
+  .topbar-user .tb-opt { display: none; }
+  .topbar-name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .catnav a { padding: 10px 10px; font-size: 13px; }
   .grid-products, .grid-products.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .footer-top { grid-template-columns: 1fr 1fr; padding: 28px 0 20px; gap: 20px; }
