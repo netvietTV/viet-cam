@@ -1,13 +1,13 @@
-// Build frontend cho local: biên dịch từng file src/**/*.ts(x) sang .js (giống cách Nexrall
-// biên dịch từng file), đổi đường dẫn import .ts/.tsx → .js, chép CSS, index.html và
-// các thư viện UMD vào .local/public/__nexrall/cdn/*.
+// Build frontend ra dist/ (Vercel phục vụ thư mục này như file tĩnh):
+// biên dịch từng file src/**/*.ts(x) sang .js, đổi đường dẫn import .ts/.tsx → .js,
+// chép CSS, index.html và thư viện UMD (React, ReactDOM, lucide) vào dist/vendor/*.
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const out = path.join(root, '.local', 'public');
+const out = path.join(root, 'dist');
 const watch = process.argv.includes('--watch');
 
 function walk(dir) {
@@ -36,7 +36,8 @@ async function buildFile(file) {
     format: 'esm',
     target: 'es2020',
     sourcefile: path.relative(root, file),
-    sourcemap: 'inline',
+    sourcemap: process.env.NODE_ENV === 'production' ? false : 'inline',
+    minify: process.env.NODE_ENV === 'production',
   });
   const dest = path.join(out, path.relative(root, file)).replace(/\.tsx?$/, '.js');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -53,7 +54,7 @@ function buildStatic() {
 
 function buildCdn() {
   const nm = path.join(root, 'node_modules');
-  const cdn = path.join(out, '__nexrall', 'cdn');
+  const cdn = path.join(out, 'vendor');
   copy(path.join(nm, 'react/umd/react.production.min.js'), path.join(cdn, 'react/umd/react.production.min.js'));
   copy(path.join(nm, 'react-dom/umd/react-dom.production.min.js'), path.join(cdn, 'react-dom/umd/react-dom.production.min.js'));
   copy(path.join(nm, 'lucide/dist/umd/lucide.min.js'), path.join(cdn, 'lucide/dist/umd/lucide.min.js'));

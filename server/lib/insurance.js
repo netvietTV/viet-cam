@@ -70,7 +70,7 @@ export async function issueForProgram(env, programId) {
               COALESCE(SUM(i.qty),0) AS bags, MIN(i.name) AS product_name
        FROM orders o JOIN order_items i ON i.order_id = o.id
        WHERE o.status IN ('confirmed','shipping','completed')
-       GROUP BY o.code
+       GROUP BY o.id
        ORDER BY o.created_at DESC
        LIMIT ?`,
     ).bind(MAX_ORDERS_PER_RUN).all(),

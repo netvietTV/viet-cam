@@ -1,24 +1,26 @@
 {
-  "name": "vietcam-local",
+  "name": "vietcam",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Môi trường chạy local cho Việt Cam (Nexrall / Cloudflare Worker) bằng wrangler + esbuild",
+  "description": "Việt Cam — cửa hàng gạo trực tuyến (Vercel + Supabase)",
   "scripts": {
-    "build": "node dev/build.mjs",
-    "dev": "node dev/build.mjs && wrangler dev",
-    "watch": "node dev/build.mjs --watch",
-    "db:reset": "node -e \"require('fs').rmSync('.wrangler/state',{recursive:true,force:true})\"",
-    "db:pull": "node dev/db-pull.mjs"
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node --env-file-if-exists=.env.local --watch-path=server --watch-path=server.js scripts/dev-server.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "db:pull": "node --env-file-if-exists=.env.local scripts/db-pull.mjs",
+    "db:up": "docker start vietcam-pg || docker run -d --name vietcam-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=vietcam -p 54329:5432 postgres:16-alpine",
+    "test:smoke": "node --env-file-if-exists=.env.local scripts/smoke-test.mjs",
+    "admin": "node --env-file-if-exists=.env.local scripts/make-admin.mjs"
   },
-  "devDependencies": {
+  "dependencies": {
+    "postgres": "^3.4.11",
     "esbuild": "^0.24.0",
     "lucide": "^0.460.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "wrangler": "^4.0.0"
+    "react-dom": "^18.3.1"
   },
-  "dependencies": {
-    "postgres": "^3.4.11"
+  "engines": {
+    "node": ">=20"
   }
 }

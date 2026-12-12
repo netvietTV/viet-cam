@@ -1,4 +1,9 @@
 node_modules/
-.wrangler/
+dist/
 .local/
+.vercel/
+.wrangler/
+.env
+.env.local
+.env.*.local
 .dev.vars

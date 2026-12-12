@@ -31,26 +31,32 @@ export function isOwner(env) {
   return Boolean(env.OWNER_ID) && env.USER_ID === env.OWNER_ID;
 }
 
-// Platform rate limiter. Fails OPEN: an infra hiccup must never block real shoppers.
+// Bộ giới hạn tần suất do nền tảng cài vào (server/platform/env.js → bảng _rate_limits trong Postgres).
+let rateLimiter = null;
+
+export function setRateLimiter(fn) {
+  rateLimiter = fn;
+}
+
+// Fails OPEN: an infra hiccup must never block real shoppers.
 export async function checkRateLimit(request, key, limit, windowSeconds) {
+  if (!rateLimiter) return true;
   try {
-    const host = request.headers.get('host');
-    const res = await fetch('https://' + host + '/__nexrall/ratelimit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, limit, windowSeconds }),
-      signal: AbortSignal.timeout(1500), // self-call: never let a slow limiter hang login/signup
-    });
-    if (!res.ok) return true;
-    const data = await res.json();
-    return data.allowed !== false;
-  } catch (_) {
+    return await rateLimiter(key, limit, windowSeconds);
+  } catch (error) {
+    console.error('[ratelimit] ' + String((error && error.message) || error));
     return true;
   }
 }
 
 export function clientIp(request) {
-  return request.headers.get('CF-Connecting-IP') || '0.0.0.0';
+  const forwarded = request.headers.get('x-forwarded-for');
+  return (
+    request.headers.get('x-real-ip') ||
+    (forwarded && forwarded.split(',')[0].trim()) ||
+    request.headers.get('CF-Connecting-IP') ||
+    '0.0.0.0'
+  );
 }
 
 export function cacheSet(env, key, value, ttl) {

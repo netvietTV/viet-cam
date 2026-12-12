@@ -1,0 +1,75 @@
+# Việt Cam — cửa hàng gạo trực tuyến
+
+Chạy trên **Vercel** (giao diện tĩnh + một Vercel Function cho `/api/*`) với **Supabase** (PostgreSQL + Storage).
+
+| Phần | Công nghệ |
+|---|---|
+| Giao diện | React 18 + TypeScript (`src/`), build từng file bằng esbuild ra `dist/` |
+| API | `server.js` + `server/routes/*`, chạy trong Vercel Function `api/index.js` |
+| Database | Supabase PostgreSQL. Route vẫn viết theo API kiểu D1 (`env.DB.prepare(...)`), lớp `server/platform/pg-d1.js` dịch sang Postgres |
+| Ảnh sản phẩm | Supabase Storage (bucket `media`), phục vụ qua `/api/media/<key>` |
+| Cache, chống spam | Bảng `_kv`, `_rate_limits` trong Postgres (`server/platform/services.js`) |
+| Schema | Migration tự chạy ở request `/api` đầu tiên (`server/lib/db.js`) |
+
+## Chạy trên máy
+
+Cần Node.js ≥ 20 và Docker Desktop.
+
+```bash
+npm install
+npm run db:up                 # Postgres local trong Docker (cổng 54329)
+cp .env.example .env.local    # rồi sửa APP_SESSION_SECRET
+npm run dev                   # http://localhost:3333 — tự khởi động lại khi sửa server/
+npm run watch                 # (terminal khác) build lại giao diện khi sửa src/, styles/
+```
+
+Tạo tài khoản quản trị: đăng ký trên site, rồi:
+
+```bash
+npm run admin -- email@cua-ban.vn
+```
+
+Các lệnh khác:
+
+| Lệnh | Việc |
+|---|---|
+| `npm run test:smoke` | Kiểm thử toàn bộ API (tạo dữ liệu `smoke-*` rồi tự xoá). **Không** chạy trên DB production |
+| `npm run db:pull` | Kéo dữ liệu từ site Nexrall cũ (`PROD_URL`) vào `DATABASE_URL` |
+| `npm run build` | Build giao diện ra `dist/` (`NODE_ENV=production` để nén) |
+
+## Deploy lên Vercel + Supabase
+
+### 1. Supabase
+1. Tạo project tại supabase.com và chọn region Singapore cho gần Việt Nam.
+2. **Project Settings → Database → Connection string → Transaction pooler** (cổng `6543`). Đây là `DATABASE_URL`.
+3. **Storage → New bucket** tên `media` (Private là đủ, ảnh đi qua `/api/media`).
+4. **Project Settings → API**: lấy `Project URL` (`SUPABASE_URL`) và khoá `service_role` (`SUPABASE_SERVICE_ROLE_KEY`).
+   Khoá này có toàn quyền: chỉ đặt ở biến môi trường server, không bao giờ đưa vào code giao diện.
+
+### 2. Vercel
+1. **Add New → Project**, chọn repo GitHub này, chọn nhánh cần deploy.
+2. Vercel đọc `vercel.json`: build `npm run build`, phục vụ `dist/`, rewrite `/api/*` vào `api/index.js`.
+3. **Settings → Environment Variables**:
+
+   | Biến | Giá trị |
+   |---|---|
+   | `DATABASE_URL` | chuỗi Transaction pooler của Supabase |
+   | `APP_SESSION_SECRET` | chuỗi ngẫu nhiên dài (vd. `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`) |
+   | `SUPABASE_URL` | `https://<project>.supabase.co` |
+   | `SUPABASE_SERVICE_ROLE_KEY` | khoá service_role |
+   | `SUPABASE_STORAGE_BUCKET` | `media` |
+   | `NODE_ENV` | `production` (để nén code khi build) |
+
+4. Deploy. Lần gọi `/api` đầu tiên sẽ tự tạo bảng.
+5. Đăng ký tài khoản quản trị trên site, rồi chạy trên máy (với `DATABASE_URL` của Supabase):
+   `DATABASE_URL="postgres://..." node scripts/make-admin.mjs email@cua-ban.vn`
+
+### 3. Chuyển dữ liệu từ Nexrall
+Đặt `PROD_URL`, `PROD_ADMIN_EMAIL`, `PROD_ADMIN_PASSWORD` trong `.env.local`, đổi `DATABASE_URL` sang Supabase rồi chạy
+`npm run db:pull`. Export không chứa mật khẩu, nên mọi tài khoản được đặt mật khẩu `LOCAL_USER_PASSWORD`.
+Hãy báo khách đổi mật khẩu, hoặc chỉ chuyển dữ liệu khi chưa có khách thật.
+
+## Khác biệt so với bản Nexrall
+- Không còn "chủ app" của Nexrall: quyền quản trị là `app_users.role = 'admin'`.
+- `/api/__cron` vẫn trả về rỗng (chưa có việc định kỳ). Khi cần thì dùng Vercel Cron.
+- Ảnh cũ nằm trên kho của Nexrall (`pub-…r2.dev`) vẫn hiển thị vì là link công khai. Ảnh mới upload vào Supabase Storage.

@@ -155,7 +155,7 @@ async function report(request, env, url) {
        LEFT JOIN products p ON p.id = i.product_id
        LEFT JOIN categories c ON c.slug = p.category_slug
        WHERE o.status <> 'cancelled' AND o.created_at BETWEEN ? AND ?
-       GROUP BY k ORDER BY revenue DESC LIMIT 12`,
+       GROUP BY p.category_slug, c.name ORDER BY revenue DESC LIMIT 12`,
     ).bind(from, to).all(),
     env.DB.prepare(
       `SELECT i.product_id AS id, i.name AS name, COALESCE(SUM(i.qty),0) AS bags,
@@ -178,7 +178,7 @@ async function report(request, env, url) {
               COALESCE(SUM(i.premium_fee),0) AS premium
        FROM insurance_policies i LEFT JOIN agents a ON a.code = i.agent_code
        WHERE i.agent_code IS NOT NULL AND i.issued_at BETWEEN ? AND ?
-       GROUP BY i.agent_code ORDER BY policies DESC LIMIT 12`,
+       GROUP BY i.agent_code, a.name ORDER BY policies DESC LIMIT 12`,
     ).bind(from, to).all(),
     env.DB.prepare(
       `SELECT status, COUNT(*) AS n FROM orders WHERE created_at BETWEEN ? AND ? GROUP BY status`,

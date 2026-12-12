@@ -15,8 +15,9 @@ const HIDDEN_COLUMNS = { app_users: ['password_hash', 'salt'] };
 // Vượt trần thì cắt và báo tên bảng trong `truncated` để người dùng biết phải chia nhỏ.
 const MAX_ROWS_PER_TABLE = 20000;
 
-// sqlite_master là nguồn duy nhất đáng tin cho danh sách bảng (không hard-code schema).
-const TABLES_SQL = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+// information_schema là nguồn duy nhất đáng tin cho danh sách bảng (không hard-code schema).
+// Bỏ qua bảng hạ tầng (_kv cache, _rate_limits) — không phải dữ liệu nghiệp vụ.
+const TABLES_SQL = "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name NOT IN ('_kv', '_rate_limits') ORDER BY table_name";
 
 function quoteIdent(name) {
   return '"' + String(name).replace(/"/g, '""') + '"';
