@@ -9,9 +9,12 @@
 .hero-main {
   position: relative; border-radius: var(--radius-lg); overflow: hidden; color: #fff;
   min-height: 360px; background: var(--brand-900); isolation: isolate;
+  /* Các slide chồng lên nhau trong CÙNG một ô lưới → khung tự cao theo slide dài nhất, chữ không bị cắt
+     trên điện thoại (trước đây slide position:absolute trong khung cao cố định). */
+  display: grid;
 }
 .hero-slide {
-  position: absolute; inset: 0; opacity: 0; visibility: hidden;
+  position: relative; grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden;
   transition: opacity 0.7s ease, visibility 0s linear 0.7s;
   display: flex; align-items: center;
 }
@@ -344,8 +347,10 @@ table.tbl tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 640px) {
   .page { padding-top: 14px; }
-  .hero-copy { padding: 22px 18px 44px; }
-  .hero-main { min-height: 300px; }
+  .hero-copy { padding: 22px 18px 46px; gap: 12px; }
+  .hero-main { min-height: 0; }
+  .hero-cta { gap: 8px; }
+  .hero-cta .btn { flex: 1 1 auto; justify-content: center; padding-left: 14px; padding-right: 14px; }
   .hero-title { font-size: 23px; max-width: 18ch; }
   .hero-arrow { display: none; }
   .hero-sub { font-size: 13px; }
