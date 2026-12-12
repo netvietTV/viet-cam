@@ -65,9 +65,38 @@ function buildCdn() {
   copy(path.join(nm, 'qrcode-generator/qrcode.js'), path.join(cdn, 'qrcode-generator/qrcode.js'));
 }
 
+// Font Be Vietnam Pro tự host (không gọi Google Fonts): chép woff2 các cỡ 400–800 và sinh
+// dist/styles/fonts.css từ CSS của @fontsource (giữ unicode-range → trình duyệt chỉ tải bộ chữ cần dùng).
+const FONT_WEIGHTS = [400, 500, 600, 700, 800, 900];
+function buildFonts() {
+  const pkg = path.join(root, 'node_modules/@fontsource/be-vietnam-pro');
+  const dest = path.join(out, 'fonts/be-vietnam-pro');
+  let css = '/* Be Vietnam Pro — sinh tự động bởi scripts/build.mjs, không sửa tay */\n';
+  for (const weight of FONT_WEIGHTS) {
+    const source = fs.readFileSync(path.join(pkg, weight + '.css'), 'utf8');
+    css += source
+      .replace(/,\s*url\(\.\/files\/[^)]+\.woff\) format\('woff'\)/g, '')
+      .replace(/url\(\.\/files\/([^)]+\.woff2)\)/g, (_, file) => {
+        copy(path.join(pkg, 'files', file), path.join(dest, file));
+        return 'url(/fonts/be-vietnam-pro/' + file + ')';
+      });
+  }
+  fs.mkdirSync(path.join(out, 'styles'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'styles/fonts.css'), css);
+}
+
+// public/: favicon, icon, manifest… chép nguyên vào gốc dist/.
+function buildPublic() {
+  const dir = path.join(root, 'public');
+  if (!fs.existsSync(dir)) return;
+  for (const f of walk(dir)) copy(f, path.join(out, path.relative(dir, f)));
+}
+
 async function buildAll() {
   fs.rmSync(out, { recursive: true, force: true });
   buildCdn();
+  buildFonts();
+  buildPublic();
   buildStatic();
   await Promise.all(walk(path.join(root, 'src')).map(buildFile));
   console.log('[build] xong →', path.relative(root, out));

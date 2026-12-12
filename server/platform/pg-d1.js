@@ -14,11 +14,39 @@ import postgres from 'postgres';
 
 const toNumber = (value) => (value === null ? null : Number(value));
 
+/**
+ * Giới hạn số truy vấn chạy cùng lúc = số kết nối của pool.
+ *
+ * Khi mọi kết nối đều bận, thư viện `postgres` xếp thêm truy vấn nối đuôi trên cùng một kết nối
+ * (pipelining). Supabase pooler ở chế độ transaction (cổng 6543 — chế độ nên dùng cho Vercel) không
+ * chịu được kiểu này: kết nối bị treo vĩnh viễn (đã tái hiện: 7 truy vấn song song, pool 5 → lượt 2 treo).
+ * Bộ đếm dưới đây bắt truy vấn thứ max+1 chờ đến khi có kết nối rảnh → không bao giờ pipelining.
+ */
+function createLimiter(limit) {
+  let active = 0;
+  const waiting = [];
+  const release = () => {
+    active -= 1;
+    const next = waiting.shift();
+    if (next) next();
+  };
+  return async (task) => {
+    if (active >= limit) await new Promise((resolve) => waiting.push(resolve));
+    active += 1;
+    try {
+      return await task();
+    } finally {
+      release();
+    }
+  };
+}
+
 export function createPgClient(databaseUrl, options = {}) {
-  return postgres(databaseUrl, {
+  const max = options.max || 5;
+  const sql = postgres(databaseUrl, {
     // Supabase pooler (Supavisor, chế độ transaction, cổng 6543) không hỗ trợ prepared statement có tên.
     prepare: false,
-    max: options.max || 5,
+    max,
     idle_timeout: 20,
     connect_timeout: 15,
     onnotice: () => {},
@@ -27,6 +55,15 @@ export function createPgClient(databaseUrl, options = {}) {
       numeric: { to: 1700, from: [1700], parse: toNumber, serialize: (x) => String(x) },
     },
   });
+  const limit = createLimiter(max);
+  // Chỉ unsafe/begin được dùng trong server (pg-d1 + services). Truy vấn bên trong transaction chạy
+  // trên `tx` (kết nối đã giữ sẵn) nên không đi qua bộ đếm → không tự khoá chính mình.
+  return {
+    unsafe: (query, params, opts) => limit(() => sql.unsafe(query, params, opts)),
+    begin: (...args) => limit(() => sql.begin(...args)),
+    end: (...args) => sql.end(...args),
+    raw: sql,
+  };
 }
 
 // ---------- dịch SQL ----------
