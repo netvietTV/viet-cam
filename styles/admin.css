@@ -350,3 +350,29 @@
   .adm-login-mobile-brand { display: flex; }
   .adm-login-card { padding: 28px 22px; }
 }
+
+/* ===== Công tắc hiển thị sản phẩm ===== */
+.vis-switch {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 0;
+  cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap;
+}
+.vis-switch:disabled { cursor: progress; opacity: .6; }
+.vis-track {
+  position: relative; width: 38px; height: 22px; border-radius: 999px; background: #cfd6df;
+  transition: background .18s; flex: none;
+}
+.vis-thumb {
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(15, 43, 76, .25); transition: transform .18s;
+}
+.vis-switch.on .vis-track { background: var(--green-600, #0e8039); }
+.vis-switch.on .vis-thumb { transform: translateX(16px); }
+.vis-switch.on .vis-text { color: var(--green-600, #0e8039); }
+.vis-text { font-size: 12.5px; font-weight: 600; }
+.vis-switch:focus-visible .vis-track { outline: 2px solid var(--navy); outline-offset: 2px; }
+.vis-field {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc;
+}
+.vis-field label { margin-bottom: 2px; }
+.vis-field .hint { display: block; }

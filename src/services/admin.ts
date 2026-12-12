@@ -56,8 +56,9 @@ export const fetchReport = (from: number, to: number): Promise<ReportResponse> =
 
 // ---------------------------------------------------------------- sản phẩm
 
-export const fetchAdminProducts = (page = 1, q = ''): Promise<AdminProductsResponse> =>
-  get<AdminProductsResponse>('/admin/products' + qs({ page, q }));
+/** status: '' = tất cả, 'active' = đang hiển thị, 'hidden' = đã ẩn. */
+export const fetchAdminProducts = (page = 1, q = '', status = ''): Promise<AdminProductsResponse> =>
+  get<AdminProductsResponse>('/admin/products' + qs({ page, q, status }));
 
 export interface ProductPayload {
   name: string;
@@ -71,6 +72,8 @@ export interface ProductPayload {
   thumb: string;
   short: string;
   description: string;
+  /** true = hiển thị trên cửa hàng. */
+  active?: boolean;
 }
 
 export const createProduct = (body: ProductPayload): Promise<{ ok: boolean; id: string }> =>

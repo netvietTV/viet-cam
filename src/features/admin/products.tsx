@@ -1,4 +1,4 @@
-// Phân hệ 2 — Quản lý sản phẩm (thêm/sửa/ẩn, tìm kiếm, xuất danh mục).
+// Phân hệ 2 — Quản lý sản phẩm (thêm/sửa, bật/tắt hiển thị, lọc theo trạng thái, tìm kiếm, xuất danh mục).
 
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -33,6 +33,7 @@ interface FormState {
   thumb: string;
   short: string;
   description: string;
+  active: boolean;
 }
 
 function emptyForm(categories: Category[]): FormState {
@@ -48,6 +49,7 @@ function emptyForm(categories: Category[]): FormState {
     thumb: '',
     short: '',
     description: '',
+    active: true,
   };
 }
 
@@ -64,7 +66,60 @@ function formFrom(product: AdminProduct): FormState {
     thumb: product.thumb || '',
     short: product.short || '',
     description: product.description || '',
+    active: !!product.active,
   };
+}
+
+/** Giá dưới mức này gần như chắc chắn là giá tạm (vd. 1₫ khi tạo nháp). */
+const MIN_REAL_PRICE = 1000;
+
+/** Lý do nên kiểm tra lại trước khi cho khách thấy sản phẩm; rỗng = ổn. */
+function visibilityWarnings(price: number, stock: number): string[] {
+  const warnings: string[] = [];
+  if (!(price >= MIN_REAL_PRICE)) warnings.push('Giá bán chỉ ' + money(price || 0) + ' — có thể vẫn là giá tạm.');
+  if (!(stock > 0)) warnings.push('Tồn kho bằng 0 — khách sẽ thấy sản phẩm nhưng không mua được.');
+  return warnings;
+}
+
+function confirmShow(name: string, price: number, stock: number): boolean {
+  const warnings = visibilityWarnings(price, stock);
+  if (!warnings.length) return true;
+  return window.confirm(
+    'Hiển thị "' + name + '" trên cửa hàng?\n\n' + warnings.map((w) => '• ' + w).join('\n') + '\n\nVẫn hiển thị?',
+  );
+}
+
+/** Công tắc bật/tắt hiển thị trên cửa hàng. */
+function VisibilitySwitch({
+  checked,
+  busy = false,
+  onChange,
+  id,
+  label,
+}: {
+  checked: boolean;
+  busy?: boolean;
+  onChange: (next: boolean) => void;
+  id?: string;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      id={id}
+      aria-checked={checked}
+      aria-label={label || (checked ? 'Đang hiển thị — bấm để ẩn' : 'Đang ẩn — bấm để hiển thị')}
+      className={'vis-switch' + (checked ? ' on' : '') + (busy ? ' busy' : '')}
+      disabled={busy}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="vis-track">
+        <span className="vis-thumb" />
+      </span>
+      <span className="vis-text">{checked ? 'Đang hiển thị' : 'Đã ẩn'}</span>
+    </button>
+  );
 }
 
 function ProductForm({
@@ -122,7 +177,12 @@ function ProductForm({
       thumb: form.thumb.trim(),
       short: form.short.trim(),
       description: form.description.trim(),
+      active: form.active,
     };
+    if (form.active && !confirmShow(body.name || 'sản phẩm', body.price, body.stock)) {
+      setSaving(false);
+      return;
+    }
     try {
       if (isEdit && product) await updateProduct(product.id, body);
       else await createProduct(body);
@@ -198,6 +258,19 @@ function ProductForm({
           <input className="input" id="ap-badge" placeholder="BÁN CHẠY" {...field('badge')} />
         </div>
       </div>
+      <div className="field vis-field">
+        <div>
+          <label htmlFor="ap-active">Hiển thị trên cửa hàng</label>
+          <span className="hint">
+            {form.active ? 'Khách tìm thấy và đặt mua được sản phẩm này.' : 'Sản phẩm được lưu nhưng khách không nhìn thấy.'}
+          </span>
+        </div>
+        <VisibilitySwitch
+          id="ap-active"
+          checked={form.active}
+          onChange={(next) => setForm((current) => ({ ...current, active: next }))}
+        />
+      </div>
       <div className="field">
         <label htmlFor="ap-thumb">Ảnh sản phẩm</label>
         <div className="img-upload">
@@ -264,14 +337,16 @@ export function ProductsModule() {
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [modal, setModal] = React.useState<{ product: AdminProduct | null } | null>(null);
+  const [statusFilter, setStatusFilter] = React.useState<'' | 'active' | 'hidden'>('');
+  const [toggling, setToggling] = React.useState<Record<string, boolean>>({});
 
   const { data, error, loading, reload } = useLoad<AdminProductsResponse & { categories: Category[] }>(async () => {
     const [products, categories] = await Promise.all([
-      fetchAdminProducts(1, applied),
+      fetchAdminProducts(1, applied, statusFilter),
       fetchCategories().catch(() => [] as Category[]),
     ]);
     return { ...products, categories };
-  }, [applied]);
+  }, [applied, statusFilter]);
 
   React.useEffect(() => {
     if (!data) return;
@@ -289,7 +364,7 @@ export function ProductsModule() {
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const result = await fetchAdminProducts(next, applied);
+      const result = await fetchAdminProducts(next, applied, statusFilter);
       setRows((current) => [...current, ...(result.products || [])]);
       setPage(next);
       setHasMore(!!result.hasMore);
@@ -300,24 +375,26 @@ export function ProductsModule() {
     }
   };
 
-  const archive = async (product: AdminProduct) => {
-    if (!window.confirm('Ẩn sản phẩm "' + product.name + '" khỏi cửa hàng?')) return;
+  /** Bật/tắt hiển thị ngay trên bảng (cập nhật giao diện trước, lỗi thì trả lại như cũ). */
+  const toggleVisibility = async (product: AdminProduct, next: boolean) => {
+    if (next && !confirmShow(product.name, product.price, product.stock)) return;
+    setToggling((current) => ({ ...current, [product.id]: true }));
+    setRows((current) => current.map((row) => (row.id === product.id ? { ...row, active: next } : row)));
     try {
-      await archiveProduct(product.id);
-      toast('Đã ẩn sản phẩm', 'ok');
+      if (next) await restoreProduct(product.id);
+      else await archiveProduct(product.id);
+      toast(next ? 'Đã hiển thị "' + product.name + '" trên cửa hàng' : 'Đã ẩn "' + product.name + '"', 'ok');
+      // Đang lọc theo trạng thái → sản phẩm vừa đổi không còn thuộc bộ lọc; số đếm cũng đổi.
       reload();
-    } catch (archiveError) {
-      toast(errorMessage(archiveError), 'err');
-    }
-  };
-
-  const restore = async (product: AdminProduct) => {
-    try {
-      await restoreProduct(product.id);
-      toast('Đã bán lại sản phẩm', 'ok');
-      reload();
-    } catch (restoreError) {
-      toast(errorMessage(restoreError), 'err');
+    } catch (toggleError) {
+      setRows((current) => current.map((row) => (row.id === product.id ? { ...row, active: !next } : row)));
+      toast(errorMessage(toggleError), 'err');
+    } finally {
+      setToggling((current) => {
+        const copy = { ...current };
+        delete copy[product.id];
+        return copy;
+      });
     }
   };
 
@@ -364,13 +441,30 @@ export function ProductsModule() {
             price: product.price,
             stock: product.stock,
             sold: product.sold,
-            active: product.active ? 'Đang bán' : 'Đã ẩn',
+            active: product.active ? 'Đang hiển thị' : 'Đã ẩn',
           }))}
         />
         <button className="btn btn-sm" type="button" id="add-product" onClick={() => setModal({ product: null })}>
           <Icon name="plus" size={15} /> Thêm sản phẩm
         </button>
       </ModuleHead>
+
+      <div className="adm-tabs" id="adm-prod-status">
+        {([
+          ['', 'Tất cả', data.counts ? data.counts.all : null],
+          ['active', 'Đang hiển thị', data.counts ? data.counts.active : null],
+          ['hidden', 'Đã ẩn', data.counts ? data.counts.hidden : null],
+        ] as Array<['' | 'active' | 'hidden', string, number | null]>).map(([value, label, count]) => (
+          <button
+            key={value || 'all'}
+            className={statusFilter === value ? 'active' : ''}
+            type="button"
+            onClick={() => setStatusFilter(value)}
+          >
+            {label + (count === null ? '' : ' (' + count + ')')}
+          </button>
+        ))}
+      </div>
 
       <section className="adm-panel adm-table-tight">
         <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
@@ -381,7 +475,7 @@ export function ProductsModule() {
                 <th>Giá</th>
                 <th>Tồn</th>
                 <th>Đã bán</th>
-                <th>Trạng thái</th>
+                <th>Hiển thị</th>
                 <th></th>
               </tr>
             </thead>
@@ -405,20 +499,17 @@ export function ProductsModule() {
                   </td>
                   <td>{product.stock}</td>
                   <td>{product.sold}</td>
-                  <td>{product.active ? <span className="chip chip-green">Đang bán</span> : <span className="chip chip-grey">Đã ẩn</span>}</td>
+                  <td>
+                    <VisibilitySwitch
+                      checked={!!product.active}
+                      busy={!!toggling[product.id]}
+                      onChange={(next) => toggleVisibility(product, next)}
+                    />
+                  </td>
                   <td className="adm-nowrap">
                     <button className="btn btn-ghost btn-sm" type="button" data-edit={product.id} onClick={() => setModal({ product })}>
                       Sửa
                     </button>{' '}
-                    {product.active ? (
-                      <button className="btn btn-ghost btn-sm" type="button" data-archive={product.id} onClick={() => archive(product)}>
-                        Ẩn
-                      </button>
-                    ) : (
-                      <button className="btn btn-ghost btn-sm" type="button" data-restore={product.id} onClick={() => restore(product)}>
-                        Bán lại
-                      </button>
-                    )}{' '}
                     <button
                       className="btn btn-ghost btn-sm"
                       type="button"
@@ -432,7 +523,18 @@ export function ProductsModule() {
                   </td>
                 </tr>
               ))}
-              {!rows.length ? <EmptyRow colSpan={6} text="Không tìm thấy sản phẩm nào." /> : null}
+              {!rows.length ? (
+                <EmptyRow
+                  colSpan={6}
+                  text={
+                    statusFilter === 'hidden'
+                      ? 'Không có sản phẩm nào đang ẩn.'
+                      : statusFilter === 'active'
+                        ? 'Chưa có sản phẩm nào hiển thị trên cửa hàng.'
+                        : 'Không tìm thấy sản phẩm nào.'
+                  }
+                />
+              ) : null}
             </tbody>
           </table>
         </div>

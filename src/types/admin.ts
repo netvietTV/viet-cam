@@ -73,6 +73,8 @@ export interface AdminProduct {
 export interface AdminProductsResponse {
   products: AdminProduct[];
   total: number;
+  /** Số sản phẩm theo trạng thái hiển thị (theo từ khoá đang tìm). */
+  counts?: { all: number; active: number; hidden: number };
   page: number;
   hasMore: boolean;
 }

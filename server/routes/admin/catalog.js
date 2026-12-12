@@ -24,22 +24,37 @@ function productPayload(body) {
     short: cleanText(body.short, 300),
     description: cleanText(body.description, 4000),
     stock,
+    // 1 = hiển thị trên cửa hàng, 0 = ẩn. Không gửi → giữ mặc định (tạo mới: hiển thị).
+    active: body.active === undefined || body.active === null ? 1 : body.active === false || Number(body.active) === 0 ? 0 : 1,
   };
 }
 
 async function listProducts(request, env, url) {
   const { page, pageSize, offset } = paging(url, 20);
   const q = searchTerm(url);
-  const where = q ? 'name LIKE ?' : '1 = 1';
-  const binds = q ? ['%' + q + '%'] : [];
+  // ?status=active | hidden — lọc theo trạng thái hiển thị.
+  const status = url.searchParams.get('status');
+  const conditions = [];
+  const binds = [];
+  if (q) { conditions.push('name LIKE ?'); binds.push('%' + q + '%'); }
+  if (status === 'active') conditions.push('active = 1');
+  else if (status === 'hidden') conditions.push('active = 0');
+  const where = conditions.length ? conditions.join(' AND ') : '1 = 1';
 
-  const [rows, totalRow] = await Promise.all([
+  const [rows, totalRow, countRow] = await Promise.all([
     env.DB.prepare(`SELECT * FROM products WHERE ${where} ORDER BY sort_index ASC LIMIT ? OFFSET ?`)
       .bind(...binds, pageSize, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${where}`).bind(...binds).first(),
+    // Số đếm cho bộ lọc trạng thái (theo từ khoá tìm kiếm, không theo bộ lọc trạng thái).
+    env.DB.prepare(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS shown
+       FROM products WHERE ${q ? 'name LIKE ?' : '1 = 1'}`,
+    ).bind(...(q ? ['%' + q + '%'] : [])).first(),
   ]);
 
   const total = Number((totalRow && totalRow.n) || 0);
+  const all = Number((countRow && countRow.total) || 0);
+  const shown = Number((countRow && countRow.shown) || 0);
   return json({
     products: (rows.results || []).map((p) => ({
       id: p.id, name: p.name, categorySlug: p.category_slug, brand: p.brand,
@@ -48,6 +63,7 @@ async function listProducts(request, env, url) {
       short: p.short || '', description: p.description || '',
     })),
     total,
+    counts: { all, active: shown, hidden: all - shown },
     page,
     hasMore: offset + (rows.results || []).length < total,
   });
@@ -73,11 +89,11 @@ async function createProduct(request, env) {
     env.DB.prepare(
       `INSERT INTO products (id, slug, name, category_slug, brand, price, price_old, flash_price, is_flash,
         thumb, images, badge, short, description, sold, rating, review_count, stock, active, sort_index, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,5,0,?,1,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,5,0,?,?,?,?)`,
     ).bind(
       id, id, data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice, data.isFlash,
       data.thumb, JSON.stringify([data.thumb]), data.badge, data.short, data.description || data.short,
-      data.stock, Number((maxRow && maxRow.m) || 0) + 1, now,
+      data.stock, data.active, Number((maxRow && maxRow.m) || 0) + 1, now,
     ),
     env.DB.prepare(
       `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
@@ -114,14 +130,15 @@ async function updateProduct(request, env, id, url) {
     short: body.short !== undefined ? body.short : existing.short,
     description: body.description !== undefined ? body.description : existing.description,
     stock: body.stock !== undefined ? body.stock : existing.stock,
+    active: body.active !== undefined ? body.active : existing.active,
   });
 
   await env.DB.prepare(
     `UPDATE products SET name = ?, category_slug = ?, brand = ?, price = ?, price_old = ?, flash_price = ?,
-      is_flash = ?, thumb = ?, badge = ?, short = ?, description = ?, stock = ? WHERE id = ?`,
+      is_flash = ?, thumb = ?, badge = ?, short = ?, description = ?, stock = ?, active = ? WHERE id = ?`,
   ).bind(
     data.name, data.categorySlug, data.brand, data.price, data.priceOld, data.flashPrice,
-    data.isFlash, data.thumb, data.badge, data.short, data.description, data.stock, id,
+    data.isFlash, data.thumb, data.badge, data.short, data.description, data.stock, data.active, id,
   ).run();
 
   await cacheDel(env, CACHE_KEYS);
