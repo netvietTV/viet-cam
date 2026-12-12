@@ -393,6 +393,18 @@ async function runMigrations(env) {
     applied = true;
   }
 
+  // Supabase mở mọi bảng trong schema public qua REST API (khoá publishable là công khai).
+  // Bật Row Level Security không kèm policy = chặn toàn bộ truy cập qua REST; server vẫn đọc/ghi
+  // bình thường vì kết nối bằng role chủ bảng (bỏ qua RLS). Chạy mỗi lần khởi động: chỉ một câu,
+  // và tự bao cả bảng do migration mới tạo ra.
+  await env.DB.exec(`DO $$
+    DECLARE t record;
+    BEGIN
+      FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t.tablename);
+      END LOOP;
+    END $$`);
+
   // Có migration vừa chạy (vd. đổi tint danh mục) → bỏ cache đọc để UI không phục vụ bản cũ.
   if (applied) {
     try {

@@ -18,6 +18,8 @@ const PLATFORM_DDL = `
     window_start BIGINT NOT NULL,
     count INTEGER NOT NULL
   );
+  ALTER TABLE _kv ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE _rate_limits ENABLE ROW LEVEL SECURITY;
 `;
 
 let platformReady = null;
