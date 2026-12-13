@@ -35,7 +35,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu',
 ];
 
@@ -49,14 +49,14 @@ export const ROLE_PERMISSIONS = {
   manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
-    'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w', 'doi-tac': 'r', 'bang-gia': 'r', 'bao-gia': 'w',
+    'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w', 'doi-tac': 'r', 'bang-gia': 'r', 'bao-gia': 'w', 'cong-no': 'r',
   },
   warehouse: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'w', 'don-hang': 'r', 'van-chuyen': 'w',
   },
   accountant: {
     dashboard: 'r', 'don-hang': 'r', 'thanh-toan': 'w', 'khach-hang': 'r', 'ton-kho': 'r',
-    'phi-bao-hiem': 'w', 'doi-soat': 'w', 'bao-cao': 'r', 'dai-ly': 'r', 'bang-gia': 'r', 'bao-gia': 'r',
+    'phi-bao-hiem': 'w', 'doi-soat': 'w', 'bao-cao': 'r', 'dai-ly': 'r', 'bang-gia': 'r', 'bao-gia': 'r', 'cong-no': 'w',
   },
   insurance: {
     dashboard: 'r', 'don-hang': 'r', 'chuong-trinh': 'w', qr: 'w', 'tao-qr': 'w', 'phi-bao-hiem': 'r',
@@ -127,6 +127,9 @@ export function modulesForEndpoint(rest, method) {
     case 'customer-prices': return ['bang-gia'];
     // Yêu cầu báo giá (RFQ) của khách sỉ: nhân viên kinh doanh lập báo giá.
     case 'quotations': return ['bao-gia'];
+    // Hồ sơ đăng ký mua hàng công nợ + chính sách công nợ đã duyệt (GĐ5).
+    case 'credit-applications':
+    case 'credit-profiles': return ['cong-no'];
     case 'export': return ['sao-luu'];
     case 'staff': return ['nhan-vien'];
     case 'roles': return ['phan-quyen'];

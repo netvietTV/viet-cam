@@ -41,6 +41,10 @@
       "destination": "/api"
     },
     {
+      "source": "/dang-ky-cong-no",
+      "destination": "/api"
+    },
+    {
       "source": "/tin-tuc",
       "destination": "/api"
     },

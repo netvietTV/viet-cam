@@ -15,6 +15,7 @@
 //   /trang/:slug           → app/info/page.tsx
 //   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
 //   /dang-ky-dai-ly        → app/partner/page.tsx  (hồ sơ khách sỉ / đại lý / nhà phân phối)
+//   /dang-ky-cong-no       → app/credit/page.tsx   (hồ sơ đăng ký mua hàng công nợ)
 //   /yeu-cau-bao-gia       → app/quote/page.tsx    (gửi yêu cầu báo giá; /bao-gia[/:code] báo giá của tôi)
 //   /tin-tuc               → app/blog/page.tsx      (+ /chuyen-muc/:slug, /the/:tag, ?q=)
 //   /tin-tuc/:slug         → app/blog/post.tsx
@@ -33,6 +34,7 @@ import InfoPage from './info/page.tsx';
 import DealersPage from './dealers/page.tsx';
 import PartnerPage from './partner/page.tsx';
 import QuotePage from './quote/page.tsx';
+import CreditPage from './credit/page.tsx';
 import InsurancePosterPage from './insurance/page.tsx';
 import BlogListPage from './blog/page.tsx';
 import BlogPostPage from './blog/post.tsx';
@@ -78,6 +80,7 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/dai-ly\/?$/, page: DealersPage, params: () => ({}) },
   { pattern: /^\/dang-ky-dai-ly\/?$/, page: PartnerPage, params: () => ({}) },
   { pattern: /^\/yeu-cau-bao-gia\/?$/, page: QuotePage, params: () => ({}) },
+  { pattern: /^\/dang-ky-cong-no\/?$/, page: CreditPage, params: () => ({}) },
   { pattern: /^\/bao-gia\/?$/, page: QuotePage, params: () => ({ view: 'list' }) },
   {
     pattern: /^\/bao-gia\/([^/]+)$/,

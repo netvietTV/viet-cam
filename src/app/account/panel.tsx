@@ -24,6 +24,8 @@ import {
 import { fetchMySessions, revokeMySession, revokeOtherSessions } from '../../services/auth.ts';
 import { fetchMyApplications } from '../../services/partners.ts';
 import type { MyApplications } from '../../services/partners.ts';
+import { fetchMyCredit } from '../../services/credit.ts';
+import type { MyCredit } from '../../services/credit.ts';
 import type { Address, AddressInput, ProfileResponse } from '../../services/account.ts';
 import type { SessionInfo } from '../../services/auth.ts';
 import type { PublicUser } from '../../types/index.ts';
@@ -76,6 +78,42 @@ function PartnerCard() {
   );
 }
 
+/** Chính sách mua hàng công nợ (đã duyệt) và hồ sơ gần nhất — chi tiết và form ở /dang-ky-cong-no. */
+function CreditCard() {
+  const [data, setData] = React.useState<MyCredit | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    fetchMyCredit().then((d) => alive && setData(d)).catch(() => null);
+    return () => { alive = false; };
+  }, []);
+  if (!data) return null;
+  const latest = data.applications[0];
+  const profile = data.profile;
+  return (
+    <section className="card pad acc-card" id="acc-credit">
+      <header className="acc-card-head">
+        <h2>Mua hàng công nợ</h2>
+        <a className="btn btn-ghost btn-sm" href="/dang-ky-cong-no">{latest ? 'Xem hồ sơ' : 'Đăng ký'}</a>
+      </header>
+      {profile ? (
+        <p className="acc-address">
+          Hạn mức <b>{money(profile.creditLimit)}</b> · thanh toán trong <b>{profile.termDays} ngày</b> ·{' '}
+          <span className={'pa-badge pa-badge-' + (profile.status === 'active' ? 'approved' : 'rejected')}>{profile.statusLabel}</span>
+        </p>
+      ) : null}
+      {latest ? (
+        <p className="acc-address">
+          Hồ sơ <b>{latest.code}</b> ·{' '}
+          <span className={'pa-badge cr-badge-' + latest.status}>{latest.statusLabel}</span>
+          {latest.status === 'needs_info' ? <><br /><span className="tiny">Việt Cam đề nghị bổ sung: {latest.reviewNote}</span></> : null}
+        </p>
+      ) : (
+        <p className="tiny muted">Khách sỉ, đại lý, nhà phân phối hoặc doanh nghiệp có nhu cầu mua hàng theo công nợ có thể gửi hồ sơ để Việt Cam xét duyệt.</p>
+      )}
+    </section>
+  );
+}
+
 function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse; go: (tab: Tab) => void }) {
   const { profile, stats, addresses } = data;
   const fallbackAddress = addresses.find((a) => a.isDefault);
@@ -116,6 +154,7 @@ function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse;
       </section>
 
       <PartnerCard />
+      <CreditCard />
 
       <div className="acc-two">
         <section className="card pad acc-card">

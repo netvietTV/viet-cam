@@ -11,7 +11,7 @@ const MAX_DETAIL = 4000;
 
 const MODULE_LABELS = {
   products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
-  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá',
+  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá', 'credit-applications': 'Hồ sơ công nợ', 'credit-profiles': 'Chính sách công nợ',
   customers: 'Khách hàng', shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá',
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
@@ -85,7 +85,7 @@ const SPECIFIC = {
 export function describe(method, rest, url) {
   const head = rest[0] || '';
   const label = MODULE_LABELS[head] || head;
-  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel'].includes(part)).join('/');
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel', 'status', 'suspend', 'resume'].includes(part)).join('/');
   let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
   if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
   if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
@@ -99,6 +99,12 @@ export function describe(method, rest, url) {
   if (head === 'flash-sales' && rest[2] === 'status') summary = 'Đổi trạng thái Flash Sale';
   if (head === 'products' && rest[1] === 'import') summary = 'Nhập sản phẩm từ file';
   if (head === 'customer-prices' && rest[2] === 'end') summary = 'Kết thúc giá riêng';
+  if (head === 'credit-applications') {
+    if (method === 'PATCH') summary = 'Ghi chú hồ sơ công nợ';
+    if (method === 'GET' && rest[2] === 'files') summary = 'Tải tài liệu hồ sơ công nợ';
+    if (method === 'POST') summary = { status: 'Cập nhật trạng thái hồ sơ công nợ', approve: 'Phê duyệt hồ sơ công nợ', reject: 'Không phê duyệt hồ sơ công nợ' }[rest[2]] || summary;
+  }
+  if (head === 'credit-profiles' && method === 'POST') summary = rest[2] === 'suspend' ? 'Tạm ngưng chính sách công nợ' : 'Áp dụng lại chính sách công nợ';
   if (head === 'quotations') {
     if (method === 'PUT') summary = 'Lập / gửi báo giá';
     if (method === 'POST' && rest[2] === 'claim') summary = 'Tiếp nhận yêu cầu báo giá';

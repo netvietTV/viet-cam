@@ -16,7 +16,7 @@ function navKey(path: string): string {
   if (path === '/flash-sale') return 'flash';
   if (path.indexOf('/affiliate') === 0) return 'affiliate';
   if (path.indexOf('/tin-tuc') === 0) return 'news';
-  if (path.indexOf('/dai-ly') === 0 || path.indexOf('/dang-ky-dai-ly') === 0 || path.indexOf('/yeu-cau-bao-gia') === 0 || path.indexOf('/bao-gia') === 0) return 'dealers';
+  if (path.indexOf('/dai-ly') === 0 || path.indexOf('/dang-ky-dai-ly') === 0 || path.indexOf('/yeu-cau-bao-gia') === 0 || path.indexOf('/dang-ky-cong-no') === 0 || path.indexOf('/bao-gia') === 0) return 'dealers';
   if (path === '' || path === '/') return 'home';
   return '';
 }
@@ -189,6 +189,7 @@ const PARTNER_MENU: { href: string; label: string; icon: string; hint: string; a
   { href: '/dai-ly', label: 'Hệ thống đại lý', icon: 'map-pinned', hint: 'Tìm điểm bán gạo Việt Cam gần bạn' },
   { href: '/dang-ky-dai-ly', label: 'Đăng ký đại lý, nhà phân phối', icon: 'handshake', hint: 'Gửi hồ sơ hợp tác trực tuyến' },
   { href: '/yeu-cau-bao-gia', label: 'Mua sỉ – Yêu cầu báo giá', icon: 'file-text', hint: 'Báo giá cho đơn số lượng lớn' },
+  { href: '/dang-ky-cong-no', label: 'Đăng ký mua hàng công nợ', icon: 'wallet', hint: 'Hồ sơ xét duyệt hạn mức, thời hạn thanh toán' },
   { href: '/bao-gia', label: 'Báo giá của tôi', icon: 'inbox', hint: 'Xem và xác nhận báo giá', auth: true },
 ];
 

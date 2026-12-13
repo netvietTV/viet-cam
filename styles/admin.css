@@ -743,3 +743,10 @@
 .qa-grand b { color: var(--brand); }
 .qa-items-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .qa-money { grid-template-columns: 1fr 1fr; } }
+
+/* Hồ sơ công nợ */
+.cn-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cn-files li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cn-files .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--green-600, #2f7d32); cursor: pointer; display: inline-flex; gap: 4px; align-items: center; text-align: left; word-break: break-all; }
+.cn-files .link-btn:hover { text-decoration: underline; }
+.cn-status-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

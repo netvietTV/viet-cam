@@ -19,7 +19,7 @@ import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
+const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -191,6 +191,7 @@ async function sitemap(env, origin) {
   if (Number(((dealerCount.results || [])[0] || {}).n || 0) > 0) add('/dai-ly', { priority: '0.7', changefreq: 'weekly' });
   add('/dang-ky-dai-ly', { priority: '0.6', changefreq: 'monthly' });
   add('/yeu-cau-bao-gia', { priority: '0.6', changefreq: 'monthly' });
+  add('/dang-ky-cong-no', { priority: '0.5', changefreq: 'monthly' });
   add('/tin-tuc', { priority: '0.8', changefreq: 'daily', lastmod: postRows[0] ? postRows[0].updated_at : undefined });
   for (const c of categories.results || []) add('/danh-muc/' + c.slug, { priority: '0.7', changefreq: 'weekly' });
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
@@ -543,6 +544,7 @@ export async function handleSeo(request, env, url) {
     if (path === '/dai-ly') response = await dealersPage(env, origin, template);
     else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
     else if (path === '/yeu-cau-bao-gia') response = quoteRequestPage(origin, template);
+    else if (path === '/dang-ky-cong-no') response = creditPage(origin, template);
     else if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
     else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
     else if ((m = path.match(/^\/tin-tuc\/the\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { tag: decodeURIComponent(m[1]).toLowerCase().slice(0, 40) });
@@ -717,6 +719,47 @@ function quoteRequestPage(origin, template) {
         name: 'Cách nhận báo giá gạo Việt Cam số lượng lớn',
         description,
         step: QUOTE_STEPS_SEO.map(([t, d], i) => ({ '@type': 'HowToStep', position: i + 1, name: t, text: d, url: canonical })),
+      }),
+    ].join('\n  '),
+    body,
+  }), 200, 600);
+}
+
+// ------------------------------------------------------------------ trang Đăng ký mua hàng công nợ /dang-ky-cong-no
+const CREDIT_TITLE = 'Đăng ký mua hàng công nợ';
+const CREDIT_STEPS_SEO = [
+  ['Gửi hồ sơ trực tuyến', 'Điền thông tin doanh nghiệp, nhu cầu mua hàng và đính kèm tài liệu liên quan.'],
+  ['Việt Cam tiếp nhận', 'Hệ thống tạo mã hồ sơ; bộ phận phụ trách tiếp nhận và xem xét.'],
+  ['Xem xét, bổ sung nếu cần', 'Việt Cam có thể đề nghị bổ sung thông tin hoặc tài liệu ngay trong tài khoản.'],
+  ['Nhận kết quả', 'Kết quả, hạn mức và thời hạn thanh toán được duyệt hiển thị trong tài khoản của bạn.'],
+];
+
+function creditPage(origin, template) {
+  const canonical = origin + '/dang-ky-cong-no';
+  const description = 'Đăng ký mua gạo Việt Cam theo hình thức công nợ dành cho khách sỉ, đại lý, nhà phân phối và doanh nghiệp. Gửi hồ sơ trực tuyến, theo dõi kết quả xét duyệt trong tài khoản.';
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Đại lý', path: '/dai-ly' }, { name: CREDIT_TITLE, path: '/dang-ky-cong-no' }];
+  const esc = escapeHtml;
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + esc(CREDIT_TITLE) + '</h1>' +
+    '<p>Gửi hồ sơ đăng ký mua gạo Việt Cam theo hình thức công nợ. Việt Cam xét duyệt theo quy trình nội bộ và thông báo kết quả, hạn mức, thời hạn thanh toán ngay trong tài khoản của bạn.</p>' +
+    '<section><h2>Đối tượng đăng ký</h2><ul><li>Khách hàng sỉ: bếp ăn, nhà hàng, cửa hàng nhập gạo thường xuyên</li><li>Đại lý</li><li>Nhà phân phối</li><li>Doanh nghiệp, hộ kinh doanh có nhu cầu mua định kỳ</li></ul></section>' +
+    '<section><h2>Quy trình xét duyệt</h2><ol>' + CREDIT_STEPS_SEO.map(([t, d]) => '<li><strong>' + esc(t) + '</strong>: ' + esc(d) + '</li>').join('') + '</ol></section>' +
+    '<section><h2>Tài liệu đính kèm</h2><p>Nhận tệp PDF, JPG, PNG, tối đa 10MB mỗi tệp và 5 tệp mỗi hồ sơ. Tài liệu được lưu riêng tư, chỉ người có thẩm quyền của Việt Cam được xem.</p></section>' +
+    '<p>Muốn trở thành đại lý? <a href="/dang-ky-dai-ly">Đăng ký đại lý, nhà phân phối</a> hoặc gọi hotline ' + esc(BRAND_DATA.hotline) + '.</p>';
+  return htmlResponse(render(template, {
+    title: CREDIT_TITLE + ' | Việt Cam',
+    description: truncate(description, 160),
+    canonical,
+    image: absolute(origin, '/images/hero-1.jpg'),
+    extraHead: [
+      jsonLd(breadcrumb(origin, crumbs)),
+      jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'HowTo',
+        name: 'Cách đăng ký mua gạo Việt Cam theo hình thức công nợ',
+        description,
+        step: CREDIT_STEPS_SEO.map(([t, d], i) => ({ '@type': 'HowToStep', position: i + 1, name: t, text: d, url: canonical })),
       }),
     ].join('\n  '),
     body,

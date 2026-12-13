@@ -697,6 +697,138 @@ try {
   const qAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'quotations' AND target = ${rq1.id}`;
   check('lập / gửi báo giá được ghi nhật ký', qAudit.length >= 3 && qAudit.some((r) => /Lập \/ gửi báo giá/.test(r.summary)) && qAudit.some((r) => /Tiếp nhận/.test(r.summary)), JSON.stringify(qAudit));
 
+  // ---------- đăng ký mua hàng công nợ (GĐ5) ----------
+  const [{ id: retUserId }] = await sql`SELECT id FROM app_users WHERE email = ${retEmail}`;
+  const rawPut = async (path, bytes, bearer) => {
+    const res = await fetch(BASE + '/api' + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/octet-stream' }, body: bytes });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* rỗng */ }
+    return { status: res.status, data };
+  };
+  const uploadFile = async (label, name, type, bytes, bearer, { complete = true } = {}) => {
+    token = bearer;
+    const start = await call(label + ': bắt đầu', 'POST', '/credit-files', { name, type, size: bytes.length }, { expect: [201] });
+    const fid = start.file && start.file.id;
+    for (let i = 0; i < (start.chunks || 0); i += 1) {
+      const part = bytes.subarray(i * start.chunkSize, Math.min(bytes.length, (i + 1) * start.chunkSize));
+      const r = await rawPut('/credit-files/' + fid + '/chunks/' + i, part, bearer);
+      results.push({ ok: r.status === 200, label: label + ': phần ' + (i + 1) + '/' + start.chunks, status: r.status, note: r.status === 200 ? '' : JSON.stringify(r.data) });
+    }
+    if (complete) await call(label + ': hoàn tất', 'POST', '/credit-files/' + fid + '/complete', {});
+    return { id: fid, chunks: start.chunks };
+  };
+  const pdfBytes = Buffer.concat([Buffer.from('%PDF-1.4\n% smoke\n'), Buffer.alloc(2000, 65)]);
+  const pngBytes = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(3 * 1024 * 1024 + 5000, 7)]);
+  token = retUser.accessToken;
+  await call('tệp công nợ sai định dạng → 400', 'POST', '/credit-files', { name: 'a.exe', type: 'application/x-msdownload', size: 100 }, { expect: [400] });
+  await call('tệp công nợ quá 10MB → 400', 'POST', '/credit-files', { name: 'a.pdf', type: 'application/pdf', size: 10 * 1024 * 1024 + 1 }, { expect: [400] });
+  const pdfFile = await uploadFile('tải PDF', 'Giấy phép KD.pdf', 'application/pdf', pdfBytes, retUser.accessToken);
+  const pngFile = await uploadFile('tải PNG 3MB+ (2 phần)', 'CCCD.png', 'image/png', pngBytes, retUser.accessToken);
+  check('PNG > 3MB được chia 2 phần', pngFile.chunks === 2);
+  const fake = await uploadFile('tệp giả PDF', 'gia.pdf', 'application/pdf', Buffer.from('MZ day khong phai pdf hehe'), retUser.accessToken, { complete: false });
+  await call('tệp nội dung sai định dạng → 415', 'POST', '/credit-files/' + fake.id + '/complete', {}, { expect: [415] });
+  const half = await call('tệp tải dở: bắt đầu', 'POST', '/credit-files', { name: 'x.pdf', type: 'application/pdf', size: 4 * 1024 * 1024 }, { expect: [201] });
+  const badChunk = await rawPut('/credit-files/' + half.file.id + '/chunks/0', Buffer.alloc(100), retUser.accessToken);
+  check('phần tệp sai kích thước → 400', badChunk.status === 400, 'status ' + badChunk.status);
+  await call('hoàn tất khi chưa đủ phần → 409', 'POST', '/credit-files/' + half.file.id + '/complete', {}, { expect: [409] });
+  const mediaLeak = await fetch(BASE + '/api/media/credit/' + retUserId + '/' + pdfFile.id + '.pdf');
+  check('tài liệu công nợ không lộ qua /api/media công khai', mediaLeak.status === 404, 'status ' + mediaLeak.status);
+
+  const creditBody = {
+    businessName: 'Công ty TNHH Bếp Ăn Smoke', taxCode: '0312345678', businessAddress: '12 Đường Smoke, Quận 12, TP. Hồ Chí Minh',
+    representative: 'Le Smoke', contactName: 'Le Smoke', phone: '0900000007', email: retEmail, website: 'bepan-smoke.vn',
+    products: 'Gạo ST25 túi 5kg', monthlyKg: '2000', monthlyValue: '80.000.000', requestedLimit: '100.000.000', requestedTermDays: '30',
+    note: 'Thanh toán cuối tháng', consent: true, fileIds: [pdfFile.id, pngFile.id],
+  };
+  await call('hồ sơ công nợ chưa tick xác nhận → 400', 'POST', '/credit-applications', { ...creditBody, consent: false }, { expect: [400] });
+  await call('hồ sơ công nợ MST sai → 400', 'POST', '/credit-applications', { ...creditBody, taxCode: '123' }, { expect: [400] });
+  await call('hồ sơ công nợ thiếu hạn mức mong muốn → 400', 'POST', '/credit-applications', { ...creditBody, requestedLimit: '' }, { expect: [400] });
+  token = siUser.accessToken;
+  await call('khách khác dùng tệp của người khác → 400', 'POST', '/credit-applications', { ...creditBody, email: siEmail }, { expect: [400] });
+  await call('khách khác tải tệp → 404', 'GET', '/credit-files/' + pdfFile.id, undefined, { expect: [404] });
+  // Nhân viên kho ở trên đã bị khoá trong bài kiểm thử trước → tạo một nhân viên kho khác.
+  token = adminToken;
+  const kho2Email = 'smoke-' + run + '-kho2@test.local';
+  const kho2 = await call('tạo nhân viên kho 2', 'POST', '/admin/staff', { email: kho2Email, name: 'Kho Hai Smoke', phone: '0900000012', roles: ['warehouse'] });
+  const staffShop = await call('nhân viên kho 2 đăng nhập cửa hàng', 'POST', '/auth/login', { email: kho2Email, password: kho2.password }, { auth: false });
+  token = staffShop.accessToken;
+  await call('tài khoản nhân viên đăng ký công nợ → 409', 'POST', '/credit-applications', { ...creditBody, fileIds: [] }, { expect: [409] });
+  const staffAdm = await call('nhân viên kho 2 đăng nhập quản trị', 'POST', '/auth/login', { email: kho2Email, password: kho2.password, audience: 'admin' }, { auth: false });
+  token = staffAdm.accessToken;
+  await call('nhân viên kho không xem được hồ sơ công nợ → 403', 'GET', '/admin/credit-applications', undefined, { expect: [403] });
+  token = retUser.accessToken;
+  const ca = await call('khách gửi hồ sơ công nợ', 'POST', '/credit-applications', creditBody, { expect: [201] });
+  const capp = ca.application || {};
+  check('hồ sơ: mã CN, mới đăng ký, 2 tệp, hạn mức đề nghị 100tr', /^CN/.test(capp.code || '') && capp.status === 'new' && capp.files.length === 2 && capp.requestedLimit === 100000000 && capp.monthlyValue === 80000000 && capp.approvedLimit === null, JSON.stringify(capp).slice(0, 200));
+  await call('gửi hồ sơ thứ 2 khi đang mở → 409', 'POST', '/credit-applications', { ...creditBody, fileIds: [] }, { expect: [409] });
+  await call('gỡ tệp của hồ sơ đã gửi → 409', 'DELETE', '/credit-files/' + pdfFile.id, undefined, { expect: [409] });
+  const ownDl = await fetch(BASE + '/api/credit-files/' + pdfFile.id, { headers: { Authorization: 'Bearer ' + retUser.accessToken } });
+  const ownBytes = Buffer.from(await ownDl.arrayBuffer());
+  check('chủ hồ sơ tải lại tệp: đúng nội dung, tải xuống, không cache', ownDl.status === 200 && ownBytes.equals(pdfBytes) && /attachment/.test(ownDl.headers.get('content-disposition') || '') && /no-store/.test(ownDl.headers.get('cache-control') || ''), 'status ' + ownDl.status);
+  const pngDl = await fetch(BASE + '/api/credit-files/' + pngFile.id, { headers: { Authorization: 'Bearer ' + retUser.accessToken } });
+  check('tệp 2 phần ghép lại đúng nội dung', Buffer.from(await pngDl.arrayBuffer()).equals(pngBytes));
+  const profileBefore = await call('khách xem hồ sơ công nợ', 'GET', '/credit-applications/mine');
+  check('chưa duyệt → chưa có chính sách công nợ', profileBefore.profile === null && profileBefore.applications[0].code === capp.code);
+
+  token = adminToken;
+  const caList = await call('admin tìm hồ sơ theo MST', 'GET', '/admin/credit-applications?status=open&q=0312345678');
+  check('admin thấy hồ sơ mới', (caList.applications || []).some((a) => a.code === capp.code) && caList.counts.new >= 1);
+  const caDetail = await call('admin xem chi tiết hồ sơ công nợ', 'GET', '/admin/credit-applications/' + capp.id);
+  check('chi tiết: tài khoản + 2 tệp + chưa có chính sách', caDetail.account && caDetail.account.email === retEmail && caDetail.application.files.length === 2 && caDetail.profile === null);
+  const adminDl = await fetch(BASE + '/api/admin/credit-applications/' + capp.id + '/files/' + pdfFile.id, { headers: { Authorization: 'Bearer ' + adminToken } });
+  check('admin tải tài liệu đính kèm', adminDl.status === 200 && Buffer.from(await adminDl.arrayBuffer()).equals(pdfBytes), 'status ' + adminDl.status);
+  await call('cần bổ sung mà không ghi nội dung → 400', 'POST', '/admin/credit-applications/' + capp.id + '/status', { status: 'needs_info' }, { expect: [400] });
+  await call('admin chuyển "đang xem xét"', 'POST', '/admin/credit-applications/' + capp.id + '/status', { status: 'reviewing' });
+  await call('admin yêu cầu bổ sung', 'POST', '/admin/credit-applications/' + capp.id + '/status', { status: 'needs_info', reviewNote: 'Bổ sung báo cáo tài chính năm gần nhất' });
+  await call('admin ghi chú nội bộ', 'PATCH', '/admin/credit-applications/' + capp.id, { adminNote: 'Đã gọi xác minh' });
+
+  token = retUser.accessToken;
+  const needInfo = await call('khách thấy yêu cầu bổ sung', 'GET', '/credit-applications/mine');
+  const ni = needInfo.applications[0];
+  check('khách thấy trạng thái + lời nhắn, không thấy ghi chú nội bộ', ni.status === 'needs_info' && /báo cáo tài chính/.test(ni.reviewNote) && ni.adminNote === undefined);
+  await call('khách gỡ 1 tệp khi cần bổ sung', 'DELETE', '/credit-files/' + pngFile.id);
+  const bctc = await uploadFile('tải bổ sung BCTC', 'BCTC 2025.pdf', 'application/pdf', pdfBytes, retUser.accessToken);
+  await call('khách gửi bổ sung', 'PUT', '/credit-applications/' + capp.id, { ...creditBody, requestedLimit: '120000000', fileIds: [pdfFile.id, bctc.id] });
+  const resub = await call('khách xem sau khi bổ sung', 'GET', '/credit-applications/mine');
+  check('bổ sung → chờ xét duyệt, hạn mức đề nghị 120tr, 2 tệp (đã gỡ 1, thêm 1)', resub.applications[0].status === 'pending' && resub.applications[0].requestedLimit === 120000000 && resub.applications[0].files.length === 2 && resub.applications[0].files.some((f) => f.id === bctc.id), JSON.stringify(resub.applications[0].files));
+  await call('sửa hồ sơ khi không ở "cần bổ sung" → 409', 'PUT', '/credit-applications/' + capp.id, creditBody, { expect: [409] });
+
+  token = adminToken;
+  await call('duyệt thiếu hạn mức → 400', 'POST', '/admin/credit-applications/' + capp.id + '/approve', { approvedTermDays: 30 }, { expect: [400] });
+  await call('duyệt thời hạn 0 ngày → 400', 'POST', '/admin/credit-applications/' + capp.id + '/approve', { approvedLimit: 50000000, approvedTermDays: 0 }, { expect: [400] });
+  const approved = await call('admin phê duyệt hạn mức 50tr / 15 ngày', 'POST', '/admin/credit-applications/' + capp.id + '/approve', { approvedLimit: '50.000.000', approvedTermDays: 15, reviewNote: 'Duyệt giai đoạn đầu' });
+  const ap = approved.application || {};
+  check('duyệt: lưu riêng hạn mức đề nghị (120tr) và được duyệt (50tr), người + ngày duyệt', ap.status === 'approved' && ap.requestedLimit === 120000000 && ap.approvedLimit === 50000000 && ap.approvedTermDays === 15 && ap.approvedBy && ap.approvedAt > 0, JSON.stringify(ap).slice(0, 220));
+  check('duyệt → tạo chính sách công nợ đang áp dụng', approved.profile && approved.profile.status === 'active' && approved.profile.creditLimit === 50000000 && approved.profile.termDays === 15);
+  await call('duyệt lại hồ sơ đã duyệt → 409', 'POST', '/admin/credit-applications/' + capp.id + '/approve', { approvedLimit: 90000000, approvedTermDays: 30 }, { expect: [409] });
+  await call('từ chối hồ sơ đã duyệt → 409', 'POST', '/admin/credit-applications/' + capp.id + '/reject', { reviewNote: 'Thử từ chối' }, { expect: [409] });
+  const roleRows = await sql`SELECT role_key FROM user_roles WHERE user_id = ${retUserId}`;
+  check('duyệt công nợ KHÔNG tự cấp vai trò đại lý / khách sỉ', !roleRows.some((r) => ['wholesale', 'agent', 'distributor'].includes(r.role_key)), JSON.stringify(roleRows));
+  token = retUser.accessToken;
+  const afterApprove = await call('khách xem chính sách công nợ', 'GET', '/credit-applications/mine');
+  check('khách thấy hạn mức 50tr, 15 ngày, đang áp dụng', afterApprove.profile && afterApprove.profile.creditLimit === 50000000 && afterApprove.profile.termDays === 15 && afterApprove.profile.status === 'active');
+
+  const ca2 = await call('hồ sơ công nợ thứ 2 (sau khi hồ sơ 1 đã đóng)', 'POST', '/credit-applications', { ...creditBody, fileIds: [] }, { expect: [201] });
+  await call('khách rút hồ sơ 2', 'POST', '/credit-applications/' + ca2.application.id + '/cancel', {});
+  await call('rút lần 2 → 404', 'POST', '/credit-applications/' + ca2.application.id + '/cancel', {}, { expect: [404] });
+  const ca3 = await call('hồ sơ công nợ thứ 3', 'POST', '/credit-applications', { ...creditBody, fileIds: [] }, { expect: [201] });
+  token = adminToken;
+  await call('không duyệt mà không ghi lý do → 400', 'POST', '/admin/credit-applications/' + ca3.application.id + '/reject', { reviewNote: 'x' }, { expect: [400] });
+  const rej = await call('admin không phê duyệt hồ sơ 3', 'POST', '/admin/credit-applications/' + ca3.application.id + '/reject', { reviewNote: 'Chưa đủ lịch sử giao dịch' });
+  check('không duyệt → giữ nguyên chính sách đã có (50tr)', rej.application.status === 'rejected' && rej.profile && rej.profile.creditLimit === 50000000);
+  await call('tạm ngưng không ghi lý do → 400', 'POST', '/admin/credit-profiles/' + retUserId + '/suspend', { reason: '' }, { expect: [400] });
+  await call('admin tạm ngưng chính sách công nợ', 'POST', '/admin/credit-profiles/' + retUserId + '/suspend', { reason: 'Quá hạn thanh toán' });
+  await call('tạm ngưng lần 2 → 409', 'POST', '/admin/credit-profiles/' + retUserId + '/suspend', { reason: 'Quá hạn thanh toán' }, { expect: [409] });
+  token = retUser.accessToken;
+  const suspended = await call('khách xem khi bị tạm ngưng', 'GET', '/credit-applications/mine');
+  check('khách thấy tạm ngưng + lý do', suspended.profile.status === 'suspended' && suspended.profile.statusNote === 'Quá hạn thanh toán');
+  token = adminToken;
+  await call('admin áp dụng lại chính sách', 'POST', '/admin/credit-profiles/' + retUserId + '/resume', { reason: 'Đã thanh toán đủ' });
+  const plist = await call('admin xem danh sách chính sách công nợ', 'GET', '/admin/credit-profiles');
+  check('danh sách chính sách: đang áp dụng, đúng hạn mức', (plist.profiles || []).some((p) => p.userId === retUserId && p.status === 'active' && p.creditLimit === 50000000));
+  const cAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'credit-applications' AND target LIKE ${capp.id + '%'}`;
+  check('nhật ký: duyệt + yêu cầu bổ sung + tải tài liệu', cAudit.some((r) => /Phê duyệt/.test(r.summary)) && cAudit.some((r) => /trạng thái/.test(r.summary)) && cAudit.some((r) => /Tải tài liệu/.test(r.summary)), JSON.stringify(cAudit.map((r) => r.summary)));
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {
@@ -722,6 +854,12 @@ try {
     const codes = orders.map((o) => o.code);
     if (ids.length) await sql`DELETE FROM quotations WHERE user_id IN ${sql(ids)}`;
     for (const uid of ids) await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%rfq:' + uid + '%'}`;
+    for (const uid of ids) await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%credit-%:' + uid + '%'}`;
+    if (ids.length && process.env.LOCAL_STORAGE_DIR) {
+      const { rm } = await import('node:fs/promises');
+      const { resolve } = await import('node:path');
+      for (const uid of ids) await rm(resolve(process.env.LOCAL_STORAGE_DIR) + '-private/credit/' + uid, { recursive: true, force: true });
+    }
     if (codes.length) {
       await sql`DELETE FROM insurance_policies WHERE order_code IN ${sql(codes)}`;
       await sql`DELETE FROM shipments WHERE order_code IN ${sql(codes)}`.catch(() => {});

@@ -24,8 +24,9 @@ import * as customers from './admin/customers.js';
 import * as partners from './admin/partners.js';
 import * as pricing from './admin/pricing.js';
 import * as quotations from './admin/quotations.js';
+import * as credit from './admin/credit.js';
 
-const MODULES = [reports, catalog, sales, customers, partners, pricing, quotations, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
+const MODULES = [reports, catalog, sales, customers, partners, pricing, quotations, credit, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);
@@ -44,7 +45,8 @@ export async function handle(request, env, segments, url) {
   const modules = modulesForEndpoint(rest, method);
   const allowed = modules.some((key) => can(guard.permissions, key, level));
   const mutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
-  const audited = mutating || AUDITED_READS.has(rest[0]);
+  // Tải tài liệu hồ sơ công nợ (giấy phép, báo cáo tài chính…) cũng ghi nhật ký: ai đã xem tài liệu nào.
+  const audited = mutating || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files');
   const actor = guard.user ? { ...guard.user, role: guard.role } : { id: 'owner', email: 'owner@nexrall', role: 'admin' };
 
   let body;

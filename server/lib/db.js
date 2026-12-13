@@ -796,6 +796,86 @@ const EXTRA_MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_quotation_items_quote ON quotation_items(quotation_id, sort);
       ${newModuleSeedSql('bao-gia')}`,
   },
+  {
+    id: 63,
+    // v63 — Đăng ký mua hàng công nợ (GĐ5). Website chỉ tiếp nhận hồ sơ và hỗ trợ xét duyệt:
+    // KHÔNG chấm điểm tín dụng, KHÔNG tự cấp / đổi hạn mức. Hạn mức đề nghị và hạn mức được duyệt lưu riêng.
+    //  - credit_applications: hồ sơ (mỗi tài khoản 1 hồ sơ đang mở — ràng buộc DB).
+    //  - credit_files: tài liệu đính kèm, lưu ở kho RIÊNG TƯ (không qua /api/media công khai);
+    //    upload_chunks: phần file đang tải (mỗi request ≤ 3MB vì Vercel giới hạn thân request).
+    //  - credit_profiles: chính sách công nợ đã duyệt của tài khoản (chỉ tạo khi duyệt hồ sơ).
+    sql: `CREATE TABLE IF NOT EXISTS credit_applications (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'new'
+          CHECK (status IN ('new', 'pending', 'reviewing', 'needs_info', 'approved', 'rejected', 'cancelled')),
+        business_name TEXT NOT NULL,
+        tax_code TEXT NOT NULL,
+        business_address TEXT NOT NULL,
+        representative TEXT NOT NULL,
+        contact_name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT NOT NULL,
+        website TEXT,
+        products TEXT NOT NULL,
+        monthly_kg INTEGER CHECK (monthly_kg IS NULL OR monthly_kg >= 0),
+        monthly_value INTEGER CHECK (monthly_value IS NULL OR monthly_value >= 0),
+        requested_limit INTEGER NOT NULL CHECK (requested_limit > 0),
+        requested_term_days INTEGER NOT NULL CHECK (requested_term_days > 0),
+        note TEXT,
+        consent_at INTEGER NOT NULL,
+        approved_limit INTEGER CHECK (approved_limit IS NULL OR approved_limit > 0),
+        approved_term_days INTEGER CHECK (approved_term_days IS NULL OR approved_term_days > 0),
+        review_note TEXT,
+        admin_note TEXT,
+        reviewed_by TEXT,
+        reviewed_at INTEGER,
+        approved_by TEXT,
+        approved_at INTEGER,
+        submitted_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_credit_apps_status ON credit_applications(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_credit_apps_user ON credit_applications(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_apps_one_open ON credit_applications(user_id)
+        WHERE status IN ('new', 'pending', 'reviewing', 'needs_info');
+      CREATE TABLE IF NOT EXISTS credit_files (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        application_id TEXT REFERENCES credit_applications(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        size INTEGER NOT NULL CHECK (size > 0),
+        storage_key TEXT,
+        sha256 TEXT,
+        status TEXT NOT NULL DEFAULT 'uploading' CHECK (status IN ('uploading', 'ready', 'removed')),
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_credit_files_app ON credit_files(application_id);
+      CREATE INDEX IF NOT EXISTS idx_credit_files_user ON credit_files(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS upload_chunks (
+        file_id TEXT NOT NULL REFERENCES credit_files(id) ON DELETE CASCADE,
+        idx INTEGER NOT NULL CHECK (idx >= 0),
+        data BYTEA NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (file_id, idx)
+      );
+      CREATE TABLE IF NOT EXISTS credit_profiles (
+        user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+        application_id TEXT REFERENCES credit_applications(id) ON DELETE SET NULL,
+        credit_limit INTEGER NOT NULL CHECK (credit_limit > 0),
+        term_days INTEGER NOT NULL CHECK (term_days > 0),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+        approved_by TEXT NOT NULL,
+        approved_at INTEGER NOT NULL,
+        status_note TEXT,
+        updated_by TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      ${newModuleSeedSql('cong-no')}`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

@@ -97,9 +97,38 @@ export class PgRateLimiter {
 }
 
 export class SupabaseBucket {
-  constructor({ url, serviceKey, bucket }) {
-    this.base = url.replace(/\/+$/, '') + '/storage/v1/object/' + encodeURIComponent(bucket) + '/';
+  constructor({ url, serviceKey, bucket, ensurePrivate = false }) {
+    this.root = url.replace(/\/+$/, '') + '/storage/v1/';
+    this.bucket = bucket;
+    this.base = this.root + 'object/' + encodeURIComponent(bucket) + '/';
     this.headers = { Authorization: 'Bearer ' + serviceKey, apikey: serviceKey };
+    this.ensurePrivate = ensurePrivate;
+    this.checked = false;
+  }
+
+  /** Bucket riêng tư: tạo nếu chưa có (public: false); có rồi mà đang công khai thì từ chối ghi. */
+  async ensureBucket() {
+    if (!this.ensurePrivate || this.checked) return;
+    const res = await fetch(this.root + 'bucket/' + encodeURIComponent(this.bucket), { headers: this.headers });
+    if (res.ok) {
+      const info = await res.json().catch(() => ({}));
+      if (info && info.public) throw new Error('Bucket ' + this.bucket + ' đang để công khai — không lưu tài liệu riêng tư vào đây');
+    } else {
+      const created = await fetch(this.root + 'bucket', {
+        method: 'POST',
+        headers: { ...this.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: this.bucket, name: this.bucket, public: false }),
+      });
+      if (!created.ok && created.status !== 409) {
+        throw new Error('Không tạo được bucket riêng tư: ' + created.status + ' ' + (await created.text()).slice(0, 200));
+      }
+    }
+    this.checked = true;
+  }
+
+  async remove(key) {
+    const res = await fetch(this.objectUrl(key), { method: 'DELETE', headers: this.headers });
+    return res.ok;
   }
 
   objectUrl(key) {
@@ -107,6 +136,7 @@ export class SupabaseBucket {
   }
 
   async put(key, bytes, options = {}) {
+    await this.ensureBucket();
     const contentType = (options.httpMetadata && options.httpMetadata.contentType) || 'application/octet-stream';
     const res = await fetch(this.objectUrl(key), {
       method: 'POST',
@@ -143,6 +173,13 @@ export class FsBucket {
     const contentType = (options.httpMetadata && options.httpMetadata.contentType) || 'application/octet-stream';
     await fs.writeFile(file + '.meta.json', JSON.stringify({ contentType }));
     return { key };
+  }
+
+  async remove(key) {
+    const file = this.filePath(key);
+    await fs.rm(file, { force: true });
+    await fs.rm(file + '.meta.json', { force: true });
+    return true;
   }
 
   async get(key) {

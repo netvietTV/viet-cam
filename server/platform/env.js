@@ -7,7 +7,10 @@
 //   SUPABASE_URL               https://<project>.supabase.co                               [ảnh sản phẩm]
 //   SUPABASE_SERVICE_ROLE_KEY  khoá service role (CHỈ đặt ở server, không đưa ra trình duyệt)
 //   SUPABASE_STORAGE_BUCKET    tên bucket ảnh, mặc định "media"
+//   SUPABASE_PRIVATE_BUCKET    bucket RIÊNG TƯ cho tài liệu hồ sơ công nợ, mặc định "vietcam-private"
+//                              (tự tạo ở chế độ private nếu chưa có; không bao giờ phục vụ công khai)
 //   LOCAL_STORAGE_DIR          chạy local không có Supabase: lưu ảnh vào thư mục này
+//                              (tài liệu riêng tư lưu ở thư mục anh em <dir>-private)
 //   SITE_URL                   tên miền chính, vd https://www.vietcam360.vn (canonical, sitemap).
 //                              Không đặt → dùng tên miền của request.
 
@@ -48,14 +51,22 @@ export function getEnv(source = process.env) {
   const sql = createPgClient(poolerUrl(source.DATABASE_URL), { max: Number(source.PG_POOL_MAX) || (source.VERCEL ? 2 : 5) });
 
   let storage = null;
+  let privateStorage = null;
   if (source.SUPABASE_URL && source.SUPABASE_SERVICE_ROLE_KEY) {
     storage = new SupabaseBucket({
       url: source.SUPABASE_URL,
       serviceKey: source.SUPABASE_SERVICE_ROLE_KEY,
       bucket: source.SUPABASE_STORAGE_BUCKET || 'media',
     });
+    privateStorage = new SupabaseBucket({
+      url: source.SUPABASE_URL,
+      serviceKey: source.SUPABASE_SERVICE_ROLE_KEY,
+      bucket: source.SUPABASE_PRIVATE_BUCKET || 'vietcam-private',
+      ensurePrivate: true,
+    });
   } else if (source.LOCAL_STORAGE_DIR) {
     storage = new FsBucket(path.resolve(source.LOCAL_STORAGE_DIR));
+    privateStorage = new FsBucket(path.resolve(source.LOCAL_STORAGE_DIR) + '-private');
   }
 
   const limiter = new PgRateLimiter(sql);
@@ -65,6 +76,8 @@ export function getEnv(source = process.env) {
     DB: new PgD1(sql),
     KV: new PgKv(sql),
     SHARED_STORAGE: storage,
+    // Tài liệu nhạy cảm (hồ sơ công nợ): chỉ đọc qua API có kiểm tra quyền.
+    PRIVATE_STORAGE: privateStorage,
     APP_ID: source.APP_ID || 'vietcam',
     APP_SESSION_SECRET: source.APP_SESSION_SECRET,
     SITE_URL: String(source.SITE_URL || '').replace(/\/+$/, ''),
