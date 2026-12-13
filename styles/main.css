@@ -101,15 +101,15 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 /* Menu tài khoản trên header */
 .acct { position: relative; }
-.acct-btn {
-  display: inline-flex; align-items: center; gap: 9px; height: 46px; padding: 0 12px 0 6px; border-radius: 10px;
-  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; cursor: pointer;
-  font: inherit; transition: background 0.15s; max-width: 220px;
+/* Nút tài khoản + giỏ hàng: nút "trong suốt" trên nền đỏ (không viền khung), sáng nhẹ khi rê chuột */
+.acct-btn, .cart-btn {
+  display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px; border-radius: 12px;
+  background: transparent; border: 0; color: #fff; cursor: pointer; font: inherit; transition: background 0.15s;
 }
-.acct-btn:hover, .acct-btn[aria-expanded='true'] { background: rgba(255, 255, 255, 0.24); }
-a.acct-btn { padding-left: 12px; }
+.acct-btn:hover, .acct-btn[aria-expanded='true'], .cart-btn:hover { background: rgba(255, 255, 255, 0.13); }
+.acct-btn { max-width: 230px; padding-left: 6px; }
 .acct-ico { display: grid; place-items: center; }
-.acct-av { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.acct-av { box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0, 0, 0, 0.18); }
 .acct-text { display: grid; line-height: 1.15; text-align: left; min-width: 0; }
 .acct-text small { font-size: 11.5px; opacity: 0.85; }
 .acct-text b { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -250,16 +250,14 @@ a.acct-btn { padding-left: 12px; }
 .search-suggest .ss-price { margin-left: auto; color: var(--red); font-weight: 700; font-size: 13px; white-space: nowrap; }
 
 .header-actions { display: flex; align-items: center; gap: 10px; }
-.cart-btn {
-  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 46px;
-  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.3);
-  color: #fff; border-radius: 10px; padding: 0 16px; font-weight: 600; font-size: 14px; transition: background 0.15s;
-}
-.cart-btn:hover { background: rgba(255, 255, 255, 0.24); }
+.cart-btn { font-weight: 700; font-size: 14px; gap: 14px; }
+.cart-ico { position: relative; display: grid; place-items: center; width: 30px; height: 30px; }
 .cart-count {
-  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #fff; color: var(--red);
-  font-size: 11.5px; font-weight: 800; display: grid; place-items: center;
+  position: absolute; top: -5px; right: -9px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
+  background: #ffd43b; color: #7a1a10; font-size: 11px; font-weight: 800; line-height: 1; display: grid; place-items: center;
+  box-shadow: 0 0 0 2px #c11a13;
 }
+.cart-count.is-zero { display: none; }
 .icon-btn {
   width: 46px; height: 46px; transition: background 0.15s; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.14); color: #fff; display: grid; place-items: center;
@@ -513,11 +511,11 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 @media (max-width: 860px) {
   /* Điện thoại & máy tính bảng: topbar chỉ còn hotline + trợ giúp; tài khoản thu gọn còn avatar */
   .topbar-links { display: none; }
-  .acct-btn { height: 42px; padding: 0 8px 0 4px; gap: 4px; }
-  a.acct-btn { padding: 0; width: 42px; justify-content: center; }
-  .acct-text { display: none; }
+  /* Mobile: chỉ còn avatar và icon giỏ hàng, không chữ, không mũi tên */
+  .header-actions { gap: 2px; justify-self: end; }
+  .acct-btn, .cart-btn { height: 42px; width: 42px; padding: 0; justify-content: center; gap: 0; }
+  .acct-text, .acct-caret { display: none; }
   .header-inner { grid-template-columns: auto 1fr; gap: 12px; padding: 12px 16px; }
-  .cart-btn { height: 42px; padding: 0 12px; }
   .icon-btn { width: 42px; height: 42px; }
   .search-wrap { grid-column: 1 / -1; grid-row: 2; }
   .search-hints { display: none; }
@@ -639,4 +637,52 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
   .catnav-partner > button { flex-direction: column; gap: 1px; padding: 6px 7px 5px; font-size: 10.5px; line-height: 1.15; }
   .catnav-partner > button svg { width: 16px; height: 16px; }
   .catnav-partner > button .catnav-caret { display: none; }
+}
+
+/* ===================================================================== icon động (toàn site)
+   Mọi icon là <svg class="lucide lucide-<tên>"> (components/icon.tsx). Hiệu ứng chạy khi rê chuột / focus
+   vào phần tử bấm được chứa icon, theo ý nghĩa của icon. Dùng thuộc tính scale/translate/rotate riêng
+   (không đụng "transform") nên không phá các mũi tên đang xoay (▾ mở menu). Tắt hẳn khi người dùng bật
+   "giảm chuyển động" trong hệ điều hành. */
+svg.lucide { transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), translate 0.22s ease, rotate 0.3s ease; transform-box: fill-box; transform-origin: center; }
+:is(a, button, label, summary, [role='button']):is(:hover, :focus-visible) svg.lucide { scale: 1.12; }
+
+/* Hướng di chuyển */
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-arrow-right, .lucide-chevron-right, .lucide-move-right, .lucide-log-out, .lucide-external-link) { scale: 1; translate: 3px 0; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-arrow-left, .lucide-chevron-left) { scale: 1; translate: -3px 0; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-chevron-down):not(.catnav-caret):not(.acct-caret) { scale: 1; translate: 0 2px; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-plus, .lucide-x) { scale: 1.1; rotate: 90deg; }
+
+/* Hiệu ứng theo ý nghĩa */
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-shopping-cart, .lucide-shopping-bag, .lucide-trash-2) { animation: ico-shake 0.5s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-phone, .lucide-phone-call, .lucide-bell, .lucide-mail) { animation: ico-ring 0.7s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-refresh-cw, .lucide-rotate-ccw, .lucide-settings, .lucide-loader) { animation: ico-spin 0.6s ease; }
+:is(a, button, label):is(:hover, :focus-visible) :is(.lucide-download) { animation: ico-down 0.6s ease; }
+:is(a, button, label):is(:hover, :focus-visible) :is(.lucide-upload, .lucide-image-plus) { animation: ico-up 0.6s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-truck) { animation: ico-drive 0.7s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-zap) { animation: ico-flash 0.6s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-map-pin, .lucide-map-pinned, .lucide-navigation, .lucide-gift, .lucide-badge-check, .lucide-shield-check, .lucide-store, .lucide-handshake, .lucide-wallet) { animation: ico-hop 0.55s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-heart) { animation: ico-beat 0.6s ease; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-search, .lucide-zoom-in, .lucide-zoom-out) { rotate: -12deg; }
+:is(a, button):is(:hover, :focus-visible) :is(.lucide-copy, .lucide-link) { animation: ico-hop 0.45s ease; }
+
+/* Hiệu ứng nền nhẹ: icon hotline thỉnh thoảng rung, số giỏ hàng nảy khi thay đổi, icon đang tải xoay */
+.topbar-hot svg.lucide { animation: ico-ring 0.8s ease 2s 3, ico-ring-later 9s ease 6s infinite; }
+.cart-count { animation: badge-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ico-spin 1s linear infinite; }
+
+@keyframes ico-shake { 0%, 100% { rotate: 0deg; } 20% { rotate: -12deg; } 40% { rotate: 10deg; } 60% { rotate: -6deg; } 80% { rotate: 3deg; } }
+@keyframes ico-ring { 0%, 100% { rotate: 0deg; } 10%, 30%, 50% { rotate: -14deg; } 20%, 40%, 60% { rotate: 14deg; } 70% { rotate: 0deg; } }
+@keyframes ico-ring-later { 0%, 88%, 100% { rotate: 0deg; } 90%, 94% { rotate: -14deg; } 92%, 96% { rotate: 14deg; } }
+@keyframes ico-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
+@keyframes ico-down { 0%, 100% { translate: 0 0; } 40% { translate: 0 3px; } 70% { translate: 0 -1px; } }
+@keyframes ico-up { 0%, 100% { translate: 0 0; } 40% { translate: 0 -3px; } 70% { translate: 0 1px; } }
+@keyframes ico-drive { 0%, 100% { translate: 0 0; } 30% { translate: 4px 0; } 50% { translate: -2px 0; } 70% { translate: 2px 0; } }
+@keyframes ico-flash { 0%, 100% { opacity: 1; scale: 1.12; } 30% { opacity: 0.35; } 60% { opacity: 1; scale: 1.25; } }
+@keyframes ico-hop { 0%, 100% { translate: 0 0; } 35% { translate: 0 -4px; } 60% { translate: 0 0; } 78% { translate: 0 -1.5px; } }
+@keyframes ico-beat { 0%, 100% { scale: 1; } 25% { scale: 1.25; } 45% { scale: 0.95; } 65% { scale: 1.15; } }
+@keyframes badge-pop { 0% { scale: 0.4; } 70% { scale: 1.2; } 100% { scale: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  svg.lucide, .cart-count { transition: none !important; animation: none !important; scale: none !important; translate: none !important; rotate: none !important; }
 }

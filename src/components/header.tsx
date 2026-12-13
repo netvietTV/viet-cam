@@ -48,7 +48,7 @@ function AccountMenu({ path }: { path: string }) {
   if (!user) {
     return (
       <a className="acct-btn" id="acct-login" href="/dang-nhap">
-        <span className="acct-ico"><Icon name="user" size={18} /></span>
+        <span className="acct-ico"><Icon name="circle-user-round" size={24} /></span>
         <span className="acct-text"><small>Đăng nhập</small><b>Tài khoản</b></span>
       </a>
     );
@@ -447,12 +447,14 @@ function CatNav({ path }: { path: string }) {
 function CartButton() {
   const count = useStore(subscribeCart, cartCount);
   return (
-    <a className="cart-btn" href="/gio-hang" aria-label="Giỏ hàng">
-      <Icon name="shopping-cart" size={19} />
-      <span className="label">Giỏ hàng</span>
-      <span className="cart-count" id="cart-count">
-        {count}
+    <a className="cart-btn" href="/gio-hang" aria-label={'Giỏ hàng, ' + count + ' sản phẩm'}>
+      <span className="cart-ico">
+        <Icon name="shopping-cart" size={22} />
+        <span key={count} className={'cart-count' + (count ? '' : ' is-zero')} id="cart-count" aria-hidden="true">
+          {count > 99 ? '99+' : count}
+        </span>
       </span>
+      <span className="label">Giỏ hàng</span>
     </a>
   );
 }

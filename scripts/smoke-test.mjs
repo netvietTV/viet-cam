@@ -839,6 +839,8 @@ try {
   const whileLocked = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
   check('đang tạm khoá thì đúng mật khẩu cũng không vào được', whileLocked.status === 429, 'status ' + whileLocked.status);
   await sql`UPDATE app_users SET locked_until = 0 WHERE email = ${custEmail}`;
+  // Bài này kiểm tra khoá THEO TÀI KHOẢN; bỏ bộ đếm theo IP (30 lần/15 phút) để lượt chạy dài không bị 429 nhầm.
+  await sql`DELETE FROM _rate_limits WHERE key LIKE 'login-ip:%'`;
   const unlocked = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
   check('hết thời gian khoá → đăng nhập lại được, bộ đếm về 0', unlocked.status === 200, 'status ' + unlocked.status);
   const legacyHash = await sql`SELECT password_hash FROM app_users WHERE email = ${custEmail}`;
