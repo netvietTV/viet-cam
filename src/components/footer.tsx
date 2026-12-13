@@ -32,6 +32,7 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
     links: [
       ['/trang/tro-giup', 'Trung tâm trợ giúp'],
       ['/don-hang', 'Tra cứu đơn hàng'],
+      ['/yeu-cau-bao-gia', 'Mua sỉ – Yêu cầu báo giá'],
       ['/trang/van-chuyen', 'Chính sách vận chuyển'],
       ['/trang/doi-tra', 'Đổi trả & hoàn tiền'],
       ['/trang/bao-mat', 'Bảo mật thông tin'],
@@ -44,6 +45,7 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
       ['/trang/ve-chung-toi', 'Giới thiệu'],
       ['/trang/chung-nhan', 'Chứng nhận & đối tác'],
       ['/dai-ly', 'Hệ thống đại lý'],
+      ['/dang-ky-dai-ly', 'Đăng ký đại lý, nhà phân phối'],
       ['/tin-tuc', 'Tin tức & kiến thức gạo'],
       ['/bao-hiem', 'Mua gạo tặng bảo hiểm'],
       ['/trang/chuong-trinh-bao-hiem', 'Thể lệ chương trình'],

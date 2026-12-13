@@ -16,7 +16,7 @@ function navKey(path: string): string {
   if (path === '/flash-sale') return 'flash';
   if (path.indexOf('/affiliate') === 0) return 'affiliate';
   if (path.indexOf('/tin-tuc') === 0) return 'news';
-  if (path.indexOf('/dai-ly') === 0) return 'dealers';
+  if (path.indexOf('/dai-ly') === 0 || path.indexOf('/dang-ky-dai-ly') === 0 || path.indexOf('/yeu-cau-bao-gia') === 0 || path.indexOf('/bao-gia') === 0) return 'dealers';
   if (path === '' || path === '/') return 'home';
   return '';
 }
@@ -181,8 +181,68 @@ const MOBILE_NAV = '(max-width: 860px)';
  */
 const ASIDE_LINKS: NavLink[] = [
   { href: '/tin-tuc', key: 'news', label: 'Tin tức', icon: 'newspaper' },
-  { href: '/dai-ly', key: 'dealers', label: 'Đại lý', icon: 'store' },
 ];
+
+/** Menu "Đại lý ▾": hệ thống đại lý, đăng ký hợp tác, mua sỉ / báo giá. Liên kết luôn có trong DOM (ẩn bằng
+ *  thuộc tính hidden) để công cụ tìm kiếm vẫn thấy khi trang đã chạy JavaScript. */
+const PARTNER_MENU: { href: string; label: string; icon: string; hint: string; auth?: boolean }[] = [
+  { href: '/dai-ly', label: 'Hệ thống đại lý', icon: 'map-pinned', hint: 'Tìm điểm bán gạo Việt Cam gần bạn' },
+  { href: '/dang-ky-dai-ly', label: 'Đăng ký đại lý, nhà phân phối', icon: 'handshake', hint: 'Gửi hồ sơ hợp tác trực tuyến' },
+  { href: '/yeu-cau-bao-gia', label: 'Mua sỉ – Yêu cầu báo giá', icon: 'file-text', hint: 'Báo giá cho đơn số lượng lớn' },
+  { href: '/bao-gia', label: 'Báo giá của tôi', icon: 'inbox', hint: 'Xem và xác nhận báo giá', auth: true },
+];
+
+function PartnerMenu({ path, active }: { path: string; active: boolean }) {
+  const session = useStore(subscribeSession, getSession);
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => setOpen(false), [path]);
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const items = PARTNER_MENU.filter((item) => !item.auth || session.user);
+  const clean = path.replace(/\/+$/, '') || '/';
+  return (
+    <div className="catnav-more catnav-partner" ref={ref}>
+      <button
+        type="button"
+        id="catnav-partner-btn"
+        className={active ? 'active' : undefined}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls="catnav-partner-menu"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon name="store" size={14} />
+        <span>Đại lý</span>
+        <Icon name="chevron-down" size={14} className={'catnav-caret' + (open ? ' up' : '')} />
+      </button>
+      <div className="catnav-menu catnav-partner-menu" id="catnav-partner-menu" hidden={!open}>
+        {items.map((item) => (
+          <a key={item.href} href={item.href} className={clean === item.href || clean.indexOf(item.href + '/') === 0 ? 'active' : undefined}>
+            <Icon name={item.icon} size={16} />
+            <span>
+              <b>{item.label}</b>
+              <small>{item.hint}</small>
+            </span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function CatNav({ path }: { path: string }) {
   const { data } = useLoad<Category[]>(() => api<{ categories: Category[] }>('/categories').then((result) => result.categories || []), []);
@@ -332,7 +392,10 @@ function CatNav({ path }: { path: string }) {
           </button>
         </div>
        </div>
-        <div className="catnav-aside">{ASIDE_LINKS.map((link) => renderLink(link))}</div>
+        <div className="catnav-aside">
+          {ASIDE_LINKS.map((link) => renderLink(link))}
+          <PartnerMenu path={path} active={active === 'dealers'} />
+        </div>
       </div>
     </nav>
   );
@@ -357,6 +420,12 @@ export function Header({ path }: { path: string }) {
       <div className="topbar">
         <div className="container">
           <ul className="topbar-links">
+            <li>
+              <a href="/yeu-cau-bao-gia">Mua sỉ – Báo giá</a>
+            </li>
+            <li>
+              <a href="/dang-ky-dai-ly">Đăng ký đại lý</a>
+            </li>
             <li>
               <a href="/affiliate">Kênh KOC &amp; Cộng tác viên</a>
             </li>

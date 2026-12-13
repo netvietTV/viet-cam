@@ -441,7 +441,7 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 
 @media (max-width: 1023px) {
   /* Màn vừa: bớt link phụ trên thanh trên cùng để không đè lên hotline/tài khoản */
-  .topbar-links li:nth-child(2), .topbar-links li:nth-child(4) { display: none; }
+  .topbar-links li:nth-child(3), .topbar-links li:nth-child(4), .topbar-links li:nth-child(6) { display: none; }
   .grid-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .footer-main { grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
   .footer-brand { grid-column: 1 / -1; grid-template-columns: auto 1fr; column-gap: 28px; }
@@ -560,4 +560,24 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 @media (max-width: 400px) {
   .catnav-aside a { flex-direction: column; gap: 1px; padding: 6px 7px 5px; font-size: 10.5px; line-height: 1.15; }
   .catnav-aside a svg { width: 16px; height: 16px; }
+}
+
+/* Menu "Đại lý ▾" (đại lý, đăng ký hợp tác, mua sỉ / báo giá) ghim bên phải thanh menu */
+.catnav-partner > button { font-weight: 600; }
+.catnav-menu[hidden] { display: none; }
+.catnav-partner-menu { min-width: 290px; }
+.catnav-partner-menu a { align-items: flex-start; gap: 10px; white-space: normal; }
+.catnav-partner-menu a svg { margin-top: 2px; color: var(--red); flex: none; }
+.catnav-partner-menu a span { display: grid; gap: 1px; }
+.catnav-partner-menu a b { font-weight: 600; font-size: 13.5px; }
+.catnav-partner-menu a small { font-size: 12px; color: var(--muted); font-weight: 400; }
+@media (max-width: 640px) {
+  .catnav-partner > button { padding: 10px 8px; font-size: 13px; }
+  /* Nhóm ghim sát mép phải: menu rộng gần hết màn hình, căn theo mép phải, nằm ngay dưới thanh menu */
+  .catnav-partner-menu { right: 0; top: calc(100% + 4px); min-width: 0; width: calc(100vw - 24px); max-width: 360px; }
+}
+@media (max-width: 400px) {
+  .catnav-partner > button { flex-direction: column; gap: 1px; padding: 6px 7px 5px; font-size: 10.5px; line-height: 1.15; }
+  .catnav-partner > button svg { width: 16px; height: 16px; }
+  .catnav-partner > button .catnav-caret { display: none; }
 }
