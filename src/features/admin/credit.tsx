@@ -403,17 +403,331 @@ function ApplicationsTab() {
   );
 }
 
-export function CreditModule() {
-  const [tab, setTab] = React.useState<'apps' | 'profiles'>('apps');
+// ───────────────────────── Công nợ phải thu (GĐ6) ─────────────────────────
+
+interface AccountRow {
+  userId: string; email: string; name: string; businessName: string; taxCode: string;
+  creditLimit: number; termDays: number; status: string; statusLabel: string;
+  outstanding: number; pendingAmount: number; pendingCount: number; available: number;
+  overdue: number; overdueCount: number; openCount: number; nextDueAt: number | null;
+}
+interface AccountsResponse {
+  accounts: AccountRow[];
+  summary: { accounts: number; outstanding: number; overdue: number; overdueAccounts: number; pendingAmount: number };
+}
+interface PaymentRow {
+  id: string; amount: number; method: string; methodLabel: string; reference: string; note: string; paidAt: number;
+  recordedBy: string; createdAt: number; voided: boolean; voidedAt: number | null; voidedBy: string; voidReason: string;
+}
+interface ReceivableRow {
+  id: string; orderCode: string; amount: number; paidAmount: number; remaining: number; termDays: number;
+  recordedAt: number; dueAt: number; status: string; statusLabel: string; overdue: boolean; overdueDays: number;
+  lastPaymentId: string | null; payments: PaymentRow[];
+}
+interface LedgerResponse {
+  user: { id: string; email: string; name: string; status: string };
+  business: { applicationCode: string; businessName: string; taxCode: string; phone: string } | null;
+  account: {
+    creditLimit: number; termDays: number; outstanding: number; pendingAmount: number; used: number; available: number;
+    overdue: number; overdueCount: number; openCount: number; canOrder: boolean; profile: CreditProfile;
+  };
+  pendingOrders: { code: string; total: number; status: string; createdAt: number }[];
+  receivables: ReceivableRow[];
+  reconciliations: { id: string; asOf: number; creditLimit: number; outstanding: number; overdue: number; openCount: number; note: string; confirmedBy: string }[];
+  paymentMethods: { key: string; label: string }[];
+}
+
+const todayVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+function PaymentForm({ rec, methods, onSaved, onCancel }: {
+  rec: ReceivableRow; methods: { key: string; label: string }[]; onSaved: (next: LedgerResponse) => void; onCancel: () => void;
+}) {
+  const [amount, setAmount] = React.useState(groupDigits(String(rec.remaining)));
+  const [method, setMethod] = React.useState('bank');
+  const [reference, setReference] = React.useState('');
+  const [paidDate, setPaidDate] = React.useState(todayVn());
+  const [note, setNote] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [formError, setFormError] = React.useState('');
+  const save = async () => {
+    setFormError('');
+    const value = Number(digits(amount));
+    if (!value) { setFormError('Nhập số tiền khách trả.'); return; }
+    if (value > rec.remaining) { setFormError('Số tiền vượt quá số còn nợ (' + money(rec.remaining) + ').'); return; }
+    if (method === 'bank' && reference.trim().length < 3) { setFormError('Nhập mã giao dịch / nội dung chuyển khoản để đối chiếu.'); return; }
+    setBusy(true);
+    try {
+      const next = await post<LedgerResponse>('/admin/receivables/' + encodeURIComponent(rec.id) + '/payments', {
+        amount: digits(amount), method, reference, note, paidDate, version: rec.lastPaymentId || '',
+      });
+      toast(value === rec.remaining ? 'Đã ghi nhận — đơn ' + rec.orderCode + ' đã thanh toán đủ' : 'Đã ghi nhận khoản thu ' + money(value), 'ok');
+      onSaved(next);
+    } catch (saveError) {
+      setFormError(errorMessage(saveError));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="cn-payform" id="cn-payform">
+      <b>{'Ghi nhận khách trả cho đơn ' + rec.orderCode + ' · còn nợ ' + money(rec.remaining)}</b>
+      <div className="cn-payform-grid">
+        <div className="field">
+          <label htmlFor="cn-pay-amount">Số tiền (₫)</label>
+          <input className="input" id="cn-pay-amount" inputMode="numeric" value={amount} onChange={(e: any) => setAmount(groupDigits(e.target.value))} />
+        </div>
+        <div className="field">
+          <label htmlFor="cn-pay-method">Hình thức</label>
+          <select className="input" id="cn-pay-method" value={method} onChange={(e: any) => setMethod(e.target.value)}>
+            {methods.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="cn-pay-date">Ngày khách trả</label>
+          <input className="input" id="cn-pay-date" type="date" max={todayVn()} value={paidDate} onChange={(e: any) => setPaidDate(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="cn-pay-ref">{method === 'bank' ? 'Mã giao dịch / nội dung CK' : 'Số phiếu thu (nếu có)'}</label>
+          <input className="input" id="cn-pay-ref" maxLength={120} value={reference} onChange={(e: any) => setReference(e.target.value)} />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="cn-pay-note">Ghi chú nội bộ</label>
+        <input className="input" id="cn-pay-note" maxLength={500} value={note} onChange={(e: any) => setNote(e.target.value)} />
+      </div>
+      {formError ? <p className="field-error" role="alert">{formError}</p> : null}
+      <div className="cn-status-row">
+        <button type="button" className="btn btn-sm" id="cn-pay-save" disabled={busy} onClick={save}>{busy ? 'Đang lưu…' : 'Ghi nhận khoản thu'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>Đóng</button>
+      </div>
+    </div>
+  );
+}
+
+function LedgerDetail({ userId, onClose, onChanged }: { userId: string; onClose: () => void; onChanged: () => void }) {
+  const { data: loaded, error, loading } = useLoad<LedgerResponse>(() => get<LedgerResponse>('/admin/credit-accounts/' + encodeURIComponent(userId)), [userId]);
+  const [data, setData] = React.useState<LedgerResponse | null>(null);
+  const [paying, setPaying] = React.useState('');
+  const [openRec, setOpenRec] = React.useState('');
+  const editable = canWrite('cong-no');
+  React.useEffect(() => { if (loaded) setData(loaded); }, [loaded]);
+
+  const changed = (next: LedgerResponse) => { setData(next); setPaying(''); onChanged(); };
+  const voidPayment = async (rec: ReceivableRow, p: PaymentRow) => {
+    const reason = await promptDialog({
+      title: 'Huỷ khoản thu ' + money(p.amount) + ' (' + formatDate(p.paidAt) + ')?',
+      label: 'Lý do huỷ (lưu vào sổ, không xoá khoản thu)',
+      required: true,
+      maxLength: 500,
+      confirmLabel: 'Huỷ khoản thu',
+    });
+    if (reason === null) return;
+    try {
+      const next = await post<LedgerResponse>('/admin/receivables/' + encodeURIComponent(rec.id) + '/payments/' + encodeURIComponent(p.id) + '/void', { reason, version: rec.lastPaymentId || '' });
+      toast('Đã huỷ khoản thu', 'ok');
+      changed(next);
+    } catch (voidError) {
+      toast(errorMessage(voidError), 'err');
+    }
+  };
+  const reconcile = async () => {
+    if (!data) return;
+    const note = await promptDialog({
+      title: 'Chốt đối chiếu công nợ tại thời điểm hiện tại?',
+      label: 'Ghi chú (ví dụ: đã đối chiếu với khách qua email ngày …)',
+      maxLength: 1000,
+      confirmLabel: 'Chốt đối chiếu',
+    });
+    if (note === null) return;
+    try {
+      changed(await post<LedgerResponse>('/admin/credit-accounts/' + encodeURIComponent(userId) + '/reconciliations', { note }));
+      toast('Đã lưu biên bản đối chiếu', 'ok');
+    } catch (reconError) {
+      toast(errorMessage(reconError), 'err');
+    }
+  };
+
+  const a = data ? data.account : null;
+  const title = data ? 'Sổ công nợ · ' + ((data.business && data.business.businessName) || data.user.name || data.user.email) : 'Sổ công nợ';
+  return (
+    <Modal title={title} onClose={onClose} size="lg">
+      {loading && !data ? <LoadingRow text="Đang tải…" /> : null}
+      {error && !data ? <PageError message={error} /> : null}
+      {data && a ? (
+        <div className="pa-adm" id="cn-ledger">
+          <p className="tiny muted" style={{ margin: 0 }}>
+            {data.user.email}
+            {data.business && data.business.taxCode ? ' · MST ' + data.business.taxCode : ''}
+            {data.business && data.business.phone ? ' · ' + data.business.phone : ''}
+            {data.business && data.business.applicationCode ? ' · hồ sơ ' + data.business.applicationCode : ''}
+          </p>
+          <div className="cn-sum">
+            <div><span>Hạn mức</span><b>{money(a.creditLimit)}</b><small>{a.termDays + ' ngày · ' + a.profile.statusLabel}</small></div>
+            <div><span>Đang nợ</span><b>{money(a.outstanding)}</b><small>{a.openCount + ' khoản'}</small></div>
+            <div><span>Đơn chờ xác nhận</span><b>{money(a.pendingAmount)}</b><small>chưa ghi công nợ</small></div>
+            <div><span>Còn lại</span><b>{money(a.available)}</b><small>{a.canOrder ? 'được đặt đơn công nợ' : 'không đặt được đơn công nợ'}</small></div>
+            <div className={a.overdueCount ? 'is-bad' : ''}><span>Quá hạn</span><b>{money(a.overdue)}</b><small>{a.overdueCount + ' khoản'}</small></div>
+          </div>
+
+          {data.pendingOrders.length ? (
+            <div className="tiny">
+              <b>Đơn công nợ chờ xác nhận: </b>
+              {data.pendingOrders.map((o) => o.code + ' (' + money(o.total) + ')').join(' · ')}
+              <div className="muted">Công nợ được ghi khi xác nhận đơn ở phân hệ Đơn hàng.</div>
+            </div>
+          ) : null}
+
+          <div className="tbl-wrap">
+            <table className="tbl" id="cn-receivables">
+              <thead>
+                <tr><th>Đơn</th><th>Hạn thanh toán</th><th>Giá trị</th><th>Đã trả</th><th>Còn nợ</th><th>Trạng thái</th>{editable ? <th /> : null}</tr>
+              </thead>
+              <tbody>
+                {data.receivables.map((r) => (
+                  <React.Fragment key={r.id}>
+                    <tr data-rec={r.orderCode}>
+                      <td><b>{r.orderCode}</b><div className="tiny muted">{'Ghi nhận ' + formatDate(r.recordedAt)}</div></td>
+                      <td className="tiny">{formatDate(r.dueAt)}{r.overdue ? <div className="cn-bad">{'Quá ' + r.overdueDays + ' ngày'}</div> : null}</td>
+                      <td>{money(r.amount)}</td>
+                      <td>
+                        {r.payments.length ? (
+                          <button type="button" className="link-btn cn-link" onClick={() => setOpenRec(openRec === r.id ? '' : r.id)}>
+                            {money(r.paidAmount) + ' · ' + r.payments.length + ' lần'}
+                          </button>
+                        ) : money(r.paidAmount)}
+                      </td>
+                      <td><b>{money(r.remaining)}</b></td>
+                      <td><Chip tone={r.overdue ? 'red' : r.status === 'paid' ? 'green' : r.status === 'cancelled' ? 'grey' : 'amber'}>{r.statusLabel}</Chip></td>
+                      {editable ? (
+                        <td>
+                          {r.status === 'open' ? (
+                            <button type="button" className="btn btn-ghost btn-sm" data-pay-rec={r.orderCode} onClick={() => setPaying(paying === r.id ? '' : r.id)}>Thu tiền</button>
+                          ) : null}
+                        </td>
+                      ) : null}
+                    </tr>
+                    {openRec === r.id ? (
+                      <tr className="cn-subrow"><td colSpan={editable ? 7 : 6}>
+                        <ul className="cn-pays">
+                          {r.payments.map((p) => (
+                            <li key={p.id} className={p.voided ? 'is-void' : ''}>
+                              <span>
+                                <span><b>{money(p.amount)}</b>{' · ' + p.methodLabel + ' · ' + formatDate(p.paidAt) + (p.reference ? ' · ' + p.reference : '')}</span>
+                                <small>{'Ghi bởi ' + p.recordedBy + (p.note ? ' · ' + p.note : '')}</small>
+                                {p.voided ? <small className="cn-bad">{'Đã huỷ ' + (p.voidedAt ? formatDate(p.voidedAt) : '') + ' bởi ' + p.voidedBy + ': ' + p.voidReason}</small> : null}
+                              </span>
+                              {editable && !p.voided && r.status !== 'cancelled' ? (
+                                <button type="button" className="btn btn-ghost btn-sm" onClick={() => voidPayment(r, p)}>Huỷ khoản thu</button>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </td></tr>
+                    ) : null}
+                  </React.Fragment>
+                ))}
+                {!data.receivables.length ? <EmptyRow colSpan={editable ? 7 : 6} text="Chưa có khoản công nợ nào (đơn công nợ được ghi khi xác nhận)." /> : null}
+              </tbody>
+            </table>
+          </div>
+          {data.receivables.filter((r) => r.id === paying && r.status === 'open').map((r) => (
+            <PaymentForm key={r.id} rec={r} methods={data.paymentMethods} onSaved={changed} onCancel={() => setPaying('')} />
+          ))}
+
+          <div className="cn-recon">
+            <div className="cn-status-row" style={{ justifyContent: 'space-between' }}>
+              <b>Biên bản đối chiếu</b>
+              {editable ? <button type="button" className="btn btn-ghost btn-sm" id="cn-reconcile" onClick={reconcile}>Chốt đối chiếu hôm nay</button> : null}
+            </div>
+            {data.reconciliations.length ? (
+              <ul className="cn-pays">
+                {data.reconciliations.map((r) => (
+                  <li key={r.id}>
+                    <span>
+                      <span><b>{formatDate(r.asOf, true)}</b>{' · đang nợ ' + money(r.outstanding) + ' · quá hạn ' + money(r.overdue) + ' · hạn mức ' + money(r.creditLimit)}</span>
+                      <small>{'Chốt bởi ' + r.confirmedBy + (r.note ? ' · ' + r.note : '')}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="tiny muted" style={{ margin: 0 }}>Chưa chốt đối chiếu lần nào.</p>}
+          </div>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+function ReceivablesTab() {
+  const [input, setInput] = React.useState('');
+  const [applied, setApplied] = React.useState('');
+  const [filter, setFilter] = React.useState('open');
+  const [openId, setOpenId] = React.useState('');
+  const { data, error, loading, reload } = useLoad<AccountsResponse>(() => get<AccountsResponse>('/admin/credit-accounts' + qs({ filter, q: applied })), [filter, applied]);
+
+  if (loading && !data) return <LoadingRow text="Đang tải công nợ…" />;
+  if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
+  const sm = data.summary;
   return (
     <>
-      <ModuleHead title="Hồ sơ công nợ" sub="Hồ sơ đăng ký mua hàng công nợ gửi từ trang /dang-ky-cong-no. Chỉ tài khoản được phê duyệt mới có chính sách công nợ; hạn mức và thời hạn do người duyệt nhập tay.">
+      <div className="adm-kpi">
+        <Kpi label="Tổng đang nợ" value={money(sm.outstanding)} tone="accent" icon="wallet" />
+        <Kpi label="Quá hạn" value={money(sm.overdue)} sub={sm.overdueAccounts + ' khách'} icon="alarm-clock" />
+        <Kpi label="Đơn công nợ chờ xác nhận" value={money(sm.pendingAmount)} tone="dark" icon="hourglass" />
+        <Kpi label="Khách trong danh sách" value={sm.accounts} tone="green" icon="users" />
+      </div>
+      <div className="cust-filters">
+        <div className="adm-tabs" role="tablist" aria-label="Lọc công nợ">
+          <button type="button" id="cn-f-open" className={filter === 'open' ? 'active' : ''} onClick={() => setFilter('open')}>Đang có công nợ</button>
+          <button type="button" id="cn-f-overdue" className={filter === 'overdue' ? 'active' : ''} onClick={() => setFilter('overdue')}>Quá hạn</button>
+          <button type="button" id="cn-f-all" className={!filter ? 'active' : ''} onClick={() => setFilter('')}>Tất cả khách được duyệt</button>
+        </div>
+        <SearchBox id="cn-ar-search" value={input} onChange={setInput} onSubmit={() => setApplied(input.trim())} placeholder="Email / tên / doanh nghiệp / MST" />
+      </div>
+      <section className="adm-panel adm-table-tight">
+        <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
+          <table className="tbl" id="cn-accounts">
+            <thead>
+              <tr><th>Khách hàng</th><th>Hạn mức</th><th>Đang nợ</th><th>Chờ xác nhận</th><th>Còn lại</th><th>Quá hạn</th><th>Hạn gần nhất</th></tr>
+            </thead>
+            <tbody>
+              {data.accounts.map((r) => (
+                <tr key={r.userId} className="cust-row" data-user={r.email} onClick={() => setOpenId(r.userId)}>
+                  <td>
+                    <button type="button" className="cust-name" onClick={(e: any) => { e.stopPropagation(); setOpenId(r.userId); }}>{r.businessName || r.name || r.email}</button>
+                    <div className="tiny muted">{r.email}{r.status !== 'active' ? ' · ' + r.statusLabel : ''}</div>
+                  </td>
+                  <td className="tiny">{money(r.creditLimit)}<div className="muted">{r.termDays + ' ngày'}</div></td>
+                  <td><b>{money(r.outstanding)}</b><div className="tiny muted">{r.openCount + ' khoản'}</div></td>
+                  <td className="tiny">{r.pendingCount ? money(r.pendingAmount) + ' · ' + r.pendingCount + ' đơn' : '—'}</td>
+                  <td>{money(r.available)}</td>
+                  <td>{r.overdueCount ? <Chip tone="red">{money(r.overdue) + ' · ' + r.overdueCount + ' khoản'}</Chip> : <span className="tiny muted">—</span>}</td>
+                  <td className="tiny muted">{r.nextDueAt ? formatDate(r.nextDueAt) : '—'}</td>
+                </tr>
+              ))}
+              {!data.accounts.length ? (
+                <EmptyRow colSpan={7} text={filter === 'overdue' ? 'Không có khách nào quá hạn.' : filter === 'open' ? 'Chưa có khách nào đang có công nợ.' : 'Chưa có khách nào được duyệt công nợ.'} />
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {openId ? <LedgerDetail userId={openId} onClose={() => setOpenId('')} onChanged={reload} /> : null}
+    </>
+  );
+}
+
+export function CreditModule() {
+  const [tab, setTab] = React.useState<'apps' | 'profiles' | 'receivables'>('apps');
+  return (
+    <>
+      <ModuleHead title="Công nợ" sub="Hồ sơ đăng ký mua hàng công nợ, chính sách đã cấp và công nợ phải thu. Hạn mức, thời hạn do người duyệt nhập tay; công nợ ghi nhận khi Việt Cam xác nhận đơn, khoản thu do kế toán ghi nhận.">
         <div className="adm-tabs" role="tablist" aria-label="Chọn danh sách">
           <button type="button" id="cn-tab-apps" className={tab === 'apps' ? 'active' : ''} onClick={() => setTab('apps')}>Hồ sơ đăng ký</button>
           <button type="button" id="cn-tab-profiles" className={tab === 'profiles' ? 'active' : ''} onClick={() => setTab('profiles')}>Chính sách đã cấp</button>
+          <button type="button" id="cn-tab-receivables" className={tab === 'receivables' ? 'active' : ''} onClick={() => setTab('receivables')}>Công nợ phải thu</button>
         </div>
       </ModuleHead>
-      {tab === 'apps' ? <ApplicationsTab /> : <ProfilesTab />}
+      {tab === 'apps' ? <ApplicationsTab /> : tab === 'profiles' ? <ProfilesTab /> : <ReceivablesTab />}
     </>
   );
 }

@@ -94,12 +94,20 @@ function CreditCard() {
     <section className="card pad acc-card" id="acc-credit">
       <header className="acc-card-head">
         <h2>Mua hàng công nợ</h2>
-        <a className="btn btn-ghost btn-sm" href="/dang-ky-cong-no">{latest ? 'Xem hồ sơ' : 'Đăng ký'}</a>
+        <a className="btn btn-ghost btn-sm" href="/dang-ky-cong-no">{profile ? 'Xem công nợ' : latest ? 'Xem hồ sơ' : 'Đăng ký'}</a>
       </header>
       {profile ? (
         <p className="acc-address">
           Hạn mức <b>{money(profile.creditLimit)}</b> · thanh toán trong <b>{profile.termDays} ngày</b> ·{' '}
           <span className={'pa-badge pa-badge-' + (profile.status === 'active' ? 'approved' : 'rejected')}>{profile.statusLabel}</span>
+        </p>
+      ) : null}
+      {profile && data.ledger ? (
+        <p className="acc-address" id="acc-credit-ledger">
+          Đang nợ <b>{money(data.ledger.outstanding)}</b> · còn lại <b>{money(data.ledger.available)}</b>
+          {data.ledger.overdueCount > 0 ? (
+            <><br /><span className="cr-warn-inline">{'Có ' + data.ledger.overdueCount + ' khoản quá hạn (' + money(data.ledger.overdue) + ') — vui lòng thanh toán để tiếp tục đặt hàng công nợ.'}</span></>
+          ) : null}
         </p>
       ) : null}
       {latest ? (

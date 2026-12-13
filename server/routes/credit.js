@@ -15,22 +15,58 @@ import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { can, STAFF_ROLES } from '../lib/roles.js';
 import {
-  CHUNK_BYTES, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, OPEN_CREDIT, creditCode, filesFor, formatApplication, formatFile,
-  formatProfile, nowSec, parseCreditForm, safeFileName, sniffType, streamFile,
+  CHUNK_BYTES, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, OPEN_CREDIT, creditAccount, creditCode, filesFor, formatApplication, formatFile,
+  formatProfile, formatReceivable, nowSec, parseCreditForm, safeFileName, sniffType, streamFile,
 } from '../lib/credit.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
+/** Sổ công nợ của khách: các khoản phải thu (khoản thu đã huỷ không hiện) + đơn công nợ chờ xác nhận. */
+async function ledgerFor(env, userId, now) {
+  const [recs, pending] = await Promise.all([
+    env.DB.prepare("SELECT * FROM receivables WHERE user_id = ? AND status <> 'cancelled' ORDER BY (status = 'open') DESC, due_at ASC LIMIT 100").bind(userId).all(),
+    env.DB.prepare(
+      `SELECT code, total, status, created_at FROM orders o WHERE o.user_id = ? AND o.payment_method = 'credit' AND o.status <> 'cancelled'
+         AND NOT EXISTS (SELECT 1 FROM receivables r WHERE r.order_id = o.id) ORDER BY created_at DESC LIMIT 50`,
+    ).bind(userId).all(),
+  ]);
+  const rows = recs.results || [];
+  const grouped = {};
+  if (rows.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM receivable_payments WHERE receivable_id IN (${rows.map(() => '?').join(',')}) AND voided_at IS NULL ORDER BY paid_at`,
+    ).bind(...rows.map((r) => r.id)).all();
+    for (const p of results || []) (grouped[p.receivable_id] = grouped[p.receivable_id] || []).push(p);
+  }
+  return {
+    receivables: rows.map((r) => {
+      const out = formatReceivable(r, grouped[r.id] || [], now);
+      delete out.lastPaymentId;
+      out.payments = out.payments.map(({ id, amount, methodLabel, reference, paidAt }) => ({ id, amount, methodLabel, reference, paidAt }));
+      return out;
+    }),
+    pendingOrders: (pending.results || []).map((o) => ({ code: o.code, total: Number(o.total), status: o.status, createdAt: Number(o.created_at) })),
+  };
+}
+
 async function mine(env, user) {
-  const [apps, profile] = await Promise.all([
+  const now = nowSec();
+  const [apps, profile, account] = await Promise.all([
     env.DB.prepare('SELECT * FROM credit_applications WHERE user_id = ? ORDER BY created_at DESC LIMIT 10').bind(user.id).all(),
     env.DB.prepare('SELECT * FROM credit_profiles WHERE user_id = ?').bind(user.id).first(),
+    creditAccount(env, user.id, now),
   ]);
   const rows = apps.results || [];
   const grouped = await filesFor(env, rows.map((r) => r.id));
+  let ledger = null;
+  if (account) {
+    const { profile: _p, ...summary } = account;
+    ledger = { ...summary, ...(await ledgerFor(env, user.id, now)) };
+  }
   return json({
     applications: rows.map((r) => formatApplication(r, grouped[r.id] || [])),
     profile: formatProfile(profile),
+    ledger,
   }, 200, NO_STORE);
 }
 

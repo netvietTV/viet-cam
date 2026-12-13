@@ -8,6 +8,12 @@
 //   POST  /api/admin/credit-applications/:id/reject           không phê duyệt (ghi lý do — khách thấy)
 //   GET   /api/admin/credit-profiles                          tài khoản đang có chính sách công nợ
 //   POST  /api/admin/credit-profiles/:userId/suspend|resume   tạm ngưng / áp dụng lại (ghi lý do)
+// Công nợ phải thu (GĐ6):
+//   GET   /api/admin/credit-accounts?q=&filter=overdue|open   khách có chính sách: hạn mức, đang nợ, còn lại, quá hạn
+//   GET   /api/admin/credit-accounts/:userId                  sổ công nợ: các khoản phải thu + khoản thu + biên bản đối chiếu
+//   POST  /api/admin/credit-accounts/:userId/reconciliations  chốt đối chiếu công nợ tại thời điểm hiện tại (ghi chú)
+//   POST  /api/admin/receivables/:id/payments                 ghi nhận khoản khách trả { amount, method, reference, note, paidDate, version }
+//   POST  /api/admin/receivables/:id/payments/:pid/void       huỷ khoản thu nhập nhầm { reason, version } (không xoá)
 // Không chấm điểm tín dụng, không gợi ý hay tự đặt hạn mức: mọi con số do người duyệt nhập.
 
 import { json, bad, cleanText } from '../../lib/http.js';
@@ -16,8 +22,8 @@ import { loadAccess } from '../../lib/rbac.js';
 import { TYPE_LABELS } from '../../lib/customers.js';
 import { partnerRolesOf } from '../../lib/pricing.js';
 import {
-  CREDIT_STATUSES, CREDIT_STATUS_LABELS, MAX_LIMIT_VND, MAX_TERM_DAYS, OPEN_CREDIT, filesFor, formatApplication, formatProfile,
-  nowSec, streamFile,
+  CREDIT_STATUSES, CREDIT_STATUS_LABELS, MAX_LIMIT_VND, MAX_TERM_DAYS, OPEN_CREDIT, PAYMENT_METHOD_LABELS, creditAccount, filesFor,
+  formatApplication, formatPayment, formatProfile, formatReceivable, nowSec, streamFile,
 } from '../../lib/credit.js';
 
 const whoOf = (guard) => (guard && guard.user ? guard.user.email : 'owner');
@@ -201,6 +207,239 @@ async function toggleProfile(request, env, userId, action, guard) {
   return json({ profile: formatProfile(row) });
 }
 
+// ───────────────────────── Công nợ phải thu (GĐ6) ─────────────────────────
+
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+async function accounts(env, url) {
+  const q = searchTerm(url);
+  const filter = cleanText(url.searchParams.get('filter'), 12);
+  const now = nowSec();
+  const binds = [now, now, now];
+  const clauses = [];
+  if (q) {
+    clauses.push('(u.email LIKE ? OR u.name LIKE ? OR a.business_name LIKE ? OR a.tax_code LIKE ?)');
+    binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
+  }
+  if (filter === 'overdue') clauses.push('COALESCE(r.overdue_count, 0) > 0');
+  if (filter === 'open') clauses.push('(COALESCE(r.open_count, 0) > 0 OR COALESCE(pd.n, 0) > 0)');
+  const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
+  const { results } = await env.DB.prepare(
+    `SELECT p.*, u.email, u.name, a.business_name, a.tax_code,
+       COALESCE(r.outstanding, 0) AS outstanding, COALESCE(r.overdue, 0) AS overdue, COALESCE(r.overdue_count, 0) AS overdue_count,
+       COALESCE(r.open_count, 0) AS open_count, r.next_due, COALESCE(pd.amount, 0) AS pending_amount, COALESCE(pd.n, 0) AS pending_count
+     FROM credit_profiles p
+     JOIN app_users u ON u.id = p.user_id
+     LEFT JOIN credit_applications a ON a.id = p.application_id
+     LEFT JOIN (
+       SELECT user_id, SUM(amount - paid_amount) AS outstanding,
+              SUM(CASE WHEN due_at < ? THEN amount - paid_amount ELSE 0 END) AS overdue,
+              SUM(CASE WHEN due_at < ? THEN 1 ELSE 0 END) AS overdue_count,
+              COUNT(*) AS open_count,
+              MIN(CASE WHEN due_at >= ? THEN due_at END) AS next_due
+       FROM receivables WHERE status = 'open' GROUP BY user_id
+     ) r ON r.user_id = p.user_id
+     LEFT JOIN (
+       SELECT o.user_id, SUM(o.total) AS amount, COUNT(*) AS n FROM orders o
+       WHERE o.payment_method = 'credit' AND o.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM receivables x WHERE x.order_id = o.id)
+       GROUP BY o.user_id
+     ) pd ON pd.user_id = p.user_id
+     WHERE ${where}
+     ORDER BY COALESCE(r.overdue, 0) DESC, COALESCE(r.outstanding, 0) DESC, p.updated_at DESC LIMIT 300`,
+  ).bind(...binds).all();
+  const rows = (results || []).map((r) => {
+    const limit = Number(r.credit_limit);
+    const outstanding = Number(r.outstanding);
+    const pendingAmount = Number(r.pending_amount);
+    return {
+      userId: r.user_id, email: r.email, name: r.name || '', businessName: r.business_name || '', taxCode: r.tax_code || '',
+      ...formatProfile(r),
+      outstanding, pendingAmount, pendingCount: Number(r.pending_count),
+      available: Math.max(0, limit - outstanding - pendingAmount),
+      overdue: Number(r.overdue), overdueCount: Number(r.overdue_count), openCount: Number(r.open_count),
+      nextDueAt: r.next_due === null || r.next_due === undefined ? null : Number(r.next_due),
+    };
+  });
+  const sum = (key) => rows.reduce((t, r) => t + r[key], 0);
+  return json({
+    accounts: rows,
+    summary: {
+      accounts: rows.length,
+      outstanding: sum('outstanding'),
+      overdue: sum('overdue'),
+      overdueAccounts: rows.filter((r) => r.overdueCount > 0).length,
+      pendingAmount: sum('pendingAmount'),
+    },
+  }, 200, NO_STORE);
+}
+
+async function ledgerRows(env, userId) {
+  const [recs, recons] = await Promise.all([
+    env.DB.prepare('SELECT * FROM receivables WHERE user_id = ? ORDER BY recorded_at DESC LIMIT 200').bind(userId).all(),
+    env.DB.prepare('SELECT * FROM credit_reconciliations WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').bind(userId).all(),
+  ]);
+  const receivables = recs.results || [];
+  const ids = receivables.map((r) => r.id);
+  const grouped = {};
+  if (ids.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM receivable_payments WHERE receivable_id IN (${ids.map(() => '?').join(',')}) ORDER BY paid_at, created_at`,
+    ).bind(...ids).all();
+    for (const p of results || []) (grouped[p.receivable_id] = grouped[p.receivable_id] || []).push(p);
+  }
+  return { receivables, grouped, reconciliations: recons.results || [] };
+}
+
+export function formatReconciliation(r) {
+  return {
+    id: r.id, asOf: Number(r.as_of), creditLimit: Number(r.credit_limit), outstanding: Number(r.outstanding),
+    overdue: Number(r.overdue), openCount: Number(r.open_count), note: r.note || '', confirmedBy: r.confirmed_by,
+    createdAt: Number(r.created_at),
+  };
+}
+
+async function accountDetail(env, userId) {
+  const now = nowSec();
+  const [account, user, pendingOrders, ledger, app] = await Promise.all([
+    creditAccount(env, userId, now),
+    env.DB.prepare('SELECT id, email, name, status FROM app_users WHERE id = ?').bind(userId).first(),
+    env.DB.prepare(
+      `SELECT code, total, status, created_at FROM orders o WHERE o.user_id = ? AND o.payment_method = 'credit' AND o.status <> 'cancelled'
+         AND NOT EXISTS (SELECT 1 FROM receivables r WHERE r.order_id = o.id) ORDER BY created_at DESC LIMIT 50`,
+    ).bind(userId).all(),
+    ledgerRows(env, userId),
+    env.DB.prepare(
+      'SELECT a.code, a.business_name, a.tax_code, a.phone FROM credit_profiles p LEFT JOIN credit_applications a ON a.id = p.application_id WHERE p.user_id = ?',
+    ).bind(userId).first(),
+  ]);
+  if (!account || !user) return bad('Khách chưa có chính sách công nợ', 404);
+  return json({
+    user: { id: user.id, email: user.email, name: user.name || '', status: user.status },
+    business: app ? { applicationCode: app.code || '', businessName: app.business_name || '', taxCode: app.tax_code || '', phone: app.phone || '' } : null,
+    account,
+    pendingOrders: (pendingOrders.results || []).map((o) => ({ code: o.code, total: Number(o.total), status: o.status, createdAt: Number(o.created_at) })),
+    receivables: ledger.receivables.map((r) => formatReceivable(r, ledger.grouped[r.id] || [], now)),
+    reconciliations: ledger.reconciliations.map(formatReconciliation),
+    paymentMethods: Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => ({ key, label })),
+  }, 200, NO_STORE);
+}
+
+/** Ngày khách trả (YYYY-MM-DD, giờ Việt Nam) → giây; mặc định bây giờ. Không nhận ngày tương lai. */
+function paidDate(value, now) {
+  const text = cleanText(value, 10);
+  if (!text) return { value: now };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return { error: 'Ngày thanh toán không hợp lệ' };
+  const at = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) / 1000) - 7 * 3600;
+  if (!Number.isFinite(at) || at > now + 86400) return { error: 'Ngày thanh toán không được ở tương lai' };
+  if (at < now - 3 * 365 * 86400) return { error: 'Ngày thanh toán quá xa' };
+  return { value: Math.min(at, now) };
+}
+
+async function addPayment(request, env, receivableId, guard) {
+  const body = await readBody(request);
+  const rec = await env.DB.prepare('SELECT * FROM receivables WHERE id = ?').bind(receivableId).first();
+  if (!rec) return bad('Không tìm thấy khoản phải thu', 404);
+  if (rec.status !== 'open') return bad(rec.status === 'paid' ? 'Khoản này đã thanh toán đủ' : 'Khoản này đã huỷ', 409);
+  const version = cleanText(body.version, 80);
+  if (version !== (rec.last_payment_id || '')) return bad('Khoản phải thu vừa được cập nhật, vui lòng tải lại', 409);
+  const remaining = Number(rec.amount) - Number(rec.paid_amount);
+  const amount = money(body.amount, 'Nhập số tiền khách trả (lớn hơn 0)', { min: 1, max: MAX_LIMIT_VND });
+  if (amount.error) return bad(amount.error);
+  if (amount.value > remaining) return bad('Số tiền vượt quá số còn nợ của khoản này (' + remaining.toLocaleString('vi-VN') + ' ₫)');
+  const method = cleanText(body.method, 10);
+  if (!PAYMENT_METHOD_LABELS[method]) return bad('Chọn hình thức thanh toán');
+  const reference = cleanText(body.reference, 120);
+  if (method === 'bank' && reference.length < 3) return bad('Nhập mã giao dịch / nội dung chuyển khoản để đối chiếu');
+  const note = cleanText(body.note, 500);
+  const now = nowSec();
+  const at = paidDate(body.paidDate, now);
+  if (at.error) return bad(at.error);
+  const who = whoOf(guard);
+  const paymentId = crypto.randomUUID();
+  const fullyPaid = amount.value === remaining;
+  const statements = [
+    env.DB.prepare(
+      `UPDATE receivables SET paid_amount = paid_amount + ?, status = ?, last_payment_id = ?, updated_at = ?
+       WHERE id = ? AND status = 'open' AND COALESCE(last_payment_id, '') = ?`,
+    ).bind(amount.value, fullyPaid ? 'paid' : 'open', paymentId, now, rec.id, version),
+    env.DB.prepare('SELECT 1 / COUNT(*) AS ok FROM receivables WHERE id = ? AND last_payment_id = ?').bind(rec.id, paymentId),
+    env.DB.prepare(
+      `INSERT INTO receivable_payments (id, receivable_id, user_id, amount, method, reference, note, paid_at, recorded_by, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(paymentId, rec.id, rec.user_id, amount.value, method, reference || null, note || null, at.value, who, now),
+  ];
+  // Trả đủ → đơn hàng chuyển "đã thanh toán" (ngày = ngày khách trả khoản cuối).
+  if (fullyPaid) {
+    statements.push(env.DB.prepare('UPDATE orders SET payment_status = ?, paid_at = ?, payment_ref = ?, paid_by = ? WHERE id = ?')
+      .bind('paid', at.value, reference || 'Công nợ', who, rec.order_id));
+  }
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    const msg = String((error && error.message) || '');
+    if (/division by zero/i.test(msg)) return bad('Khoản phải thu vừa được cập nhật, vui lòng tải lại', 409);
+    if (/receivables_paid_range|check constraint/i.test(msg)) return bad('Số tiền vượt quá số còn nợ', 409);
+    throw error;
+  }
+  return accountDetail(env, rec.user_id);
+}
+
+async function voidPayment(request, env, receivableId, paymentId, guard) {
+  const body = await readBody(request);
+  const reason = cleanText(body.reason, 500);
+  if (reason.length < 5) return bad('Ghi lý do huỷ khoản thu');
+  const [rec, pay] = await Promise.all([
+    env.DB.prepare('SELECT * FROM receivables WHERE id = ?').bind(receivableId).first(),
+    env.DB.prepare('SELECT * FROM receivable_payments WHERE id = ? AND receivable_id = ?').bind(paymentId, receivableId).first(),
+  ]);
+  if (!rec || !pay) return bad('Không tìm thấy khoản thu', 404);
+  if (pay.voided_at) return bad('Khoản thu này đã huỷ trước đó', 409);
+  if (rec.status === 'cancelled') return bad('Khoản phải thu đã huỷ', 409);
+  const version = cleanText(body.version, 80);
+  if (version !== (rec.last_payment_id || '')) return bad('Khoản phải thu vừa được cập nhật, vui lòng tải lại', 409);
+  const now = nowSec();
+  const who = whoOf(guard);
+  const token = 'void:' + crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      `UPDATE receivables SET paid_amount = paid_amount - ?, status = 'open', last_payment_id = ?, updated_at = ?
+       WHERE id = ? AND status IN ('open', 'paid') AND COALESCE(last_payment_id, '') = ?`,
+    ).bind(Number(pay.amount), token, now, rec.id, version),
+    env.DB.prepare('SELECT 1 / COUNT(*) AS ok FROM receivables WHERE id = ? AND last_payment_id = ?').bind(rec.id, token),
+    env.DB.prepare('UPDATE receivable_payments SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL')
+      .bind(now, who, reason, pay.id),
+    env.DB.prepare('SELECT 1 / COUNT(*) AS ok FROM receivable_payments WHERE id = ? AND voided_at = ? AND void_reason = ?').bind(pay.id, now, reason),
+  ];
+  if (rec.status === 'paid') {
+    statements.push(env.DB.prepare(
+      "UPDATE orders SET payment_status = 'unpaid', paid_at = NULL, payment_ref = NULL, paid_by = NULL WHERE id = ? AND payment_method = 'credit'",
+    ).bind(rec.order_id));
+  }
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    const msg = String((error && error.message) || '');
+    if (/division by zero/i.test(msg)) return bad('Khoản phải thu vừa được cập nhật, vui lòng tải lại', 409);
+    if (/receivables_paid_range|check constraint/i.test(msg)) return bad('Không huỷ được khoản thu (số liệu không khớp), vui lòng tải lại', 409);
+    throw error;
+  }
+  return accountDetail(env, rec.user_id);
+}
+
+async function reconcile(request, env, userId, guard) {
+  const body = await readBody(request);
+  const account = await creditAccount(env, userId);
+  if (!account) return bad('Khách chưa có chính sách công nợ', 404);
+  const now = nowSec();
+  await env.DB.prepare(
+    `INSERT INTO credit_reconciliations (id, user_id, as_of, credit_limit, outstanding, overdue, open_count, note, confirmed_by, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(crypto.randomUUID(), userId, now, account.creditLimit, account.outstanding, account.overdue, account.openCount,
+    cleanText(body.note, 1000) || null, whoOf(guard), now).run();
+  return accountDetail(env, userId);
+}
+
 export async function handle(request, env, segments, url, guard) {
   const [head, rawId, action, fileId] = segments;
   const id = cleanText(rawId, 80);
@@ -213,6 +452,19 @@ export async function handle(request, env, segments, url, guard) {
       if (action === 'status') return setStatus(request, env, id, guard);
       if (action === 'approve') return approve(request, env, id, guard);
       if (action === 'reject') return reject(request, env, id, guard);
+    }
+    return null;
+  }
+  if (head === 'credit-accounts') {
+    if (!id && request.method === 'GET') return accounts(env, url);
+    if (id && !action && request.method === 'GET') return accountDetail(env, id);
+    if (id && action === 'reconciliations' && request.method === 'POST') return reconcile(request, env, id, guard);
+    return null;
+  }
+  if (head === 'receivables') {
+    if (id && action === 'payments' && request.method === 'POST') {
+      if (!fileId) return addPayment(request, env, id, guard);
+      if (segments[4] === 'void') return voidPayment(request, env, id, cleanText(fileId, 80), guard);
     }
     return null;
   }

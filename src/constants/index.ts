@@ -47,6 +47,12 @@ export const PAY_OPTIONS: PayOption[] = [
 export const PAY_HINTS: Record<string, string> = {
   cod: 'Bạn chỉ thanh toán khi nhận được hàng và đã kiểm tra túi gạo.',
   bank: 'Chuyển khoản hoặc quét VietQR theo thông tin hiển thị sau khi đặt hàng. Đơn được xác nhận sau khi nhận được tiền.',
+  credit: 'Đơn được ghi vào công nợ khi Việt Cam xác nhận; hạn thanh toán tính từ ngày xác nhận theo chính sách công nợ của bạn.',
+};
+
+/** Chỉ hiện ở trang thanh toán khi tài khoản có chính sách công nợ đã duyệt (server kiểm tra lại khi đặt). */
+export const CREDIT_PAY_OPTION: PayOption = {
+  key: 'credit', label: 'Mua hàng công nợ', desc: 'Thanh toán sau theo hạn mức công nợ đã được duyệt', icon: 'wallet',
 };
 
 export interface SortOption {
@@ -91,6 +97,7 @@ export const PAYMENT_LABELS: Record<string, string> = {
   cod: 'Thanh toán khi nhận hàng (COD)',
   bank: 'Chuyển khoản / VietQR',
   vnpay: 'Cổng thanh toán trực tuyến',
+  credit: 'Mua hàng công nợ',
 };
 
 export const ORDER_STATUSES: [string, string][] = [

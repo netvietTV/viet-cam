@@ -4,13 +4,15 @@ import { loadAccess } from '../lib/rbac.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
+import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
 
 const FREE_SHIP_THRESHOLD = 500000;
 const SHIPPING_OPTIONS = {
   standard: { label: 'Giao tiêu chuẩn (2–4 ngày)', fee: 30000 },
   express: { label: 'Giao nhanh nội thành (24h)', fee: 45000 },
 };
-const PAYMENT_METHODS = ['cod', 'bank', 'vnpay'];
+// 'credit' = mua hàng công nợ: chỉ tài khoản có chính sách công nợ đang áp dụng (GĐ5/GĐ6).
+const PAYMENT_METHODS = ['cod', 'bank', 'vnpay', 'credit'];
 const STATUSES = ['pending', 'confirmed', 'shipping', 'completed', 'cancelled'];
 
 export function shippingFeeFor(method, subtotal) {
@@ -208,6 +210,12 @@ async function createOrder(request, env) {
   const discount = voucher.ok ? voucher.discount : 0;
   const total = Math.max(0, subtotal + shippingFee - discount);
 
+  // Mua công nợ: chặn khi chưa được duyệt / tạm ngưng / có khoản quá hạn / vượt hạn mức còn lại.
+  if (payment === 'credit') {
+    const block = creditOrderBlock(await creditAccount(env, user.id), total);
+    if (block) return json({ error: block.error, code: block.code || 'credit_blocked' }, block.status);
+  }
+
   // Affiliate attribution — only when the ref code belongs to an active affiliate
   // and is not the buyer's own code.
   let affiliateUserId = null;
@@ -231,6 +239,8 @@ async function createOrder(request, env) {
   const createdAt = Math.floor(Date.now() / 1000);
 
   const statements = [
+    // Đơn công nợ: khoá chính sách của khách để hai đơn đặt cùng lúc không cùng lọt hạn mức.
+    ...(payment === 'credit' ? [creditLockStatement(env, user.id)] : []),
     env.DB.prepare(
       `INSERT INTO orders (id, code, idempotency_key, user_id, name, phone, email, address, note, subtotal,
         shipping_fee, discount, total, payment_method, status, voucher_code, ref_code, affiliate_user_id, commission, created_at, order_type)
@@ -268,11 +278,18 @@ async function createOrder(request, env) {
   if (voucher.ok) {
     statements.push(env.DB.prepare('UPDATE vouchers SET used_count = used_count + 1 WHERE code = ?').bind(voucher.code));
   }
+  // Kiểm tra lại hạn mức / quá hạn SAU khi chèn đơn, trong cùng giao dịch (không đạt → huỷ cả đơn).
+  if (payment === 'credit') statements.push(creditGuardStatement(env, user.id, createdAt));
 
   try {
     await env.DB.batch(statements);
   } catch (e) {
     const msg = String((e && e.message) || '');
+    if (payment === 'credit' && /division by zero/i.test(msg)) {
+      const block = creditOrderBlock(await creditAccount(env, user.id), total)
+        || { error: 'Hạn mức công nợ vừa thay đổi. Vui lòng tải lại trang và thử lại.', status: 409 };
+      return json({ error: block.error, code: block.code || 'credit_blocked' }, block.status);
+    }
     if (/UNIQUE/i.test(msg)) {
       const existing = await env.DB.prepare('SELECT * FROM orders WHERE idempotency_key = ?').bind(idempotencyKey).first();
       if (existing) {

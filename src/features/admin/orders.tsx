@@ -48,6 +48,7 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
         result.issued > 0 ? 'cấp ' + result.issued + ' suất bảo hiểm' : '',
         result.restocked > 0 ? 'nhập lại kho ' + result.restocked + ' sản phẩm' : '',
         result.voidedPolicies > 0 ? 'huỷ ' + result.voidedPolicies + ' suất bảo hiểm' : '',
+        result.receivableRecorded ? 'đã ghi công nợ phải thu' : '',
       ].filter(Boolean);
       toast('Đã cập nhật đơn ' + order.code + (extra.length ? ' · ' + extra.join(' · ') : ''), 'ok');
       onChanged(next);
@@ -138,7 +139,10 @@ function PaymentCell({ order, onChanged }: { order: AdminOrder; onChanged: () =>
           {(order.paidAt ? formatDate(order.paidAt, true) : '') + (order.paymentRef ? ' · ' + order.paymentRef : '')}
         </div>
       ) : null}
-      {editable ? (
+      {order.paymentMethod === 'credit' && order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
+        <div className="muted" style={{ marginTop: 3 }}>{order.status === 'pending' ? 'Ghi công nợ khi xác nhận đơn' : 'Thu tiền tại phân hệ Công nợ'}</div>
+      ) : null}
+      {editable && order.paymentMethod !== 'credit' ? (
         <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
             <button className="btn btn-ghost btn-sm" type="button" disabled={saving} data-pay={order.code} onClick={() => update('paid')}>

@@ -8,7 +8,10 @@ import { toast } from '../../features/toast/store.ts';
 import { checkVoucher, createOrder } from '../../services/orders.ts';
 import { useQuote } from '../../features/pricing/hooks.ts';
 import { errorMessage } from '../../lib/api.ts';
+import { fetchMyCredit } from '../../services/credit.ts';
+import type { CreditLedger } from '../../services/credit.ts';
 import {
+  CREDIT_PAY_OPTION,
   EXPRESS_SHIPPING_FEE,
   FREE_SHIP_THRESHOLD,
   PAY_HINTS,
@@ -83,6 +86,20 @@ export default function CheckoutPage() {
 
   const [shipping, setShipping] = React.useState('standard');
   const [payment, setPayment] = React.useState('cod');
+  // Công nợ (GĐ6): chỉ tài khoản đã được duyệt mới thấy lựa chọn này; hạn mức / quá hạn do server quyết định.
+  const [credit, setCredit] = React.useState<{ ledger: CreditLedger; active: boolean; note: string } | null>(null);
+  React.useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    fetchMyCredit()
+      .then((data) => {
+        if (alive && data.ledger && data.profile) {
+          setCredit({ ledger: data.ledger, active: data.profile.status === 'active', note: data.profile.statusNote });
+        }
+      })
+      .catch(() => { /* không tải được thì không hiện lựa chọn công nợ */ });
+    return () => { alive = false; };
+  }, [user && user.id]);
   const [voucherCode, setVoucherCode] = React.useState('');
   const [discount, setDiscount] = React.useState(0);
   const [voucherMessage, setVoucherMessage] = React.useState('');
@@ -136,6 +153,18 @@ export default function CheckoutPage() {
   const subtotal = items.reduce((sum, item) => sum + unitOf(item.id, item.price) * item.qty, 0);
   const shippingFee = shipping === 'express' ? EXPRESS_SHIPPING_FEE : subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
   const total = Math.max(0, subtotal + shippingFee - (partnerOrder ? 0 : discount));
+  const payOptions = credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS;
+  let creditBlock = '';
+  if (payment === 'credit' && credit) {
+    if (!credit.active) creditBlock = 'Chính sách công nợ của bạn đang tạm ngưng' + (credit.note ? ': ' + credit.note : '') + '. Vui lòng chọn hình thức thanh toán khác.';
+    else if (credit.ledger.overdueCount > 0) {
+      creditBlock = 'Bạn có ' + credit.ledger.overdueCount + ' khoản công nợ quá hạn (' + money(credit.ledger.overdue)
+        + '). Vui lòng thanh toán khoản quá hạn để tiếp tục đặt hàng công nợ.';
+    } else if (total > credit.ledger.available) {
+      creditBlock = 'Đơn hàng ' + money(total) + ' vượt hạn mức công nợ còn lại ' + money(credit.ledger.available)
+        + '. Vui lòng giảm số lượng hoặc giá trị đơn hàng.';
+    }
+  }
 
   const field = (key: keyof typeof form) => ({
     value: form[key],
@@ -345,7 +374,7 @@ export default function CheckoutPage() {
               <Icon name="wallet" size={16} /> Phương thức thanh toán
             </b>
             <div className="radio-list" id="pay-options">
-              {PAY_OPTIONS.map((option) => {
+              {payOptions.map((option) => {
                 const selected = payment === option.key;
                 return (
                   <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
@@ -368,6 +397,23 @@ export default function CheckoutPage() {
             <div className="notice" id="pay-hint">
               {PAY_HINTS[payment]}
             </div>
+            {payment === 'credit' && credit ? (
+              <div className="ck-credit" id="credit-info">
+                <div className="ck-credit-row"><span>Hạn mức công nợ</span><b>{money(credit.ledger.creditLimit)}</b></div>
+                <div className="ck-credit-row"><span>Đang sử dụng</span><b>{money(credit.ledger.used)}</b></div>
+                <div className="ck-credit-row"><span>Còn lại</span><b id="credit-available">{money(credit.ledger.available)}</b></div>
+                <div className="ck-credit-row"><span>Thời hạn thanh toán</span><b>{credit.ledger.termDays + ' ngày kể từ khi xác nhận đơn'}</b></div>
+                {creditBlock ? (
+                  <div className="ck-credit-warn" id="credit-block" role="alert">
+                    <Icon name="alert-triangle" size={16} />
+                    <span>
+                      {creditBlock}{' '}
+                      {credit.ledger.overdueCount > 0 ? <a href="/dang-ky-cong-no">Xem công nợ</a> : null}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         </div>
 
@@ -430,9 +476,14 @@ export default function CheckoutPage() {
               {money(total)}
             </span>
           </div>
-          <button className="btn btn-block btn-lg" type="button" id="place-order" disabled={placing} onClick={placeOrder}>
+          <button className="btn btn-block btn-lg" type="button" id="place-order" disabled={placing || !!creditBlock} onClick={placeOrder}>
             {placing ? 'Đang xử lý…' : 'Đặt hàng'}
           </button>
+          {creditBlock ? (
+            <p className="tiny center" id="credit-block-note" style={{ color: '#c4170f', margin: 0 }}>
+              Chưa đặt được đơn công nợ — xem thông báo ở mục Phương thức thanh toán.
+            </p>
+          ) : null}
           <p className="tiny muted center">
             Bằng việc đặt hàng, bạn đồng ý với{' '}
             <a href="/dieu-khoan-su-dung" style={{ color: 'var(--blue)' }}>

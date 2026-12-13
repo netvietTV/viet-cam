@@ -56,9 +56,59 @@ export interface CreditProfile {
   updatedAt: number;
 }
 
+export interface ReceivablePaymentView {
+  id: string;
+  amount: number;
+  methodLabel: string;
+  reference: string;
+  paidAt: number;
+}
+
+export interface ReceivableView {
+  id: string;
+  orderCode: string;
+  amount: number;
+  paidAmount: number;
+  remaining: number;
+  termDays: number;
+  recordedAt: number;
+  dueAt: number;
+  status: 'open' | 'paid' | 'cancelled';
+  statusLabel: string;
+  overdue: boolean;
+  overdueDays: number;
+  payments: ReceivablePaymentView[];
+}
+
+export interface PendingCreditOrder {
+  code: string;
+  total: number;
+  status: string;
+  createdAt: number;
+}
+
+/** Sổ công nợ (GĐ6): hạn mức đang dùng = còn nợ + đơn công nợ chờ xác nhận. */
+export interface CreditLedger {
+  creditLimit: number;
+  termDays: number;
+  outstanding: number;
+  pendingAmount: number;
+  pendingCount: number;
+  used: number;
+  available: number;
+  overdue: number;
+  overdueCount: number;
+  openCount: number;
+  nextDueAt: number | null;
+  canOrder: boolean;
+  receivables: ReceivableView[];
+  pendingOrders: PendingCreditOrder[];
+}
+
 export interface MyCredit {
   applications: CreditApplication[];
   profile: CreditProfile | null;
+  ledger: CreditLedger | null;
 }
 
 export interface CreditForm {

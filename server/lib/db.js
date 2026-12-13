@@ -881,6 +881,60 @@ const EXTRA_MIGRATIONS = [
     // v64 — Ảnh đại diện tài khoản: link nội bộ /api/media/avatars/<uuid>.<ext> (ảnh đã cắt vuông ở trình duyệt).
     sql: `ALTER TABLE app_users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`,
   },
+  {
+    id: 65,
+    // v65 — Công nợ phải thu (GĐ6). Đơn thanh toán 'credit' chỉ ghi nhận công nợ KHI Việt Cam xác nhận đơn
+    // (receivables, mỗi đơn tối đa 1 khoản). Khoản thu do kế toán nhập tay (receivable_payments, huỷ được
+    // kèm lý do — không xoá). credit_reconciliations: biên bản đối chiếu công nợ tại một thời điểm.
+    sql: `CREATE TABLE IF NOT EXISTS receivables (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+        order_code TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK (amount >= 0),
+        paid_amount INTEGER NOT NULL DEFAULT 0,
+        term_days INTEGER NOT NULL CHECK (term_days > 0),
+        recorded_at INTEGER NOT NULL,
+        due_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'cancelled')),
+        recorded_by TEXT NOT NULL,
+        last_payment_id TEXT,
+        updated_at INTEGER NOT NULL,
+        CONSTRAINT receivables_paid_range CHECK (paid_amount >= 0 AND paid_amount <= amount)
+      );
+      CREATE INDEX IF NOT EXISTS idx_receivables_user ON receivables(user_id, status);
+      CREATE INDEX IF NOT EXISTS idx_receivables_due ON receivables(status, due_at);
+      CREATE TABLE IF NOT EXISTS receivable_payments (
+        id TEXT PRIMARY KEY,
+        receivable_id TEXT NOT NULL REFERENCES receivables(id) ON DELETE RESTRICT,
+        user_id TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        method TEXT NOT NULL CHECK (method IN ('bank', 'cash', 'other')),
+        reference TEXT,
+        note TEXT,
+        paid_at INTEGER NOT NULL,
+        recorded_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        voided_at INTEGER,
+        voided_by TEXT,
+        void_reason TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_receivable_payments_rec ON receivable_payments(receivable_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_receivable_payments_user ON receivable_payments(user_id, created_at);
+      CREATE TABLE IF NOT EXISTS credit_reconciliations (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT,
+        as_of INTEGER NOT NULL,
+        credit_limit INTEGER NOT NULL,
+        outstanding INTEGER NOT NULL,
+        overdue INTEGER NOT NULL,
+        open_count INTEGER NOT NULL,
+        note TEXT,
+        confirmed_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_credit_recon_user ON credit_reconciliations(user_id, created_at);`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

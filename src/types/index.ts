@@ -195,6 +195,8 @@ export interface Order {
   discount: number;
   total: number;
   paymentMethod: string;
+  /** unpaid / paid / refunded — server quyết định. */
+  paymentStatus?: string;
   status: string;
   voucherCode: string;
   commission: number;

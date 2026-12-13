@@ -826,6 +826,72 @@ try {
   await call('admin áp dụng lại chính sách', 'POST', '/admin/credit-profiles/' + retUserId + '/resume', { reason: 'Đã thanh toán đủ' });
   const plist = await call('admin xem danh sách chính sách công nợ', 'GET', '/admin/credit-profiles');
   check('danh sách chính sách: đang áp dụng, đúng hạn mức', (plist.profiles || []).some((p) => p.userId === retUserId && p.status === 'active' && p.creditLimit === 50000000));
+
+  // ---------- công nợ phải thu (GĐ6) ----------
+  // Hạ hạn mức của khách kiểm thử xuống 5tr để thử vượt hạn mức bằng đơn lẻ (giá 200.000/túi).
+  await sql`UPDATE credit_profiles SET credit_limit = 5000000 WHERE user_id = ${retUserId}`;
+  token = siUser.accessToken;
+  await call('khách chưa được duyệt công nợ đặt đơn công nợ → 403', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { payment: 'credit', idempotencyKey: 'smoke-cr0-' + run }), { expect: [403] });
+  token = retUser.accessToken;
+  const g6_led0 = await call('khách xem sổ công nợ (trống)', 'GET', '/credit-applications/mine');
+  check('sổ công nợ: hạn mức 5tr, còn lại 5tr, được đặt', g6_led0.ledger && g6_led0.ledger.creditLimit === 5000000 && g6_led0.ledger.available === 5000000 && g6_led0.ledger.canOrder === true, JSON.stringify(g6_led0.ledger).slice(0, 200));
+  const g6_crA = await call('đặt đơn công nợ 2tr', 'POST', '/orders', orderBody([{ id: siProductId, qty: 10 }], { payment: 'credit', idempotencyKey: 'smoke-crA-' + run }), { expect: [201] });
+  check('đơn công nợ: payment credit, chưa thanh toán', g6_crA.order && g6_crA.order.paymentMethod === 'credit' && g6_crA.order.total === 2000000);
+  const g6_led1 = await call('sổ công nợ sau khi đặt (chờ xác nhận)', 'GET', '/credit-applications/mine');
+  check('đơn chờ xác nhận chiếm hạn mức: đang dùng 2tr, còn 3tr, chưa ghi công nợ', g6_led1.ledger.pendingAmount === 2000000 && g6_led1.ledger.available === 3000000 && g6_led1.ledger.receivables.length === 0 && g6_led1.ledger.pendingOrders.length === 1, JSON.stringify(g6_led1.ledger).slice(0, 200));
+  const g6_over = await call('đơn công nợ 4tr vượt hạn mức còn lại 3tr → 409', 'POST', '/orders', orderBody([{ id: siProductId, qty: 20 }], { payment: 'credit', idempotencyKey: 'smoke-crB-' + run }), { expect: [409] });
+  check('vượt hạn mức: báo số còn lại + yêu cầu giảm đơn', g6_over && g6_over.code === 'credit_over_limit' && /3\.000\.000/.test(g6_over.error) && /giảm/.test(g6_over.error), JSON.stringify(g6_over));
+  token = adminToken;
+  await call('kế toán sửa thanh toán đơn công nợ ở phân hệ Đơn hàng → 409', 'PATCH', '/admin/orders/' + g6_crA.order.code + '/payment', { status: 'paid' }, { expect: [409] });
+  const g6_conf = await call('Việt Cam xác nhận đơn công nợ', 'PATCH', '/admin/orders/' + g6_crA.order.code, { status: 'confirmed' });
+  check('xác nhận đơn → ghi nhận công nợ', g6_conf.receivableRecorded === true);
+  await call('chuyển giao hàng (không ghi công nợ lần 2)', 'PATCH', '/admin/orders/' + g6_crA.order.code, { status: 'shipping' });
+  const g6_recRows = await sql`SELECT * FROM receivables WHERE order_code = ${g6_crA.order.code}`;
+  check('mỗi đơn 1 khoản phải thu: 2tr, hạn = ngày xác nhận + 15 ngày', g6_recRows.length === 1 && Number(g6_recRows[0].amount) === 2000000 && Number(g6_recRows[0].due_at) - Number(g6_recRows[0].recorded_at) === 15 * 86400, JSON.stringify(g6_recRows));
+  const g6_accList = await call('kế toán xem danh sách công nợ', 'GET', '/admin/credit-accounts?filter=open');
+  const g6_accRow = (g6_accList.accounts || []).find((a) => a.userId === retUserId);
+  check('danh sách công nợ: đang nợ 2tr, còn lại 3tr', g6_accRow && g6_accRow.outstanding === 2000000 && g6_accRow.available === 3000000, JSON.stringify(g6_accRow));
+  const g6_recId = g6_recRows[0].id;
+  await call('thu tiền chuyển khoản không có mã giao dịch → 400', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 500000, method: 'bank', version: '' }, { expect: [400] });
+  await call('thu vượt số còn nợ → 400', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 3000000, method: 'cash', version: '' }, { expect: [400] });
+  await call('ngày thu ở tương lai → 400', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 1000, method: 'cash', version: '', paidDate: '2099-01-01' }, { expect: [400] });
+  const g6_pay1 = await call('ghi nhận khách trả 500.000', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: '500.000', method: 'bank', reference: 'FT-SMOKE-1', version: '' });
+  const rc1 = (g6_pay1.receivables || []).find((r) => r.id === g6_recId) || {};
+  check('trả một phần: còn nợ 1,5tr, vẫn mở', rc1.paidAmount === 500000 && rc1.remaining === 1500000 && rc1.status === 'open' && g6_pay1.account.available === 3500000, JSON.stringify(rc1).slice(0, 200));
+  await call('ghi trùng (phiên bản cũ) → 409', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 500000, method: 'bank', reference: 'FT-SMOKE-1', version: '' }, { expect: [409] });
+  await call('huỷ đơn công nợ đã có khoản thu → 409', 'PATCH', '/admin/orders/' + g6_crA.order.code, { status: 'cancelled' }, { expect: [409] });
+  await call('huỷ khoản thu không ghi lý do → 400', 'POST', '/admin/receivables/' + g6_recId + '/payments/' + rc1.payments[0].id + '/void', { reason: '', version: rc1.lastPaymentId }, { expect: [400] });
+  const g6_voided = await call('huỷ khoản thu ghi nhầm', 'POST', '/admin/receivables/' + g6_recId + '/payments/' + rc1.payments[0].id + '/void', { reason: 'Ghi nhầm khách', version: rc1.lastPaymentId });
+  const rc2 = (g6_voided.receivables || []).find((r) => r.id === g6_recId) || {};
+  check('huỷ khoản thu: giữ lịch sử, số đã trả về 0', rc2.paidAmount === 0 && rc2.payments.length === 1 && rc2.payments[0].voided === true && rc2.payments[0].voidReason === 'Ghi nhầm khách', JSON.stringify(rc2).slice(0, 220));
+  // Đưa khoản phải thu về quá hạn để thử chặn đặt đơn mới.
+  await sql`UPDATE receivables SET due_at = ${Math.floor(Date.now() / 1000) - 3 * 86400} WHERE id = ${g6_recId}`;
+  token = retUser.accessToken;
+  const g6_od = await call('có khoản quá hạn → không đặt đơn công nợ mới (409)', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { payment: 'credit', idempotencyKey: 'smoke-crC-' + run }), { expect: [409] });
+  check('quá hạn: thông báo khoản quá hạn', g6_od && g6_od.code === 'credit_overdue' && /quá hạn/.test(g6_od.error), JSON.stringify(g6_od));
+  await call('quá hạn vẫn đặt được đơn COD', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { idempotencyKey: 'smoke-crCOD-' + run }), { expect: [201] });
+  const g6_led2 = await call('khách xem sổ công nợ khi quá hạn', 'GET', '/credit-applications/mine');
+  check('khách thấy quá hạn 2tr, không được đặt', g6_led2.ledger.overdue === 2000000 && g6_led2.ledger.overdueCount === 1 && g6_led2.ledger.canOrder === false && g6_led2.ledger.receivables[0].overdue === true, JSON.stringify(g6_led2.ledger).slice(0, 220));
+  check('khách không thấy khoản thu đã huỷ / người ghi', g6_led2.ledger.receivables[0].payments.length === 0 && !JSON.stringify(g6_led2.ledger).includes('recordedBy'));
+  token = adminToken;
+  const g6_accOver = await call('lọc khách quá hạn', 'GET', '/admin/credit-accounts?filter=overdue');
+  check('lọc quá hạn có khách', (g6_accOver.accounts || []).some((a) => a.userId === retUserId && a.overdueCount === 1));
+  const g6_det = await call('chi tiết sổ công nợ', 'GET', '/admin/credit-accounts/' + retUserId);
+  const g6_pay2 = await call('khách trả đủ 2tr', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 2000000, method: 'cash', version: g6_det.receivables.find((r) => r.id === g6_recId).lastPaymentId });
+  const rc3 = (g6_pay2.receivables || []).find((r) => r.id === g6_recId) || {};
+  check('trả đủ: khoản phải thu "đã thanh toán", hết quá hạn', rc3.status === 'paid' && rc3.remaining === 0 && g6_pay2.account.overdueCount === 0 && g6_pay2.account.available === 5000000, JSON.stringify(g6_pay2.account).slice(0, 200));
+  const [g6_paidOrder] = await sql`SELECT payment_status FROM orders WHERE code = ${g6_crA.order.code}`;
+  check('trả đủ → đơn chuyển "đã thanh toán"', g6_paidOrder.payment_status === 'paid');
+  await call('thu thêm khi đã trả đủ → 409', 'POST', '/admin/receivables/' + g6_recId + '/payments', { amount: 1000, method: 'cash', version: rc3.lastPaymentId }, { expect: [409] });
+  token = retUser.accessToken;
+  const g6_crC = await call('trả xong → đặt đơn công nợ lại được', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { payment: 'credit', idempotencyKey: 'smoke-crD-' + run }), { expect: [201] });
+  token = adminToken;
+  await call('huỷ đơn công nợ chưa xác nhận', 'PATCH', '/admin/orders/' + g6_crC.order.code, { status: 'cancelled' });
+  const g6_recon = await call('chốt đối chiếu công nợ', 'POST', '/admin/credit-accounts/' + retUserId + '/reconciliations', { note: 'Đối chiếu smoke' });
+  check('đối chiếu: lưu số dư tại thời điểm chốt', g6_recon.reconciliations && g6_recon.reconciliations[0] && g6_recon.reconciliations[0].outstanding === 0 && g6_recon.reconciliations[0].creditLimit === 5000000 && g6_recon.pendingOrders.length === 0);
+  const g6_rAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'receivables' AND target LIKE ${g6_recId + '%'}`;
+  check('nhật ký: ghi nhận + huỷ khoản thu', g6_rAudit.some((r) => /Ghi nhận khoản thu/.test(r.summary)) && g6_rAudit.some((r) => /Huỷ khoản thu/.test(r.summary)), JSON.stringify(g6_rAudit.map((r) => r.summary)));
+  // Báo giá thanh toán công nợ vượt hạn mức → 409 (báo giá 21.750.000 > 5tr) — kiểm ở luồng đồng ý báo giá.
   const cAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'credit-applications' AND target LIKE ${capp.id + '%'}`;
   check('nhật ký: duyệt + yêu cầu bổ sung + tải tài liệu', cAudit.some((r) => /Phê duyệt/.test(r.summary)) && cAudit.some((r) => /trạng thái/.test(r.summary)) && cAudit.some((r) => /Tải tài liệu/.test(r.summary)), JSON.stringify(cAudit.map((r) => r.summary)));
 
@@ -861,6 +927,11 @@ try {
       const { rm } = await import('node:fs/promises');
       const { resolve } = await import('node:path');
       for (const uid of ids) await rm(resolve(process.env.LOCAL_STORAGE_DIR) + '-private/credit/' + uid, { recursive: true, force: true });
+    }
+    if (ids.length) {
+      await sql`DELETE FROM receivable_payments WHERE user_id IN ${sql(ids)}`;
+      await sql`DELETE FROM receivables WHERE user_id IN ${sql(ids)}`;
+      await sql`DELETE FROM credit_reconciliations WHERE user_id IN ${sql(ids)}`;
     }
     if (codes.length) {
       await sql`DELETE FROM insurance_policies WHERE order_code IN ${sql(codes)}`;

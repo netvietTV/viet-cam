@@ -18,7 +18,9 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/router.ts';
 import { setSeo } from '../../lib/seo.ts';
-import { PAY_HINTS, PAY_OPTIONS, PROVINCES } from '../../constants/index.ts';
+import { CREDIT_PAY_OPTION, PAY_HINTS, PAY_OPTIONS, PROVINCES } from '../../constants/index.ts';
+import { fetchMyCredit } from '../../services/credit.ts';
+import type { CreditLedger } from '../../services/credit.ts';
 import { fetchProducts } from '../../services/catalog.ts';
 import { fetchProfile } from '../../services/account.ts';
 import type { Address } from '../../services/account.ts';
@@ -413,6 +415,22 @@ function ListView() {
 // ------------------------------------------------------------------ chi tiết báo giá
 function Actions({ q, onChange }: { q: Quotation; onChange: (next: Quotation) => void }) {
   const [payment, setPayment] = React.useState('cod');
+  // Mua công nợ: chỉ hiện khi tài khoản có chính sách công nợ; server kiểm tra lại hạn mức / quá hạn khi đồng ý.
+  const [credit, setCredit] = React.useState<{ ledger: CreditLedger; active: boolean } | null>(null);
+  React.useEffect(() => {
+    if (q.status !== 'quoted') return;
+    let alive = true;
+    fetchMyCredit()
+      .then((d) => { if (alive && d.ledger && d.profile) setCredit({ ledger: d.ledger, active: d.profile.status === 'active' }); })
+      .catch(() => { /* không hiện lựa chọn công nợ */ });
+    return () => { alive = false; };
+  }, [q.code, q.status]);
+  let creditBlock = '';
+  if (payment === 'credit' && credit) {
+    if (!credit.active) creditBlock = 'Chính sách công nợ của bạn đang tạm ngưng. Vui lòng chọn hình thức thanh toán khác.';
+    else if (credit.ledger.overdueCount > 0) creditBlock = 'Bạn có ' + credit.ledger.overdueCount + ' khoản công nợ quá hạn (' + money(credit.ledger.overdue) + '). Vui lòng thanh toán khoản quá hạn để tiếp tục đặt hàng công nợ.';
+    else if (Number(q.total || 0) > credit.ledger.available) creditBlock = 'Báo giá ' + money(Number(q.total || 0)) + ' vượt hạn mức công nợ còn lại ' + money(credit.ledger.available) + '. Vui lòng liên hệ Việt Cam để điều chỉnh số lượng.';
+  }
   const [note, setNote] = React.useState('');
   const [mode, setMode] = React.useState<'' | 'decline' | 'cancel'>('');
   const [reason, setReason] = React.useState('');
@@ -490,7 +508,7 @@ function Actions({ q, onChange }: { q: Quotation; onChange: (next: Quotation) =>
         <>
           <b className="qt-h3">Phương thức thanh toán</b>
           <div className="radio-list">
-            {PAY_OPTIONS.map((o) => (
+            {(credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS).map((o) => (
               <label key={o.key} className={'radio-card' + (payment === o.key ? ' selected' : '')}>
                 <input type="radio" name="qt-pay" value={o.key} checked={payment === o.key} onChange={() => setPayment(o.key)} />
                 <span style={{ flex: 1 }}><b>{o.label}</b><span>{o.desc}</span></span>
@@ -499,13 +517,20 @@ function Actions({ q, onChange }: { q: Quotation; onChange: (next: Quotation) =>
             ))}
           </div>
           <div className="notice">{PAY_HINTS[payment]}</div>
+          {payment === 'credit' && credit ? (
+            <div className="ck-credit" id="qt-credit-info">
+              <div className="ck-credit-row"><span>Hạn mức còn lại</span><b>{money(credit.ledger.available)}</b></div>
+              <div className="ck-credit-row"><span>Thời hạn thanh toán</span><b>{credit.ledger.termDays + ' ngày kể từ khi xác nhận đơn'}</b></div>
+              {creditBlock ? <div className="ck-credit-warn" role="alert"><Icon name="alert-triangle" size={16} /><span>{creditBlock}</span></div> : null}
+            </div>
+          ) : null}
           <div className="field">
             <label htmlFor="qt-order-note">Ghi chú cho đơn hàng</label>
             <input className="input" id="qt-order-note" maxLength={300} value={note} onChange={(e: any) => setNote(e.target.value)} />
           </div>
           <div className="qt-btns">
             <button type="button" className="btn btn-ghost" onClick={() => setMode('decline')}>Từ chối báo giá</button>
-            <button type="button" className="btn" id="qt-accept" disabled={busy} onClick={() => run(async () => {
+            <button type="button" className="btn" id="qt-accept" disabled={busy || !!creditBlock} onClick={() => run(async () => {
               const res = await acceptQuotation(q.code, q.revision, payment, note);
               toast('Đã tạo đơn hàng ' + res.orderCode, 'ok');
               onChange(res.quotation);

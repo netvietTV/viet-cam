@@ -135,7 +135,15 @@ function OrderDetail({ order }: { order: Order }) {
             <b style={{ fontSize: 15 }}>Thanh toán</b>
             <p style={{ fontSize: 13.5 }}>{PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}</p>
             <p className="tiny muted">
-              {order.paymentMethod === 'cod' ? 'Thanh toán khi nhận hàng.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
+              {order.paymentMethod === 'cod'
+                ? 'Thanh toán khi nhận hàng.'
+                : order.paymentMethod === 'credit'
+                  ? order.paymentStatus === 'paid'
+                    ? 'Đã thanh toán công nợ cho đơn này.'
+                    : order.status === 'pending'
+                      ? 'Công nợ được ghi nhận khi Việt Cam xác nhận đơn.'
+                      : 'Đơn đã ghi vào công nợ — xem hạn thanh toán tại trang Công nợ.'
+                  : order.paymentStatus === 'paid' ? 'Đã thanh toán.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
             </p>
           </section>
           <a className="btn btn-ghost" href="/tro-giup">

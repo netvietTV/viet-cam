@@ -58,7 +58,7 @@ const MODULES: ModuleDef[] = [
     render: (query) => <OrdersModule initialStatus={query.status || ''} initialQuery={(query.q || '').slice(0, 60)} />,
   },
   { key: 'bao-gia', label: 'Yêu cầu báo giá', icon: 'file-signature', group: 'Bán hàng', render: () => <QuotationsModule /> },
-  { key: 'cong-no', label: 'Hồ sơ công nợ', icon: 'wallet', group: 'Bán hàng', render: () => <CreditModule /> },
+  { key: 'cong-no', label: 'Công nợ', icon: 'wallet', group: 'Bán hàng', render: () => <CreditModule /> },
   { key: 'khach-hang', label: 'Khách hàng', icon: 'users', group: 'Bán hàng', render: () => <CustomersModule /> },
   { key: 'van-chuyen', label: 'Vận chuyển', icon: 'truck', group: 'Bán hàng', render: () => <ShippingModule /> },
   { key: 'marketing', label: 'Marketing', icon: 'megaphone', group: 'Tăng trưởng', render: () => <MarketingModule /> },

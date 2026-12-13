@@ -17,7 +17,7 @@ import {
   CREDIT_FILE_TYPES, CREDIT_MAX_FILE, CREDIT_MAX_FILES, OPEN_CREDIT, cancelCredit, downloadPrivateFile, fetchMyCredit, fileSizeText,
   removeCreditFile, resubmitCredit, submitCredit, uploadCreditFile,
 } from '../../services/credit.ts';
-import type { CreditApplication, CreditFile, CreditForm, CreditProfile, MyCredit } from '../../services/credit.ts';
+import type { CreditApplication, CreditFile, CreditForm, CreditLedger, CreditProfile, MyCredit } from '../../services/credit.ts';
 import type { PageProps } from '../../types/index.ts';
 
 const PATH = '/dang-ky-cong-no';
@@ -54,7 +54,9 @@ function fromApplication(a: CreditApplication): CreditForm {
   };
 }
 
-function ProfileCard({ profile }: { profile: CreditProfile }) {
+const ORDER_STATUS_TEXT: Record<string, string> = { pending: 'Chờ Việt Cam xác nhận', confirmed: 'Đã xác nhận', shipping: 'Đang giao', completed: 'Hoàn thành' };
+
+function ProfileCard({ profile, ledger }: { profile: CreditProfile; ledger: CreditLedger | null }) {
   const active = profile.status === 'active';
   return (
     <div className={'cr-profile ' + (active ? 'is-active' : 'is-paused')} id="cr-profile">
@@ -68,9 +70,62 @@ function ProfileCard({ profile }: { profile: CreditProfile }) {
       <div className="cr-profile-grid">
         <div><span>Hạn mức công nợ</span><b>{money(profile.creditLimit)}</b></div>
         <div><span>Thời hạn thanh toán</span><b>{profile.termDays + ' ngày'}</b></div>
+        {ledger ? <div><span>Đang sử dụng</span><b id="cr-used">{money(ledger.used)}</b></div> : null}
+        {ledger ? <div><span>Hạn mức còn lại</span><b id="cr-available">{money(ledger.available)}</b></div> : null}
       </div>
       {!active && profile.statusNote ? <p className="cr-warn">{'Lý do tạm ngưng: ' + profile.statusNote}</p> : null}
-      <p className="tiny muted">Vui lòng liên hệ bộ phận kinh doanh Việt Cam khi đặt hàng theo chính sách công nợ này.</p>
+      {ledger && ledger.overdueCount > 0 ? (
+        <p className="cr-warn" id="cr-overdue" role="alert">
+          {'Bạn có ' + ledger.overdueCount + ' khoản công nợ quá hạn, tổng ' + money(ledger.overdue)
+            + '. Đơn hàng công nợ mới tạm thời không đặt được — vui lòng thanh toán khoản quá hạn để tiếp tục.'}
+        </p>
+      ) : null}
+      {active && ledger && ledger.overdueCount === 0 ? (
+        <p className="tiny muted">
+          Khi đặt hàng, chọn <b>Mua hàng công nợ</b> ở bước thanh toán. Công nợ được ghi nhận khi Việt Cam xác nhận đơn; hạn thanh toán tính từ ngày xác nhận.
+        </p>
+      ) : null}
+      {ledger ? <LedgerList ledger={ledger} /> : null}
+    </div>
+  );
+}
+
+/** Các khoản công nợ (đơn đã xác nhận) + đơn công nợ đang chờ xác nhận. */
+function LedgerList({ ledger }: { ledger: CreditLedger }) {
+  if (!ledger.receivables.length && !ledger.pendingOrders.length) {
+    return <p className="tiny muted" id="cr-ledger-empty">Chưa có đơn hàng công nợ.</p>;
+  }
+  return (
+    <div className="cr-ledger" id="cr-ledger">
+      <b>Sổ công nợ</b>
+      {ledger.pendingOrders.map((o) => (
+        <a className="cr-led-row is-pending" key={o.code} href={'/don-hang/' + encodeURIComponent(o.code)}>
+          <span className="cr-led-main">
+            <b>{'Đơn ' + o.code}</b>
+            <small>{(ORDER_STATUS_TEXT[o.status] || o.status) + ' · đặt ' + formatDate(o.createdAt)}</small>
+          </span>
+          <span className="cr-led-amt"><b>{money(o.total)}</b><small>Chưa ghi công nợ</small></span>
+        </a>
+      ))}
+      {ledger.receivables.map((r) => (
+        <a className={'cr-led-row' + (r.overdue ? ' is-overdue' : r.status === 'paid' ? ' is-paid' : '')} key={r.id} href={'/don-hang/' + encodeURIComponent(r.orderCode)}>
+          <span className="cr-led-main">
+            <b>{'Đơn ' + r.orderCode}</b>
+            <small>
+              {r.status === 'paid'
+                ? 'Đã thanh toán đủ'
+                : (r.overdue ? 'Quá hạn ' + r.overdueDays + ' ngày · ' : '') + 'Hạn thanh toán ' + formatDate(r.dueAt)}
+            </small>
+            {r.payments.length ? (
+              <small>{'Đã trả ' + money(r.paidAmount) + ' (' + r.payments.length + ' lần, gần nhất ' + formatDate(r.payments[r.payments.length - 1].paidAt) + ')'}</small>
+            ) : null}
+          </span>
+          <span className="cr-led-amt">
+            <b>{r.status === 'paid' ? money(r.amount) : money(r.remaining)}</b>
+            <small>{r.status === 'paid' ? 'Giá trị đơn' : r.paidAmount ? 'Còn nợ / ' + money(r.amount) : 'Còn nợ'}</small>
+          </span>
+        </a>
+      ))}
     </div>
   );
 }
@@ -373,7 +428,7 @@ function CreditArea() {
   const formVisible = !open && (showForm || !data.profile);
   return (
     <div className="pa-apply" id="cr-area">
-      {data.profile ? <ProfileCard profile={data.profile} /> : null}
+      {data.profile ? <ProfileCard profile={data.profile} ledger={data.ledger} /> : null}
       {latest ? <StatusCard app={open || latest} onCancel={cancel} busy={busy} /> : null}
       {needsInfo && open ? <ApplicationForm initial={fromApplication(open)} initialFiles={open.files} resubmitId={open.id} onDone={done} /> : null}
       {!open && data.profile && !showForm ? (

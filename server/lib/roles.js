@@ -129,7 +129,10 @@ export function modulesForEndpoint(rest, method) {
     case 'quotations': return ['bao-gia'];
     // Hồ sơ đăng ký mua hàng công nợ + chính sách công nợ đã duyệt (GĐ5).
     case 'credit-applications':
-    case 'credit-profiles': return ['cong-no'];
+    case 'credit-profiles':
+    // Công nợ phải thu (GĐ6): sổ công nợ, ghi nhận khoản thu, đối chiếu.
+    case 'credit-accounts':
+    case 'receivables': return ['cong-no'];
     case 'export': return ['sao-luu'];
     case 'staff': return ['nhan-vien'];
     case 'roles': return ['phan-quyen'];

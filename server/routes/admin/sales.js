@@ -4,6 +4,7 @@ import { json, bad, cleanText, clampInt, cacheDel } from '../../lib/http.js';
 import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { STATUSES, ORDER_TYPES } from '../orders.js';
 import { activeProgram, issueForProgram } from '../../lib/insurance.js';
+import { DAY_SECONDS } from '../../lib/credit.js';
 
 const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
 
@@ -18,8 +19,10 @@ async function updatePayment(request, env, code, guard) {
   if (!PAYMENT_STATUSES.includes(status)) return bad('Trạng thái thanh toán không hợp lệ');
   const ref = cleanText(body.ref, 80);
 
-  const order = await env.DB.prepare('SELECT code, status, payment_status FROM orders WHERE code = ?').bind(code).first();
+  const order = await env.DB.prepare('SELECT code, status, payment_status, payment_method FROM orders WHERE code = ?').bind(code).first();
   if (!order) return bad('Đơn hàng không tồn tại', 404);
+  // Đơn công nợ: trạng thái thanh toán đi theo khoản phải thu (ghi nhận tiền ở phân hệ Công nợ).
+  if (order.payment_method === 'credit') return bad('Đơn mua công nợ — ghi nhận thanh toán tại phân hệ Công nợ (Công nợ phải thu).', 409);
   if (status === 'paid' && order.status === 'cancelled') return bad('Đơn đã huỷ — không xác nhận thu tiền. Nếu khách đã trả, chọn "Đã hoàn tiền" sau khi hoàn.', 409);
   if (status === 'refunded' && order.payment_status !== 'paid') return bad('Chỉ hoàn tiền được cho đơn đã thanh toán', 409);
 
@@ -87,20 +90,38 @@ async function listOrders(request, env, url) {
   });
 }
 
-async function updateOrderStatus(request, env, code) {
+const RECEIVABLE_STATUSES = ['confirmed', 'shipping', 'completed'];
+
+async function updateOrderStatus(request, env, code, guard) {
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
   const status = cleanText(body.status, 20);
   if (!STATUSES.includes(status)) return bad('Trạng thái không hợp lệ');
 
-  const order = await env.DB.prepare('SELECT id, status, voucher_code FROM orders WHERE code = ?').bind(code).first();
+  const order = await env.DB.prepare('SELECT id, user_id, status, voucher_code, payment_method FROM orders WHERE code = ?').bind(code).first();
   if (!order) return bad('Đơn hàng không tồn tại', 404);
   if (order.status === status) return json({ ok: true, status, issued: 0, restocked: 0 });
   // Đơn đã huỷ là trạng thái cuối: hàng đã nhập lại kho, mở lại sẽ làm lệch tồn kho.
   if (order.status === 'cancelled') return bad('Đơn đã huỷ không thể mở lại. Vui lòng tạo đơn mới.', 409);
 
+  const isCredit = order.payment_method === 'credit';
+  let receivable = null;
+  if (isCredit) {
+    receivable = await env.DB.prepare('SELECT id, status, paid_amount FROM receivables WHERE order_id = ?').bind(order.id).first();
+    if (status === 'cancelled' && receivable && Number(receivable.paid_amount) > 0) {
+      return bad('Đơn công nợ đã có khoản thanh toán — không huỷ được. Huỷ các khoản thu ở phân hệ Công nợ trước nếu ghi nhầm.', 409);
+    }
+  }
+  // Đơn công nợ được Việt Cam xác nhận (hoặc chuyển thẳng sang giao / hoàn thành) → ghi nhận công nợ phải thu.
+  const recordReceivable = isCredit && !receivable && RECEIVABLE_STATUSES.includes(status);
+  if (recordReceivable) {
+    const profile = await env.DB.prepare('SELECT term_days FROM credit_profiles WHERE user_id = ?').bind(order.user_id).first();
+    if (!profile) return bad('Khách của đơn này không có chính sách công nợ — không xác nhận đơn công nợ được.', 409);
+  }
+
   let restocked = 0;
   let voidedPolicies = 0;
+  let receivableRecorded = false;
   if (status === 'cancelled') {
     // Huỷ đơn → trả hàng về kho + ghi sổ kho, trong MỘT giao dịch. Mã phiếu kho cố định theo
     // (đơn, dòng hàng) nên hai lần bấm huỷ cùng lúc không thể nhập lại kho hai lần: lần thứ hai
@@ -134,6 +155,13 @@ async function updateOrderStatus(request, env, code) {
         env.DB.prepare('UPDATE vouchers SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?').bind(order.voucher_code),
       );
     }
+    // Đơn công nợ: khoản phải thu (nếu đã ghi nhận, chưa thu đồng nào) huỷ theo; đã có khoản thu → huỷ cả giao dịch.
+    if (isCredit) {
+      statements.push(
+        env.DB.prepare('SELECT 1 / (CASE WHEN EXISTS (SELECT 1 FROM receivables WHERE order_id = ? AND paid_amount > 0) THEN 0 ELSE 1 END) AS ok').bind(order.id),
+        env.DB.prepare("UPDATE receivables SET status = 'cancelled', updated_at = ? WHERE order_id = ? AND status = 'open' AND paid_amount = 0").bind(nowSeconds(), order.id),
+      );
+    }
     // Suất bảo hiểm của đơn huỷ mà khách CHƯA kích hoạt → huỷ theo (suất đã kích hoạt giữ nguyên để xử lý tay).
     statements.push(
       env.DB.prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE order_code = ? AND status = 'issued'").bind(code),
@@ -145,6 +173,27 @@ async function updateOrderStatus(request, env, code) {
     } catch (error) {
       const msg = String((error && error.message) || '');
       if (/duplicate|unique|already exists/i.test(msg)) return bad('Đơn hàng đã được huỷ trước đó', 409);
+      if (/division by zero/i.test(msg)) return bad('Đơn công nợ vừa có khoản thanh toán — không huỷ được.', 409);
+      throw error;
+    }
+  } else if (recordReceivable) {
+    // Đổi trạng thái + ghi công nợ trong MỘT giao dịch. Hạn thanh toán = ngày xác nhận + thời hạn trong chính sách.
+    const now = nowSeconds();
+    const who = guard && guard.user ? guard.user.email : 'owner';
+    try {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?').bind(status, code, order.status),
+        env.DB.prepare('SELECT 1 / COUNT(*) AS ok FROM orders WHERE code = ? AND status = ?').bind(code, status),
+        env.DB.prepare(
+          `INSERT INTO receivables (id, user_id, order_id, order_code, amount, paid_amount, term_days, recorded_at, due_at, status, recorded_by, updated_at)
+           SELECT ?, o.user_id, o.id, o.code, o.total, 0, p.term_days, ?, ? + p.term_days * ?, 'open', ?, ?
+           FROM orders o JOIN credit_profiles p ON p.user_id = o.user_id WHERE o.id = ?
+           ON CONFLICT (order_id) DO NOTHING`,
+        ).bind(crypto.randomUUID(), now, now, DAY_SECONDS, who, now, order.id),
+      ]);
+      receivableRecorded = true;
+    } catch (error) {
+      if (/division by zero/i.test(String((error && error.message) || ''))) return bad('Đơn hàng vừa được người khác cập nhật, vui lòng tải lại', 409);
       throw error;
     }
   } else {
@@ -170,7 +219,7 @@ async function updateOrderStatus(request, env, code) {
     }
   }
 
-  return json({ ok: true, status, issued, restocked, voidedPolicies });
+  return json({ ok: true, status, issued, restocked, voidedPolicies, receivableRecorded });
 }
 
 async function listShipments(request, env, url) {
@@ -290,7 +339,7 @@ export async function handle(request, env, segments, url, guard) {
     if (segments[1] && segments[2] === 'payment' && request.method === 'PATCH') {
       return updatePayment(request, env, segments[1], guard);
     }
-    if (segments[1] && !segments[2] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1]);
+    if (segments[1] && !segments[2] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1], guard);
   }
 
   if (segments[0] === 'shipments') {

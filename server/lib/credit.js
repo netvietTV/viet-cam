@@ -183,3 +183,151 @@ export async function streamFile(env, file) {
     },
   });
 }
+
+// ───────────────────────── Công nợ phải thu (GĐ6) ─────────────────────────
+// Quy tắc do chủ doanh nghiệp quyết định:
+//  1. Công nợ ghi nhận KHI Việt Cam xác nhận đơn (không phải lúc khách đặt).
+//  2. Đơn vượt hạn mức còn lại → không nhận, báo khách giảm đơn.
+//  3. Có khoản quá hạn → không nhận đơn công nợ mới cho đến khi trả xong khoản quá hạn.
+// Hạn mức "đang dùng" = phần còn nợ của các khoản đang mở + tổng tiền đơn công nợ đã đặt
+// nhưng chưa được xác nhận (chưa có khoản phải thu) — để khách không đặt dồn vượt hạn mức.
+
+export const RECEIVABLE_STATUS_LABELS = { open: 'Còn nợ', paid: 'Đã thanh toán', cancelled: 'Đã huỷ' };
+export const PAYMENT_METHOD_LABELS = { bank: 'Chuyển khoản', cash: 'Tiền mặt', other: 'Khác' };
+export const DAY_SECONDS = 86400;
+
+/** SQL (tham số: userId, userId) — tổng hạn mức đang dùng của một khách. */
+export const EXPOSURE_SQL = `(
+  COALESCE((SELECT SUM(r.amount - r.paid_amount) FROM receivables r WHERE r.user_id = ? AND r.status = 'open'), 0)
+  + COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = ? AND o.payment_method = 'credit' AND o.status <> 'cancelled'
+      AND NOT EXISTS (SELECT 1 FROM receivables r2 WHERE r2.order_id = o.id)), 0)
+)`;
+
+/** SQL (tham số: userId, now) — có khoản đang mở đã quá hạn. */
+export const OVERDUE_EXISTS_SQL = `EXISTS (SELECT 1 FROM receivables q WHERE q.user_id = ? AND q.status = 'open' AND q.due_at < ?)`;
+
+export function formatReceivable(row, payments = [], now = nowSec()) {
+  const amount = Number(row.amount);
+  const paid = Number(row.paid_amount);
+  const remaining = amount - paid;
+  const overdue = row.status === 'open' && remaining > 0 && Number(row.due_at) < now;
+  return {
+    id: row.id,
+    orderCode: row.order_code,
+    amount,
+    paidAmount: paid,
+    remaining: row.status === 'cancelled' ? 0 : remaining,
+    termDays: Number(row.term_days),
+    recordedAt: Number(row.recorded_at),
+    dueAt: Number(row.due_at),
+    status: row.status,
+    statusLabel: overdue ? 'Quá hạn' : (RECEIVABLE_STATUS_LABELS[row.status] || row.status),
+    overdue,
+    overdueDays: overdue ? Math.floor((now - Number(row.due_at)) / DAY_SECONDS) + 1 : 0,
+    lastPaymentId: row.last_payment_id || null,
+    payments: payments.map(formatPayment),
+  };
+}
+
+export function formatPayment(row) {
+  return {
+    id: row.id,
+    amount: Number(row.amount),
+    method: row.method,
+    methodLabel: PAYMENT_METHOD_LABELS[row.method] || row.method,
+    reference: row.reference || '',
+    note: row.note || '',
+    paidAt: Number(row.paid_at),
+    recordedBy: row.recorded_by,
+    createdAt: Number(row.created_at),
+    voided: Boolean(row.voided_at),
+    voidedAt: row.voided_at === null || row.voided_at === undefined ? null : Number(row.voided_at),
+    voidedBy: row.voided_by || '',
+    voidReason: row.void_reason || '',
+  };
+}
+
+/**
+ * Tình hình công nợ của một khách: chính sách, đang dùng, còn lại, quá hạn.
+ * Trả null nếu khách chưa có chính sách công nợ.
+ */
+export async function creditAccount(env, userId, now = nowSec()) {
+  const [profile, usage, pending] = await Promise.all([
+    env.DB.prepare('SELECT * FROM credit_profiles WHERE user_id = ?').bind(userId).first(),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(amount - paid_amount), 0) AS outstanding,
+              COALESCE(SUM(CASE WHEN due_at < ? THEN amount - paid_amount ELSE 0 END), 0) AS overdue,
+              COALESCE(SUM(CASE WHEN due_at < ? THEN 1 ELSE 0 END), 0) AS overdue_count,
+              COUNT(*) AS open_count,
+              MIN(due_at) AS next_due
+       FROM receivables WHERE user_id = ? AND status = 'open'`,
+    ).bind(now, now, userId).first(),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(o.total), 0) AS amount, COUNT(*) AS n FROM orders o
+       WHERE o.user_id = ? AND o.payment_method = 'credit' AND o.status <> 'cancelled'
+         AND NOT EXISTS (SELECT 1 FROM receivables r WHERE r.order_id = o.id)`,
+    ).bind(userId).first(),
+  ]);
+  if (!profile) return null;
+  const outstanding = Number((usage && usage.outstanding) || 0);
+  const pendingAmount = Number((pending && pending.amount) || 0);
+  const used = outstanding + pendingAmount;
+  const limit = Number(profile.credit_limit);
+  const overdue = Number((usage && usage.overdue) || 0);
+  const overdueCount = Number((usage && usage.overdue_count) || 0);
+  return {
+    profile: formatProfile(profile),
+    creditLimit: limit,
+    termDays: Number(profile.term_days),
+    outstanding,
+    pendingAmount,
+    pendingCount: Number((pending && pending.n) || 0),
+    used,
+    available: Math.max(0, limit - used),
+    overdue,
+    overdueCount,
+    openCount: Number((usage && usage.open_count) || 0),
+    nextDueAt: usage && usage.next_due !== null && usage.next_due !== undefined ? Number(usage.next_due) : null,
+    canOrder: profile.status === 'active' && overdueCount === 0 && limit - used > 0,
+  };
+}
+
+const vnd = (n) => Number(n || 0).toLocaleString('vi-VN') + ' ₫';
+
+/**
+ * Kiểm tra trước khi nhận đơn công nợ. Trả { error, status } nếu không được đặt.
+ * Server là nơi quyết định — giao diện chỉ báo trước.
+ */
+export function creditOrderBlock(account, total) {
+  if (!account) return { error: 'Tài khoản của bạn chưa được duyệt mua hàng công nợ. Vui lòng chọn hình thức thanh toán khác hoặc đăng ký mua công nợ.', status: 403 };
+  if (account.profile.status !== 'active') return { error: 'Chính sách công nợ của bạn đang tạm ngưng. Vui lòng chọn hình thức thanh toán khác hoặc liên hệ Việt Cam.', status: 409 };
+  if (account.overdueCount > 0) {
+    return {
+      error: 'Bạn có ' + account.overdueCount + ' khoản công nợ quá hạn (' + vnd(account.overdue) + '). Vui lòng thanh toán khoản quá hạn để tiếp tục đặt hàng công nợ.',
+      status: 409,
+      code: 'credit_overdue',
+    };
+  }
+  if (total > account.available) {
+    return {
+      error: 'Đơn hàng ' + vnd(total) + ' vượt hạn mức công nợ còn lại ' + vnd(account.available) + '. Vui lòng giảm số lượng hoặc giá trị đơn hàng.',
+      status: 409,
+      code: 'credit_over_limit',
+    };
+  }
+  return null;
+}
+
+/**
+ * Câu lệnh chạy TRONG giao dịch tạo đơn: khoá dòng chính sách (đơn công nợ của cùng khách xếp hàng),
+ * và kiểm tra lại sau khi chèn đơn — không đạt thì chia cho 0 → huỷ cả giao dịch.
+ */
+export function creditLockStatement(env, userId) {
+  return env.DB.prepare('SELECT user_id FROM credit_profiles WHERE user_id = ? FOR UPDATE').bind(userId);
+}
+export function creditGuardStatement(env, userId, now = nowSec()) {
+  return env.DB.prepare(
+    `SELECT 1 / COUNT(*) AS credit_ok FROM credit_profiles p
+     WHERE p.user_id = ? AND p.status = 'active' AND ${EXPOSURE_SQL} <= p.credit_limit AND NOT ${OVERDUE_EXISTS_SQL}`,
+  ).bind(userId, userId, userId, userId, now);
+}

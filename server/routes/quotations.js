@@ -16,9 +16,11 @@ import {
   MAX_ITEMS, MAX_OPEN_REQUESTS, effectiveStatus, formatQuote, itemsForQuotes, nowSec, parseContact, parseWanted, quoteCode,
 } from '../lib/quotations.js';
 import { newOrderCode } from './orders.js';
+import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
-const PAYMENTS = ['cod', 'bank'];
+// 'credit' chỉ khi tài khoản có chính sách công nợ đang áp dụng (kiểm tra lúc đồng ý báo giá).
+const PAYMENTS = ['cod', 'bank', 'credit'];
 
 async function listMine(env, user) {
   const { results } = await env.DB.prepare(
@@ -154,11 +156,17 @@ async function accept(request, env, user, code) {
     }
   }
 
+  if (payment === 'credit') {
+    const block = creditOrderBlock(await creditAccount(env, user.id), Number(row.total));
+    if (block) return bad(block.error, block.status, { code: block.code || 'credit_blocked' });
+  }
+
   const orderId = crypto.randomUUID();
   const orderCode = newOrderCode();
   const address = [row.detail_address, row.ward, row.district, row.province].filter(Boolean).join(', ');
   const orderNote = ['Theo báo giá ' + row.code, note].filter(Boolean).join(' · ');
   const statements = [
+    ...(payment === 'credit' ? [creditLockStatement(env, user.id)] : []),
     // Giữ báo giá: chỉ thành công khi vẫn đúng bản khách đã xem và còn hiệu lực.
     env.DB.prepare(
       `UPDATE quotations SET status = 'ordered', order_id = ?, order_code = ?, response_note = ?, responded_at = ?, updated_at = ?
@@ -184,11 +192,17 @@ async function accept(request, env, user, code) {
        SELECT ?, id, name, 'sale', ?, stock, ?, ? FROM products WHERE id = ?`,
     ).bind(crypto.randomUUID(), -Number(it.qty), 'Bán theo đơn ' + orderCode + ' (báo giá ' + row.code + ')', now, it.product_id)),
   ];
+  // Kiểm tra lại hạn mức / quá hạn sau khi chèn đơn, trong cùng giao dịch.
+  if (payment === 'credit') statements.push(creditGuardStatement(env, user.id, now));
 
   try {
     await env.DB.batch(statements);
   } catch (error) {
     const msg = String((error && error.message) || error);
+    if (payment === 'credit' && /division by zero/i.test(msg)) {
+      const block = creditOrderBlock(await creditAccount(env, user.id), Number(row.total));
+      if (block) return bad(block.error, block.status, { code: block.code || 'credit_blocked' });
+    }
     if (/division by zero|idempotency|duplicate key/i.test(msg)) {
       return bad('Báo giá đã được xử lý hoặc vừa thay đổi. Vui lòng tải lại trang.', 409);
     }
