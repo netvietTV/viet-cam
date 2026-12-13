@@ -100,21 +100,36 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 /** Thanh toán chuyển khoản: QR VietQR theo số tiền + thông tin tài khoản (server cấp từ cấu hình Admin). */
-function BankTransferCard({ order, onPaid }: { order: Order; onPaid: () => void }) {
+function BankTransferCard({ order, onPaid }: { order: Order; onPaid: (fresh: Order) => void }) {
   const t = order.bankTransfer;
-  // Webhook SePay xác nhận tự động → kiểm tra lại trạng thái mỗi 15 giây (tối đa 20 phút).
+  // Theo dõi trạng thái thanh toán: SePay xác nhận tự động (kiểm tra mỗi 10 giây) hoặc kế toán xác nhận thủ công
+  // (mỗi 30 giây). Khi người mua quay lại tab sau khi chuyển khoản bằng app ngân hàng → kiểm tra ngay.
   React.useEffect(() => {
-    if (!t || !t.autoConfirm) return;
-    let tries = 0;
-    const timer = window.setInterval(async () => {
-      tries += 1;
-      if (tries > 80) { window.clearInterval(timer); return; }
+    if (!t) return;
+    let stopped = false;
+    let busy = false;
+    const startedAt = Date.now();
+    const check = async () => {
+      if (stopped || busy || document.visibilityState === 'hidden') return;
+      if (Date.now() - startedAt > 45 * 60 * 1000) { stop(); return; }
+      busy = true;
       try {
         const fresh = await fetchOrder(order.code);
-        if (fresh.order && fresh.order.paymentStatus === 'paid') { window.clearInterval(timer); onPaid(); }
+        if (!stopped && fresh.order && fresh.order.paymentStatus === 'paid') { stop(); onPaid(fresh.order); }
       } catch (_) { /* thử lại lần sau */ }
-    }, 15000);
-    return () => window.clearInterval(timer);
+      busy = false;
+    };
+    const timer = window.setInterval(check, t.autoConfirm ? 10000 : 30000);
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    function stop() {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    }
+    return stop;
   }, [order.code, t && t.autoConfirm]);
   if (!t) return null;
   const rows: [string, string, boolean][] = [
@@ -149,13 +164,34 @@ function BankTransferCard({ order, onPaid }: { order: Order; onPaid: () => void 
         {'Vui lòng chuyển đúng số tiền và giữ nguyên nội dung "' + t.content + '" để Việt Cam đối soát. '}
         {t.autoConfirm ? 'Đơn hàng được tự động ghi nhận đã thanh toán ngay khi tiền về.' : 'Việt Cam sẽ xác nhận sau khi kiểm tra giao dịch.'}
       </p>
+      <p className="bt-waiting" role="status"><span className="bt-dot" aria-hidden="true" /> Đang chờ thanh toán — trang này sẽ tự báo khi Việt Cam nhận được tiền.</p>
+    </section>
+  );
+}
+
+/** Thông báo thanh toán thành công cho đơn chuyển khoản (hiện khi đơn đã được ghi nhận thanh toán). */
+function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
+  const ref = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (justPaid && ref.current) { ref.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); ref.current.focus(); }
+  }, [justPaid]);
+  const paidAt = order.paidAt;
+  return (
+    <section ref={ref} tabIndex={-1} className={'card pad bt-paid' + (justPaid ? ' bt-paid-new' : '')} id="payment-success" role="status" aria-live="polite">
+      <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={30} /></span>
+      <div>
+        <b className="bt-paid-title">Thanh toán thành công</b>
+        <p>{'Việt Cam đã nhận được ' + money(order.total) + ' cho đơn ' + order.code + (paidAt ? ' lúc ' + formatDate(paidAt, true) : '') + '.'}</p>
+        <p className="tiny muted">Đơn hàng đang được chuẩn bị. Bạn có thể theo dõi trạng thái giao hàng ngay bên dưới.</p>
+      </div>
     </section>
   );
 }
 
 function OrderDetail({ order: initial }: { order: Order }) {
   const [order, setOrder] = React.useState(initial);
-  const reload = () => fetchOrder(initial.code).then((r) => { setOrder(r.order); toast('Việt Cam đã nhận được thanh toán cho đơn ' + initial.code, 'ok'); }).catch(() => null);
+  const [justPaid, setJustPaid] = React.useState(false);
+  const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); toast('Thanh toán thành công — Việt Cam đã nhận được tiền cho đơn ' + initial.code, 'ok'); };
   return (
     <div className="container page">
       <nav className="breadcrumb">
@@ -177,7 +213,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
 
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
-          <BankTransferCard order={order} onPaid={reload} />
+          {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
             <Timeline status={order.status} />

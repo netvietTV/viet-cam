@@ -197,6 +197,7 @@ export interface Order {
   paymentMethod: string;
   /** unpaid / paid / refunded — server quyết định. */
   paymentStatus?: string;
+  paidAt?: string | null;
   /** Chỉ có ở trang chi tiết, với đơn chuyển khoản chưa thanh toán: tài khoản nhận + QR VietQR do server tạo. */
   bankTransfer?: BankTransfer | null;
   status: string;

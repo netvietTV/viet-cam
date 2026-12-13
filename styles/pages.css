@@ -1425,3 +1425,17 @@ button.cr-file-name:hover { text-decoration: underline; }
   .bt-body { grid-template-columns: 1fr; }
   .bt-qr-img { width: 240px; height: 240px; }
 }
+
+/* Thông báo thanh toán chuyển khoản */
+.bt-waiting { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted, #6b7685); }
+.bt-dot { width: 8px; height: 8px; border-radius: 50%; background: #e0a100; flex: none; animation: bt-pulse 1.4s ease-in-out infinite; }
+@keyframes bt-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+.bt-paid { display: flex; gap: 16px; align-items: center; border: 1px solid #a9dcb9; background: #eefaf2; outline: none; }
+.bt-paid p { margin: 4px 0 0; }
+.bt-paid-title { font-size: 18px; color: #157a3b; }
+.bt-paid-icon { width: 54px; height: 54px; border-radius: 50%; background: #1f9d4c; color: #fff; display: grid; place-items: center; flex: none; }
+.bt-paid-new { animation: bt-pop .5s ease-out; }
+.bt-paid-new .bt-paid-icon { animation: bt-pop .6s ease-out; }
+@keyframes bt-pop { 0% { transform: scale(.85); opacity: 0; } 70% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .bt-dot, .bt-paid-new, .bt-paid-new .bt-paid-icon { animation: none; } }
+@media (max-width: 560px) { .bt-paid { align-items: flex-start; } .bt-paid-icon { width: 44px; height: 44px; } }
