@@ -3,6 +3,7 @@
 // Mọi con số do admin nhập — hệ thống không tự đặt giá hay chiết khấu.
 // Ưu tiên khi tính giá (server/lib/pricing.js): giá riêng > giá sỉ theo số lượng > giá lẻ / Flash Sale.
 
+import { DateTimePicker } from '../../components/date-picker.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -171,11 +172,11 @@ function PriceListEditor({ id, groups, onClose, onSaved }: { id: string; groups:
           <div className="grid-3 acc-grid-3">
             <div className="field">
               <label htmlFor="pl-start">Bắt đầu</label>
-              <input className="input" id="pl-start" type="datetime-local" disabled={!editable} value={form.startsAt} onChange={(e: any) => setForm({ ...form, startsAt: e.target.value })} />
+              <DateTimePicker id="pl-start" disabled={!editable} value={form.startsAt} onChange={(v) => setForm({ ...form, startsAt: v })} />
             </div>
             <div className="field">
               <label htmlFor="pl-end">Kết thúc</label>
-              <input className="input" id="pl-end" type="datetime-local" disabled={!editable} value={form.endsAt} onChange={(e: any) => setForm({ ...form, endsAt: e.target.value })} />
+              <DateTimePicker id="pl-end" disabled={!editable} value={form.endsAt} defaultTime="23:59" onChange={(v) => setForm({ ...form, endsAt: v })} />
             </div>
             <div className="field">
               <label htmlFor="pl-status">Trạng thái</label>
@@ -321,11 +322,11 @@ function CustomerPricesTab() {
             </div>
             <div className="field">
               <label htmlFor="cp-start">Bắt đầu</label>
-              <input className="input" id="cp-start" type="datetime-local" value={form.startsAt} onChange={(e: any) => setForm({ ...form, startsAt: e.target.value })} />
+              <DateTimePicker id="cp-start" value={form.startsAt} onChange={(v) => setForm({ ...form, startsAt: v })} />
             </div>
             <div className="field">
               <label htmlFor="cp-end">Kết thúc</label>
-              <input className="input" id="cp-end" type="datetime-local" value={form.endsAt} onChange={(e: any) => setForm({ ...form, endsAt: e.target.value })} />
+              <DateTimePicker id="cp-end" value={form.endsAt} defaultTime="23:59" onChange={(v) => setForm({ ...form, endsAt: v })} />
             </div>
             <div className="field">
               <label htmlFor="cp-note">Ghi chú (số hợp đồng…)</label>

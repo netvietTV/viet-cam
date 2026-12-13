@@ -2,6 +2,7 @@
 // hết hạn / hết lượt / tạm dừng), tạo – sửa – xoá, xem trước số tiền giảm.
 // Mọi kiểm tra đều chạy lại ở server (server/routes/admin/marketing.js · readVoucher).
 
+import { DateTimePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { createVoucher, deleteVoucher, fetchVouchers, saveVoucher, setVoucherActive } from '../../services/admin.ts';
@@ -185,12 +186,12 @@ function VoucherForm({ voucher, onClose, onSaved }: { voucher: AdminVoucher | nu
       <div className="grid-2">
         <div className="field">
           <label htmlFor="vc-start">Bắt đầu</label>
-          <input className="input" id="vc-start" type="datetime-local" {...field('startsAt')} />
+          <DateTimePicker id="vc-start" value={form.startsAt as string} onChange={(v) => set('startsAt', v)} />
           <div className="tiny muted">Để trống = áp dụng ngay</div>
         </div>
         <div className="field">
           <label htmlFor="vc-end">Kết thúc</label>
-          <input className="input" id="vc-end" type="datetime-local" {...field('expiresAt')} />
+          <DateTimePicker id="vc-end" value={form.expiresAt as string} defaultTime="23:59" onChange={(v) => set('expiresAt', v)} />
           <div className="tiny muted">Để trống = không hết hạn</div>
         </div>
       </div>

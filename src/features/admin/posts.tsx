@@ -2,6 +2,7 @@
 // Quy trình: Nháp → Xuất bản ngay / Lên lịch (tự hiện đúng giờ). Chuẩn SEO: đường dẫn, Meta Title,
 // Meta Description, ảnh chia sẻ, bảng kiểm SEO, xem trước kết quả Google.
 
+import { DateTimePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -753,13 +754,12 @@ function PostEditor({
             {draft.mode === 'schedule' ? (
               <div className="field">
                 <label htmlFor="pe-at">Ngày giờ đăng</label>
-                <input
+                <DateTimePicker
                   id="pe-at"
-                  type="datetime-local"
-                  className={'input' + (errors.publishAt ? ' input-error' : '')}
+                  invalid={!!errors.publishAt}
                   value={draft.publishAt}
                   min={toLocalInput(Math.floor(Date.now() / 1000) + 120)}
-                  onChange={(event: any) => set({ publishAt: event.target.value })}
+                  onChange={(v) => set({ publishAt: v })}
                 />
                 {errors.publishAt ? <span className="field-error">{errors.publishAt}</span> : null}
               </div>

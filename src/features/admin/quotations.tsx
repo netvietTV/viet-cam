@@ -2,6 +2,7 @@
 // (đơn giá, chiết khấu, phí vận chuyển, hạn hiệu lực) và gửi cho khách. Khách đồng ý trong tài khoản
 // → server tạo đơn hàng đúng theo báo giá. Giá gợi ý chỉ để tham khảo, không tự điền khi gửi.
 
+import { DatePicker } from '../../components/date-picker.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -316,7 +317,7 @@ function QuoteDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
             </div>
             <div className="field">
               <label htmlFor="qa-valid">Hiệu lực đến hết ngày</label>
-              <input className="input" id="qa-valid" type="date" min={todayVn()} disabled={!editable} value={validUntil} onChange={(e: any) => setValidUntil(e.target.value)} />
+              <DatePicker id="qa-valid" min={todayVn()} disabled={!editable} value={validUntil} onChange={setValidUntil} />
             </div>
             <div className="qa-total">
               <div><span>Tạm tính</span><b>{money(subtotal)}</b></div>

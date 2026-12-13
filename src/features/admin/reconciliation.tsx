@@ -1,5 +1,6 @@
 // Phân hệ 13 — Đối soát: so số liệu hệ thống với báo cáo của đối tác (COD, ngân hàng, đơn vị bảo hiểm).
 
+import { DatePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -83,11 +84,11 @@ function ReconciliationForm({ onClose, onSaved }: { onClose: () => void; onSaved
       <div className="grid-2">
         <div className="field">
           <label htmlFor="rc-from">Từ ngày</label>
-          <input className="input" id="rc-from" type="date" value={form.from} onChange={(event: any) => setForm((current) => ({ ...current, from: event.target.value }))} />
+          <DatePicker id="rc-from" value={form.from} onChange={(v) => setForm((current) => ({ ...current, from: v }))} />
         </div>
         <div className="field">
           <label htmlFor="rc-to">Đến ngày</label>
-          <input className="input" id="rc-to" type="date" value={form.to} onChange={(event: any) => setForm((current) => ({ ...current, to: event.target.value }))} />
+          <DatePicker id="rc-to" value={form.to} onChange={(v) => setForm((current) => ({ ...current, to: v }))} />
         </div>
       </div>
       <div className="field">

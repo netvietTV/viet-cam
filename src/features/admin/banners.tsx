@@ -1,6 +1,7 @@
 // Phân hệ Tăng trưởng — Banner trang chủ: slide lớn + 2 thẻ nhỏ bên phải. Thêm / sửa / bật-tắt /
 // sắp xếp / hẹn giờ, có xem trước đúng giao diện khách thấy (dùng chung HeroBanner với trang chủ).
 
+import { DateTimePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -266,22 +267,19 @@ function BannerModal({ banner, placement, sideSample, onClose, onSaved }: {
       <div className="grid-2">
         <div className="field">
           <label htmlFor="bn-start">Bắt đầu hiển thị (tuỳ chọn)</label>
-          <input
-            className="input"
+          <DateTimePicker
             id="bn-start"
-            type="datetime-local"
             value={toLocalInput(form.startsAt)}
-            onChange={(event: any) => setForm((current) => ({ ...current, startsAt: fromLocalInput(event.target.value) }))}
+            onChange={(v) => setForm((current) => ({ ...current, startsAt: fromLocalInput(v) }))}
           />
         </div>
         <div className="field">
           <label htmlFor="bn-end">Kết thúc (tuỳ chọn)</label>
-          <input
-            className="input"
+          <DateTimePicker
             id="bn-end"
-            type="datetime-local"
             value={toLocalInput(form.endsAt)}
-            onChange={(event: any) => setForm((current) => ({ ...current, endsAt: fromLocalInput(event.target.value) }))}
+            defaultTime="23:59"
+            onChange={(v) => setForm((current) => ({ ...current, endsAt: fromLocalInput(v) }))}
           />
         </div>
       </div>

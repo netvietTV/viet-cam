@@ -2,6 +2,7 @@
 // Giá flash tự áp dụng khi tới giờ bắt đầu và tự hết khi tới giờ kết thúc / hết suất — không cần bật tay.
 // Mọi kiểm tra chạy lại ở server (server/routes/admin/flash-sales.js · readSale).
 
+import { DateTimePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import {
@@ -194,12 +195,12 @@ function SaleForm({ sale, onClose, onSaved }: { sale: FlashSale | null; onClose:
       <div className="grid-2">
         <div className="field">
           <label htmlFor="fs-start">Bắt đầu</label>
-          <input className="input" id="fs-start" type="datetime-local" value={startsAt} disabled={started} onChange={(e: any) => setStartsAt(e.target.value)} />
+          <DateTimePicker id="fs-start" value={startsAt} disabled={started} onChange={setStartsAt} />
           {started ? <div className="tiny muted">Chương trình đã bắt đầu — không đổi giờ bắt đầu.</div> : null}
         </div>
         <div className="field">
           <label htmlFor="fs-end">Kết thúc</label>
-          <input className="input" id="fs-end" type="datetime-local" value={endsAt} onChange={(e: any) => setEndsAt(e.target.value)} />
+          <DateTimePicker id="fs-end" value={endsAt} defaultTime="23:59" onChange={setEndsAt} />
         </div>
       </div>
 

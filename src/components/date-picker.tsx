@@ -18,6 +18,38 @@ export interface DatePickerProps {
   invalid?: boolean;
   disabled?: boolean;
   placeholder?: string;
+  className?: string;
+}
+
+/**
+ * Vị trí bảng chọn: 'fixed' theo ô nhập để không bị khung cha (overflow) cắt mất;
+ * thiếu chỗ phía dưới thì lật lên trên, sát mép phải thì dịch vào trong.
+ */
+function usePopoverPos(anchor: { current: HTMLElement | null }, open: boolean, width: number, height: number, align: 'left' | 'right' = 'left') {
+  const [pos, setPos] = React.useState<any>(null);
+  React.useLayoutEffect(() => {
+    if (!open) { setPos(null); return undefined; }
+    const place = () => {
+      const el = anchor.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const w = Math.min(width, vw - 16);
+      let left = align === 'right' ? r.right - w : r.left;
+      left = Math.max(8, Math.min(left, vw - w - 8));
+      const below = vh - r.bottom;
+      const top = below >= height + 12 || below >= r.top ? r.bottom + 8 : Math.max(8, r.top - height - 8);
+      setPos({ position: 'fixed', top, left, width: w });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open]);
+  return pos;
 }
 
 const pad = (n: number) => (n < 10 ? '0' : '') + n;
@@ -47,12 +79,14 @@ function maskTyping(raw: string): string {
   return digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
 }
 
-export function DatePicker({ id, value, onChange, min, max, invalid, disabled, placeholder = 'dd/mm/yyyy' }: DatePickerProps) {
+export function DatePicker({ id, value, onChange, min, max, invalid, disabled, placeholder = 'dd/mm/yyyy', className }: DatePickerProps) {
   const [text, setText] = React.useState(toDisplay(value));
   const [open, setOpen] = React.useState(false);
   const base = value || (max && max < todayIso() ? max : min && min > todayIso() ? min : todayIso());
   const [view, setView] = React.useState({ y: Number(base.slice(0, 4)), m: Number(base.slice(5, 7)) - 1 });
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const fieldRef = React.useRef<HTMLDivElement | null>(null);
+  const popPos = usePopoverPos(fieldRef, open, 320, 400, className && className.includes('dp-compact') ? 'right' : 'left');
 
   // Giá trị đổi từ ngoài (reset form…) → đồng bộ ô chữ.
   React.useEffect(() => {
@@ -116,8 +150,8 @@ export function DatePicker({ id, value, onChange, min, max, invalid, disabled, p
   const textInvalid = text.length === 10 && (!parseDisplay(text) || !allowed(parseDisplay(text)));
 
   return (
-    <div className={'dp' + (open ? ' open' : '')} ref={wrapRef}>
-      <div className="dp-field">
+    <div className={'dp' + (open ? ' open' : '') + (className ? ' ' + className : '')} ref={wrapRef}>
+      <div className="dp-field" ref={fieldRef}>
         <input
           className="input dp-input"
           id={id}
@@ -136,7 +170,7 @@ export function DatePicker({ id, value, onChange, min, max, invalid, disabled, p
       </div>
       {textInvalid ? <small className="dp-hint">Ngày không hợp lệ</small> : null}
       {open ? (
-        <div className="dp-pop" role="dialog" aria-label="Chọn ngày">
+        <div className="dp-pop" role="dialog" aria-label="Chọn ngày" style={popPos || { visibility: 'hidden' }}>
           <div className="dp-head">
             <button className="dp-nav" type="button" onClick={() => shift(-1)} aria-label="Tháng trước"><Icon name="chevron-left" size={18} /></button>
             <div className="dp-selects">
@@ -169,6 +203,93 @@ export function DatePicker({ id, value, onChange, min, max, invalid, disabled, p
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Gõ giờ nhanh: 0830 → 08:30. */
+function maskTime(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  return digits.length <= 2 ? digits : digits.slice(0, 2) + ':' + digits.slice(2);
+}
+const validTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const TIMES = Array.from({ length: 48 }, (_, i) => pad(Math.floor(i / 2)) + ':' + (i % 2 ? '30' : '00'));
+
+export interface DateTimePickerProps {
+  id?: string;
+  /** 'YYYY-MM-DDTHH:mm' (giống <input type="datetime-local">) hoặc ''. */
+  value: string;
+  onChange: (value: string) => void;
+  min?: string;
+  max?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  /** Giờ dùng khi mới chọn ngày mà chưa chọn giờ. */
+  defaultTime?: string;
+}
+
+/** Chọn ngày (lịch tiếng Việt) + giờ (gõ hh:mm hoặc chọn mốc 30 phút). */
+export function DateTimePicker({ id, value, onChange, min, max, invalid, disabled, defaultTime = '08:00' }: DateTimePickerProps) {
+  const date = value ? value.slice(0, 10) : '';
+  const time = value && value.length >= 16 ? value.slice(11, 16) : '';
+  const [text, setText] = React.useState(time);
+  const [open, setOpen] = React.useState(false);
+  const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const listPos = usePopoverPos(wrapRef, open, 132, 252, 'right');
+
+  React.useEffect(() => { if (time !== text && (validTime(text) || !text)) setText(time); /* eslint-disable-line */ }, [value]);
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (event: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    const on = listRef.current && (listRef.current.querySelector('.on') || listRef.current.querySelector('[data-t="' + (text || defaultTime).slice(0, 2) + ':00"]'));
+    if (on && listRef.current) listRef.current.scrollTop = (on as HTMLElement).offsetTop - 60;
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const emit = (d: string, t: string) => onChange(d ? d + 'T' + (validTime(t) ? t : defaultTime) : '');
+
+  return (
+    <div className="dtp">
+      <DatePicker id={id} value={date} min={min ? min.slice(0, 10) : undefined} max={max ? max.slice(0, 10) : undefined} invalid={invalid} disabled={disabled} onChange={(d) => emit(d, text)} />
+      <div className={'dtp-time' + (open ? ' open' : '')} ref={wrapRef}>
+        <input
+          className="input dp-input"
+          inputMode="numeric"
+          placeholder={defaultTime}
+          maxLength={5}
+          aria-label="Giờ"
+          value={text}
+          disabled={disabled}
+          aria-invalid={text.length === 5 && !validTime(text)}
+          onChange={(event: any) => {
+            const next = maskTime(event.target.value);
+            setText(next);
+            if (validTime(next) && date) emit(date, next);
+          }}
+          onBlur={() => { if (text && !validTime(text)) setText(time); }}
+        />
+        <button className="dp-toggle" type="button" disabled={disabled} onClick={() => setOpen((o) => !o)} aria-label="Chọn giờ" aria-expanded={open}>
+          <Icon name="clock" size={17} />
+        </button>
+        {open ? (
+          <div className="dtp-list" ref={listRef} role="listbox" aria-label="Chọn giờ" style={listPos || { visibility: 'hidden' }}>
+            {TIMES.map((t) => (
+              <button key={t} type="button" data-t={t} className={t === text ? 'on' : ''} onClick={() => { setText(t); setOpen(false); emit(date || todayIso(), t); }}>
+                {t}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

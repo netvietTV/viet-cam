@@ -2,6 +2,7 @@
 // Không chấm điểm, không gợi ý hạn mức: hạn mức và thời hạn thanh toán do người duyệt NHẬP TAY.
 // Tài liệu đính kèm nằm ở kho riêng tư, tải qua API có kiểm tra quyền 'cong-no' (mỗi lần tải được ghi nhật ký).
 
+import { DatePicker } from '../../components/date-picker.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { Icon } from '../../components/icon.tsx';
@@ -483,7 +484,7 @@ function PaymentForm({ rec, methods, onSaved, onCancel }: {
         </div>
         <div className="field">
           <label htmlFor="cn-pay-date">Ngày khách trả</label>
-          <input className="input" id="cn-pay-date" type="date" max={todayVn()} value={paidDate} onChange={(e: any) => setPaidDate(e.target.value)} />
+          <DatePicker id="cn-pay-date" max={todayVn()} value={paidDate} onChange={setPaidDate} />
         </div>
         <div className="field">
           <label htmlFor="cn-pay-ref">{method === 'bank' ? 'Mã giao dịch / nội dung CK' : 'Số phiếu thu (nếu có)'}</label>

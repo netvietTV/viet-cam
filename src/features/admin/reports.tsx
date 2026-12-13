@@ -1,5 +1,6 @@
 // Phân hệ 14 — Báo cáo: doanh thu, túi bán, suất bảo hiểm, đại lý theo khoảng thời gian; xuất Excel/PDF.
 
+import { DatePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -85,9 +86,9 @@ export function ReportsModule() {
         <div className="adm-panel-head" style={{ gap: 10 }}>
           <h2>Khoảng thời gian</h2>
           <div className="adm-toolbar">
-            <input className="input" id="rp-from" type="date" value={from} onChange={(event: any) => setFrom(event.target.value)} style={{ width: 'auto' }} />
+            <DatePicker id="rp-from" className="dp-compact" value={from} onChange={setFrom} />
             <span className="tiny muted">→</span>
-            <input className="input" id="rp-to" type="date" value={to} onChange={(event: any) => setTo(event.target.value)} style={{ width: 'auto' }} />
+            <DatePicker id="rp-to" className="dp-compact" value={to} onChange={setTo} />
             <button className="btn btn-sm" type="button" id="rp-apply" onClick={apply}>
               <Icon name="search" size={14} /> Xem
             </button>
