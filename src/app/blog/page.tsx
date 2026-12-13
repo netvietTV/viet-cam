@@ -12,9 +12,11 @@ import { useSeo } from '../../lib/seo.ts';
 import { fetchPostCategories, fetchPosts } from '../../services/posts.ts';
 import { toast } from '../../features/toast/store.ts';
 import type { PageProps, PostCard, PostCategory } from '../../types/index.ts';
-import { PostCardView, PostCover, postDate } from './post-card.tsx';
+import { PostCardView, PostCover, PostListItem, postDate } from './post-card.tsx';
 
-const PAGE_SIZE = 9;
+// Trang đầu: 1 bài nổi bật + 4 bài "Mới cập nhật" + lưới 8 bài (2 hàng × 4).
+const PAGE_SIZE = 13;
+const SIDE_COUNT = 4;
 
 export default function BlogListPage({ params, query }: PageProps) {
   const category = params.category || '';
@@ -79,8 +81,11 @@ export default function BlogListPage({ params, query }: PageProps) {
     navigate('/tin-tuc' + (value ? '?q=' + encodeURIComponent(value) : ''));
   };
 
-  const featured = !category && !tag && !q && items.length > 3 ? items[0] : null;
-  const grid = featured ? items.slice(1) : items;
+  // Bố cục tạp chí chỉ dùng ở trang Tin tức chính (không lọc) và khi có đủ bài; còn lại là lưới đều.
+  const magazine = !category && !tag && !q && items.length >= 3;
+  const featured = magazine ? items[0] : null;
+  const side = magazine ? items.slice(1, 1 + SIDE_COUNT) : [];
+  const grid = magazine ? items.slice(1 + SIDE_COUNT) : items;
 
   return (
     <div className="blog-page">
@@ -153,26 +158,63 @@ export default function BlogListPage({ params, query }: PageProps) {
         ) : (
           <>
             {featured ? (
-              <a className="blog-featured card" href={'/tin-tuc/' + featured.slug}>
-                <PostCover post={featured} eager />
-                <div className="blog-featured-text">
-                  {featured.categoryName ? <span className="blog-cat">{featured.categoryName}</span> : null}
-                  <h2>{featured.title}</h2>
-                  <p>{featured.excerpt}</p>
-                  <span className="blog-meta">
-                    {postDate(featured.publishedAt)} · {featured.readingMinutes} phút đọc
-                  </span>
-                  <span className="blog-readmore">
-                    Đọc bài viết <Icon name="arrow-right" size={15} />
-                  </span>
-                </div>
-              </a>
+              <section className="blog-top" aria-label="Bài viết nổi bật">
+                <article className="blog-lead card">
+                  <a href={'/tin-tuc/' + featured.slug} className="blog-lead-media" aria-label={featured.title} tabIndex={-1}>
+                    <PostCover post={featured} eager />
+                    <span className="blog-lead-badge">
+                      <Icon name="star" size={12} /> Nổi bật
+                    </span>
+                  </a>
+                  <div className="blog-lead-text">
+                    {featured.categoryName ? (
+                      <a className="blog-cat" href={'/tin-tuc/chuyen-muc/' + featured.category}>
+                        {featured.categoryName}
+                      </a>
+                    ) : null}
+                    <h2>
+                      <a href={'/tin-tuc/' + featured.slug}>{featured.title}</a>
+                    </h2>
+                    <p>{featured.excerpt}</p>
+                    <div className="blog-lead-foot">
+                      <span className="blog-meta">
+                        <Icon name="calendar" size={13} /> {postDate(featured.publishedAt)} <span aria-hidden="true">·</span>{' '}
+                        <Icon name="clock" size={13} /> {featured.readingMinutes} phút đọc
+                      </span>
+                      <a className="blog-readmore" href={'/tin-tuc/' + featured.slug}>
+                        Đọc bài viết <Icon name="arrow-right" size={15} />
+                      </a>
+                    </div>
+                  </div>
+                </article>
+                {side.length ? (
+                  <aside className="blog-side card" aria-labelledby="blog-side-title">
+                    <h2 id="blog-side-title" className="blog-side-title">
+                      <Icon name="clock" size={15} /> Mới cập nhật
+                    </h2>
+                    <div className="blog-side-list">
+                      {side.map((post) => (
+                        <PostListItem post={post} key={post.slug} />
+                      ))}
+                    </div>
+                  </aside>
+                ) : null}
+              </section>
             ) : null}
-            <div className="blog-grid">
-              {grid.map((post) => (
-                <PostCardView post={post} key={post.slug} />
-              ))}
-            </div>
+            {grid.length ? (
+              <section aria-labelledby={featured ? 'blog-more-title' : undefined}>
+                {featured ? (
+                  <h2 id="blog-more-title" className="blog-section-title">
+                    Bài viết khác
+                  </h2>
+                ) : null}
+                <div className="blog-grid">
+                  {grid.map((post) => (
+                    <PostCardView post={post} key={post.slug} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
             {hasMore ? (
               <div className="center" style={{ marginTop: 22 }}>
                 <button className="btn btn-outline" type="button" onClick={loadMore} disabled={more}>

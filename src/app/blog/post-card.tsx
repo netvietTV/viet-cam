@@ -85,3 +85,27 @@ export function PostCardView({ post }: { post: PostCard }) {
     </article>
   );
 }
+
+/** Bài dạng hàng ngang gọn: ảnh nhỏ bên trái + chuyên mục, tiêu đề, ngày (cột "Mới cập nhật"). */
+export function PostListItem({ post }: { post: PostCard }) {
+  return (
+    <article className="post-row">
+      <a href={'/tin-tuc/' + post.slug} className="post-row-thumb" aria-label={post.title} tabIndex={-1}>
+        <PostCover post={post} />
+      </a>
+      <div className="post-row-body">
+        {post.categoryName ? (
+          <a className="blog-cat" href={'/tin-tuc/chuyen-muc/' + post.category}>
+            {post.categoryName}
+          </a>
+        ) : null}
+        <h3>
+          <a href={'/tin-tuc/' + post.slug}>{post.title}</a>
+        </h3>
+        <span className="blog-meta">
+          <Icon name="calendar" size={12} /> {postDate(post.publishedAt)} <span aria-hidden="true">·</span> {post.readingMinutes} phút đọc
+        </span>
+      </div>
+    </article>
+  );
+}
