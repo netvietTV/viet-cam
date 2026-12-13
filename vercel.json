@@ -33,6 +33,10 @@
       "destination": "/api"
     },
     {
+      "source": "/dang-ky-dai-ly",
+      "destination": "/api"
+    },
+    {
       "source": "/tin-tuc",
       "destination": "/api"
     },
