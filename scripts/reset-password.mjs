@@ -23,9 +23,14 @@ const sql = postgres(process.env.DATABASE_URL, { prepare: false, onnotice: () =>
 try {
   const { hash, salt } = await hashPassword(password);
   const rows = await sql`
-    UPDATE app_users SET password_hash = ${hash}, salt = ${salt}
+    UPDATE app_users SET password_hash = ${hash}, salt = ${salt}, failed_logins = 0, locked_until = 0
     WHERE email = ${email}
-    RETURNING email, role`;
+    RETURNING id, email, role`;
+  // Đổi mật khẩu → đăng xuất mọi thiết bị đang đăng nhập bằng mật khẩu cũ.
+  if (rows.length) {
+    await sql`UPDATE user_sessions SET revoked_at = ${Math.floor(Date.now() / 1000)}, revoked_reason = 'password_reset'
+              WHERE user_id = ${rows[0].id} AND revoked_at IS NULL`;
+  }
   if (!rows.length) {
     console.error('Không có tài khoản ' + email);
     process.exitCode = 1;

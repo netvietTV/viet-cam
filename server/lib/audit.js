@@ -15,7 +15,7 @@ const MODULE_LABELS = {
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
   export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner', posts: 'Bài viết', 'post-categories': 'Chuyên mục bài viết',
-  'flash-sales': 'Flash Sale',
+  'flash-sales': 'Flash Sale', roles: 'Vai trò & phân quyền', users: 'Tài khoản khách',
 };
 
 const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
@@ -58,6 +58,9 @@ const SPECIFIC = {
   'reconciliations PATCH id': 'Cập nhật đối soát',
   'staff POST': 'Thêm nhân viên',
   'staff PATCH id': 'Cập nhật nhân viên',
+  'roles POST': 'Tạo vai trò',
+  'roles PUT id': 'Sửa vai trò / phân quyền',
+  'roles DELETE id': 'Xoá vai trò',
   'export GET': 'Tải bản sao lưu dữ liệu',
   'banners POST': 'Thêm banner',
   'banners PATCH id': 'Sửa banner',
@@ -85,6 +88,7 @@ export function describe(method, rest, url) {
   if (head === 'premiums' && rest[1] === 'pay') summary = 'Ghi nhận thanh toán phí bảo hiểm';
   if (head === 'orders' && rest[2] === 'payment') summary = 'Cập nhật thanh toán đơn';
   if (head === 'staff' && rest[2] === 'reset-password') summary = 'Đặt lại mật khẩu nhân viên';
+  if ((head === 'staff' || head === 'users') && rest[2] === 'revoke-sessions') summary = 'Thu hồi phiên đăng nhập';
   if (head === 'banners' && rest[1] === 'reorder') summary = 'Sắp xếp lại banner';
   if (head === 'flash-sales' && rest[2] === 'status') summary = 'Đổi trạng thái Flash Sale';
   if (head === 'products' && rest[1] === 'import') summary = 'Nhập sản phẩm từ file';

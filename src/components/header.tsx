@@ -40,7 +40,7 @@ function TopbarAuth() {
           <a className="topbar-name" href="/tai-khoan" title={user.name}>{user.name}</a>
           <span className="topbar-divider tb-opt"></span>
           <a className="tb-opt" href="/don-hang">Đơn hàng</a>
-          {session.isAdmin ? (
+          {session.isAdmin || session.isStaff ? (
             <>
               <span className="topbar-divider tb-opt"></span>
               <a className="tb-opt" href="/admin">Quản trị</a>

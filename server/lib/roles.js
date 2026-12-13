@@ -1,18 +1,28 @@
-// Phân quyền theo bộ phận / chức vụ cho khu quản trị.
+// Danh mục vai trò & phân hệ MẶC ĐỊNH.
 //
-// Mỗi tài khoản có một role trong app_users.role. 'customer' là khách mua hàng (không vào được
-// /admin); các role còn lại là nhân viên. Quyền được khai báo theo PHÂN HỆ (khớp key trên sidebar
-// /admin/<key>), mỗi phân hệ một mức: 'r' = chỉ xem, 'w' = xem + thao tác. Không khai báo = không
-// thấy phân hệ đó, API trả 403.
-//
-// Server là nơi quyết định (requirePermission trong routes/admin.js); UI chỉ dùng cùng bảng này để
-// ẩn menu / hiện "chỉ xem" — không bao giờ tin UI.
+// Từ v58, vai trò và quyền nằm trong database (roles, role_permissions, user_roles — xem
+// server/lib/rbac.js) và quản trị viên sửa được trên /admin/phan-quyen. File này chỉ còn là:
+//  - danh sách phân hệ (MODULE_KEYS — khớp /admin/<key>),
+//  - bộ quyền KHỞI TẠO cho các vai trò hệ thống (nạp vào database ở migration v58),
+//  - hàm can() so một bảng quyền { phân hệ: 'r' | 'w' } với mức cần.
+// Mỗi phân hệ một mức: 'r' = chỉ xem, 'w' = xem + thao tác. Không có = không thấy, API trả 403.
+// Server là nơi quyết định (routes/admin.js); UI chỉ dùng bảng quyền để ẩn menu — không bao giờ tin UI.
 
-export const STAFF_ROLES = ['admin', 'manager', 'sales', 'warehouse', 'accountant', 'insurance', 'marketing'];
-export const ALL_ROLES = ['customer', ...STAFF_ROLES];
+/** Vai trò nhân viên (vào được /admin). super_admin: toàn quyền, kể cả quản lý vai trò quản trị. */
+export const STAFF_ROLES = ['super_admin', 'admin', 'manager', 'sales', 'warehouse', 'accountant', 'insurance', 'marketing'];
+/** Cấp tài khoản phía khách (không vào /admin). Khách sỉ / đại lý / NPP chỉ có khi được duyệt. */
+export const CUSTOMER_ROLES = ['customer', 'wholesale', 'agent', 'distributor'];
+export const ALL_ROLES = [...CUSTOMER_ROLES, ...STAFF_ROLES];
+/** Vai trò hệ thống: không xoá được; super_admin & admin không sửa được bộ quyền (tránh tự khoá). */
+export const SYSTEM_ROLES = ALL_ROLES;
+export const LOCKED_PERMISSION_ROLES = ['super_admin', 'admin'];
 
 export const ROLE_LABELS = {
   customer: 'Khách hàng',
+  wholesale: 'Khách mua sỉ',
+  agent: 'Đại lý',
+  distributor: 'Nhà phân phối',
+  super_admin: 'Quản trị cấp cao',
   admin: 'Quản trị hệ thống',
   manager: 'Ban quản lý',
   sales: 'Bán hàng',
@@ -26,16 +36,17 @@ export const ROLE_LABELS = {
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
   'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
-  'nhan-vien', 'nhat-ky', 'sao-luu',
+  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu',
 ];
 
 const ALL_WRITE = Object.fromEntries(MODULE_KEYS.map((key) => [key, 'w']));
 
 export const ROLE_PERMISSIONS = {
+  super_admin: ALL_WRITE,
   // Toàn quyền, kể cả tạo tài khoản nhân viên, xem nhật ký, sao lưu dữ liệu.
   admin: ALL_WRITE,
-  // Điều hành mọi nghiệp vụ; xem (không sửa) danh sách nhân viên; xem nhật ký; không tải bản sao lưu.
-  manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
+  // Điều hành mọi nghiệp vụ; xem (không sửa) danh sách nhân viên & vai trò; xem nhật ký; không tải bản sao lưu.
+  manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
     'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w',
@@ -61,7 +72,7 @@ export function isStaffRole(role) {
   return STAFF_ROLES.includes(role);
 }
 
-/** Bảng quyền đã làm sạch (bỏ mục undefined) của một role. */
+/** Bộ quyền MẶC ĐỊNH (dùng để khởi tạo database) của một vai trò hệ thống. */
 export function permissionsFor(role) {
   const raw = ROLE_PERMISSIONS[role] || {};
   const out = {};
@@ -71,9 +82,10 @@ export function permissionsFor(role) {
   return out;
 }
 
-export function can(role, moduleKey, level) {
-  const perm = permissionsFor(role)[moduleKey];
-  if (!perm) return false;
+/** `permissions` là bảng quyền thực tế của người dùng (rbac.loadAccess). */
+export function can(permissions, moduleKey, level) {
+  const perm = permissions && permissions[moduleKey];
+  if (perm !== 'r' && perm !== 'w') return false;
   return level === 'r' ? true : perm === 'w';
 }
 
@@ -111,6 +123,9 @@ export function modulesForEndpoint(rest, method) {
     case 'agents': return ['dai-ly'];
     case 'export': return ['sao-luu'];
     case 'staff': return ['nhan-vien'];
+    case 'roles': return ['phan-quyen'];
+    // Thu hồi phiên đăng nhập của khách: thuộc quản lý khách hàng.
+    case 'users': return ['khach-hang'];
     case 'audit': return ['nhat-ky'];
     default: return [];
   }

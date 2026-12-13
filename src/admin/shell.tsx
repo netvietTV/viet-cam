@@ -25,6 +25,7 @@ import { PremiumsModule } from '../features/admin/premiums.tsx';
 import { ReconciliationModule } from '../features/admin/reconciliation.tsx';
 import { ReportsModule } from '../features/admin/reports.tsx';
 import { StaffModule } from '../features/admin/staff.tsx';
+import { RolesModule } from '../features/admin/roles.tsx';
 import { BannersModule } from '../features/admin/banners.tsx';
 import { AuditModule } from '../features/admin/audit.tsx';
 import { BackupModule } from '../features/admin/backup.tsx';
@@ -65,7 +66,8 @@ const MODULES: ModuleDef[] = [
   { key: 'phi-bao-hiem', label: 'Phí bảo hiểm', icon: 'receipt', group: 'Bảo hiểm', render: () => <PremiumsModule /> },
   { key: 'doi-soat', label: 'Đối soát', icon: 'scale', group: 'Tài chính', render: () => <ReconciliationModule /> },
   { key: 'bao-cao', label: 'Báo cáo', icon: 'table', group: 'Tài chính', render: () => <ReportsModule /> },
-  { key: 'nhan-vien', label: 'Nhân viên & phân quyền', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
+  { key: 'nhan-vien', label: 'Nhân viên', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
+  { key: 'phan-quyen', label: 'Vai trò & phân quyền', icon: 'key-round', group: 'Hệ thống', render: () => <RolesModule /> },
   { key: 'nhat-ky', label: 'Nhật ký thao tác', icon: 'scroll-text', group: 'Hệ thống', render: () => <AuditModule /> },
   { key: 'sao-luu', label: 'Sao lưu dữ liệu', icon: 'database-backup', group: 'Hệ thống', render: () => <BackupModule /> },
 ];

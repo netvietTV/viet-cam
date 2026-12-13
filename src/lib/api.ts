@@ -1,7 +1,4 @@
-// Thin fetch wrapper for /api/* — attaches the app session token and normalises errors.
-// The endpoint surface is unchanged from the pre-migration build.
-
-import { STORAGE_KEYS } from '../constants/index.ts';
+// Lớp gọi /api/* — gắn access token (JWT trong bộ nhớ), tự làm mới khi hết hạn, chuẩn hoá lỗi.
 
 export class ApiError extends Error {
   status?: number;
@@ -21,40 +18,139 @@ export interface RequestOptions {
   body?: unknown;
 }
 
-// Trang bán hàng và trang quản trị (/admin) giữ phiên đăng nhập ở hai khoá khác nhau:
-// đăng xuất bên này không ảnh hưởng bên kia.
-let tokenKey: string = STORAGE_KEYS.token;
+// ---------------------------------------------------------------- phiên đăng nhập (JWT)
+//
+// Access Token (JWT, sống ~15 phút) chỉ nằm trong BIẾN NÀY — không lưu localStorage/sessionStorage.
+// Refresh Token nằm trong cookie HttpOnly do server đặt (JS không đọc được). Khi access token hết hạn
+// (API trả 401) hoặc khi mở lại trang, gọi /api/auth/refresh để lấy token mới (server xoay vòng
+// refresh token mỗi lần). Trang bán hàng ('shop') và /admin ('admin') là hai phiên tách biệt.
 
-export function setTokenStorageKey(key: string): void {
-  tokenKey = key;
+type Audience = 'shop' | 'admin';
+
+let audience: Audience = 'shop';
+let accessToken = '';
+let refreshing: Promise<boolean> | null = null;
+const lostListeners = new Set<() => void>();
+
+// Bản trước lưu token trong localStorage — xoá đi (token cũ cũng không còn được server chấp nhận).
+try {
+  localStorage.removeItem('vietcam.token');
+  localStorage.removeItem('vietcam.admin.token');
+} catch (_) {
+  /* private mode */
+}
+
+export function setAuthAudience(value: Audience): void {
+  audience = value;
+}
+
+export function getAuthAudience(): Audience {
+  return audience;
 }
 
 export function getToken(): string {
-  try {
-    return localStorage.getItem(tokenKey) || '';
-  } catch (_) {
-    return '';
-  }
+  return accessToken;
 }
 
 export function setToken(token: string): void {
+  accessToken = token || '';
+}
+
+/** Đăng ký hàm được gọi khi phiên mất hẳn (refresh thất bại) — store cập nhật giao diện. */
+export function onSessionLost(listener: () => void): () => void {
+  lostListeners.add(listener);
+  return () => {
+    lostListeners.delete(listener);
+  };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function callRefresh(): Promise<Response | null> {
   try {
-    if (token) localStorage.setItem(tokenKey, token);
-    else localStorage.removeItem(tokenKey);
+    return await fetch('/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-VC-CSRF': '1' },
+      body: JSON.stringify({ audience }),
+    });
   } catch (_) {
-    /* private mode — session just won't persist */
+    return null;
   }
+}
+
+/**
+ * Lấy access token mới từ refresh cookie. Nhiều request cùng gặp 401 chỉ gọi refresh MỘT lần.
+ * Trả true nếu có token mới.
+ */
+export function refreshAccessToken(): Promise<boolean> {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await callRefresh();
+      if (!response) return false; // mất mạng: giữ nguyên trạng thái, không coi là hết phiên
+      // 409 = tab khác vừa làm mới cùng lúc → cookie mới đã về, thử lại sau chốc lát.
+      if (response.status === 409) {
+        await wait(250 * (attempt + 1));
+        continue;
+      }
+      if (!response.ok) {
+        accessToken = '';
+        return false;
+      }
+      try {
+        const data = await response.json();
+        accessToken = (data && data.accessToken) || '';
+        return !!accessToken;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+function notifyLost(): void {
+  lostListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch (_) {
+      /* ignore */
+    }
+  });
+}
+
+/**
+ * fetch tới /api kèm access token; gặp 401 thì làm mới token một lần rồi gửi lại.
+ * Dùng chung cho JSON (api) và upload file (multipart).
+ */
+export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () => {
+    const headers = new Headers(init.headers || {});
+    if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken);
+    return fetch('/api' + path, { ...init, headers, credentials: 'same-origin' });
+  };
+  let response = await send();
+  const isAuthCall = path.startsWith('/auth/login') || path.startsWith('/auth/signup') || path.startsWith('/auth/refresh');
+  if (response.status === 401 && !isAuthCall) {
+    const hadToken = !!accessToken;
+    const renewed = await refreshAccessToken();
+    if (renewed) response = await send();
+    else if (hadToken) notifyLost();
+  }
+  return response;
 }
 
 export async function api<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = 'Bearer ' + token;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
   try {
-    response = await fetch('/api' + path, {
+    response = await authFetch(path, {
       method: options.method || 'GET',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -74,11 +170,6 @@ export async function api<T = any>(path: string, options: RequestOptions = {}): 
     const error = new ApiError((data && data.error) || 'Có lỗi xảy ra, vui lòng thử lại', response.status);
     if (data && data.missingSecret) error.missingSecret = data.missingSecret;
     error.data = data;
-    // Only drop the session when the 401 actually applies to the token we are holding now.
-    // Requests overlap (a page render fires several in parallel, and a request issued just
-    // before login/logout can answer after it); clearing unconditionally let one straggler
-    // 401 wipe a token that had just been issued — which made later calls silently anonymous.
-    if (response.status === 401 && (!token || getToken() === token)) setToken('');
     throw error;
   }
 

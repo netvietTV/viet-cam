@@ -1,3 +1,5 @@
+import { STAFF_ROLES, CUSTOMER_ROLES, ROLE_LABELS, MODULE_KEYS, permissionsFor } from './roles.js';
+
 let _migratePromise = null;
 
 const MIGRATIONS = [
@@ -593,7 +595,97 @@ const EXTRA_MIGRATIONS = [
       CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_slug ON agents(slug) WHERE slug IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_agents_public ON agents(is_public, province);`,
   },
+  {
+    id: 58,
+    // v58 — JWT (access + refresh token rotation) & RBAC trong database.
+    //  - user_sessions: mỗi lần đăng nhập một phiên (thiết bị); thu hồi được từng phiên.
+    //  - refresh_tokens: chỉ lưu BĂM của refresh token; used_at để phát hiện dùng lại (rotation).
+    //  - app_users: đếm đăng nhập sai + thời điểm hết tạm khoá; mốc đăng nhập cuối.
+    //  - roles / role_permissions / user_roles: vai trò & quyền sửa được trên Admin; một tài khoản
+    //    nhiều vai trò. Nạp sẵn đúng bộ quyền đang dùng (không đổi hành vi), chuyển app_users.role
+    //    sang user_roles, và cấp thêm 'super_admin' cho các tài khoản đang là 'admin'.
+    sql: rbacSeedSql(),
+  },
 ];
+
+function sqlText(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function rbacSeedSql() {
+  const roleRows = [...STAFF_ROLES, ...CUSTOMER_ROLES].map((key, index) => {
+    const kind = STAFF_ROLES.includes(key) ? 'staff' : 'customer';
+    return `(${sqlText(key)}, ${sqlText(ROLE_LABELS[key] || key)}, '${kind}', 1, ${index})`;
+  });
+  const permRows = [];
+  for (const key of STAFF_ROLES) {
+    const perms = permissionsFor(key);
+    for (const module of MODULE_KEYS) {
+      if (perms[module]) permRows.push(`(${sqlText(key)}, ${sqlText(module)}, '${perms[module]}')`);
+    }
+  }
+  const allRoles = [...STAFF_ROLES, ...CUSTOMER_ROLES].map(sqlText).join(',');
+  return `CREATE TABLE IF NOT EXISTS user_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+      audience TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      revoked_at INTEGER,
+      revoked_reason TEXT,
+      ip TEXT,
+      user_agent TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_id, revoked_at);
+    CREATE TABLE IF NOT EXISTS refresh_tokens (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES user_sessions(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_refresh_session ON refresh_tokens(session_id);
+    ALTER TABLE app_users ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE app_users ADD COLUMN IF NOT EXISTS locked_until INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE app_users ADD COLUMN IF NOT EXISTS last_login_at INTEGER;
+    CREATE TABLE IF NOT EXISTS roles (
+      key TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('staff', 'customer')),
+      description TEXT,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      created_at INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      role_key TEXT NOT NULL REFERENCES roles(key) ON DELETE CASCADE,
+      module_key TEXT NOT NULL,
+      level TEXT NOT NULL CHECK (level IN ('r', 'w')),
+      PRIMARY KEY (role_key, module_key)
+    );
+    CREATE TABLE IF NOT EXISTS user_roles (
+      user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+      role_key TEXT NOT NULL REFERENCES roles(key) ON DELETE RESTRICT,
+      granted_by TEXT,
+      granted_at INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, role_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles(role_key);
+    INSERT INTO roles (key, label, kind, is_system, sort_order) VALUES ${roleRows.join(', ')}
+      ON CONFLICT (key) DO NOTHING;
+    INSERT INTO role_permissions (role_key, module_key, level) VALUES ${permRows.join(', ')}
+      ON CONFLICT (role_key, module_key) DO NOTHING;
+    INSERT INTO user_roles (user_id, role_key, granted_at)
+      SELECT id, 'customer', created_at FROM app_users ON CONFLICT DO NOTHING;
+    INSERT INTO user_roles (user_id, role_key, granted_at)
+      SELECT id, role, created_at FROM app_users WHERE role IN (${allRoles}) ON CONFLICT DO NOTHING;
+    INSERT INTO user_roles (user_id, role_key, granted_at)
+      SELECT id, 'super_admin', created_at FROM app_users WHERE role = 'admin' ON CONFLICT DO NOTHING;
+    UPDATE app_users SET role = 'super_admin' WHERE role = 'admin';`;
+}
 
 export async function migrate(env) {
   // Share ONE in-flight promise so concurrent cold-start requests (e.g. /api/home and

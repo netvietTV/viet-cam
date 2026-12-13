@@ -3,20 +3,30 @@
 
 import { bad, cleanText, clampInt, isOwner } from './http.js';
 import { currentUser } from './auth.js';
-import { isStaffRole } from './roles.js';
+import { loadAccess } from './rbac.js';
+import { permissionsFor } from './roles.js';
 
 /**
- * Ai được vào khu quản trị: chủ app (OWNER_ID — chỉ có khi chạy trên Nexrall) hoặc tài khoản
- * nhân viên (role thuộc STAFF_ROLES) đang hoạt động. Quyền chi tiết theo phân hệ kiểm tra ở
- * routes/admin.js bằng roles.js.
+ * Ai được vào khu quản trị: chủ app (OWNER_ID — chỉ có khi chạy trên Nexrall) hoặc tài khoản có
+ * ít nhất một vai trò NHÂN VIÊN, đăng nhập bằng phiên QUẢN TRỊ (audience 'admin' — phiên mua hàng
+ * không dùng được cho /api/admin). Quyền chi tiết theo phân hệ: routes/admin.js + guard.permissions.
  */
 export async function adminGuard(request, env) {
-  if (isOwner(env)) return { ok: true, user: null, role: 'admin' };
-  const user = await currentUser(request, env);
+  if (isOwner(env)) {
+    return { ok: true, user: null, role: 'admin', roles: ['admin'], permissions: permissionsFor('admin'), isSuper: true };
+  }
+  const user = await currentUser(request, env, ['admin']);
   if (!user) return { ok: false, response: bad('Vui lòng đăng nhập để vào khu quản trị', 401) };
-  if (user.status === 'locked') return { ok: false, response: bad('Tài khoản đã bị khoá', 403) };
-  if (isStaffRole(user.role)) return { ok: true, user, role: user.role };
-  return { ok: false, response: bad('Chỉ nhân viên Việt Cam mới truy cập được khu vực này', 403) };
+  const access = await loadAccess(env, user.id);
+  if (!access.isStaff) return { ok: false, response: bad('Chỉ nhân viên Việt Cam mới truy cập được khu vực này', 403) };
+  return {
+    ok: true,
+    user,
+    role: access.primaryRole,
+    roles: access.roleKeys,
+    permissions: access.permissions,
+    isSuper: access.isSuper,
+  };
 }
 
 export function paging(url, size = 20) {

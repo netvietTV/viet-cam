@@ -195,9 +195,30 @@ export interface StaffMember {
   phone: string;
   role: string;
   roleLabel: string;
+  /** Mọi vai trò nhân viên của tài khoản (một người có thể kiêm nhiều bộ phận). */
+  roles: string[];
+  roleLabels: string[];
   status: 'active' | 'locked';
   createdAt: number;
   lastActiveAt: number | null;
+  lastLoginAt: number | null;
+  activeSessions: number;
+}
+
+export interface RoleDef {
+  key: string;
+  label: string;
+  kind: 'staff' | 'customer';
+  description: string;
+  isSystem: boolean;
+  permissionsLocked: boolean;
+  permissions: Record<string, 'r' | 'w'>;
+  members: number;
+}
+
+export interface RolesResponse {
+  roles: RoleDef[];
+  modules: string[];
 }
 
 export interface StaffRole {

@@ -665,3 +665,28 @@
 .ag-img { display: flex; gap: 10px; align-items: flex-start; }
 .ag-img img, .ag-img-ph { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--line); }
 .ag-img-ph { display: grid; place-items: center; color: var(--muted); background: #f4f6f9; }
+
+/* ---------- Vai trò & phân quyền ---------- */
+.adm-subhead { font-size: 15px; margin: 18px 0 8px; }
+.role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.role-card { background: #fff; border: 1px solid var(--line, #e5e7e3); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.role-card header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.role-card h3 { margin: 0; font-size: 14.5px; }
+.role-card p { margin: 0; }
+.role-card footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.role-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.role-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.role-pick { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--line, #e5e7e3); border-radius: 10px; cursor: pointer; font-size: 13.5px; }
+.role-pick.on { border-color: var(--green-600, #2f7d32); background: #f1f8f1; }
+.role-pick input { margin: 0; }
+.role-perm-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.role-perm-head .link-btn { background: none; border: 0; padding: 0; color: var(--green-600, #2f7d32); cursor: pointer; font: inherit; text-decoration: underline; }
+.role-perm-list { max-height: 52vh; overflow: auto; border: 1px solid var(--line, #e5e7e3); border-radius: 10px; }
+.role-perm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line, #eef0ec); font-size: 13.5px; }
+.role-perm-row:last-child { border-bottom: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line, #e5e7e3); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+.seg-btn { background: #fff; border: 0; padding: 5px 11px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--ink-2, #4b5450); }
+.seg-btn + .seg-btn { border-left: 1px solid var(--line, #e5e7e3); }
+.seg-btn.on { background: var(--green-600, #2f7d32); color: #fff; }
+.seg-btn:disabled { cursor: not-allowed; opacity: .6; }
+@media (max-width: 560px) { .role-perm-row { flex-direction: column; align-items: flex-start; } }

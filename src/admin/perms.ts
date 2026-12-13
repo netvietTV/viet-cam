@@ -37,7 +37,8 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'phi-bao-hiem': 'Phí bảo hiểm',
   'doi-soat': 'Đối soát',
   'bao-cao': 'Báo cáo',
-  'nhan-vien': 'Nhân viên & phân quyền',
+  'nhan-vien': 'Nhân viên',
+  'phan-quyen': 'Vai trò & phân quyền',
   'nhat-ky': 'Nhật ký thao tác',
   'sao-luu': 'Sao lưu dữ liệu',
 };

@@ -1,5 +1,6 @@
 import { LIVE_FLASH } from '../lib/flash.js';
 import { can } from '../lib/roles.js';
+import { loadAccess } from '../lib/rbac.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 
@@ -311,8 +312,10 @@ async function orderDetail(request, env, code) {
 
   const row = await env.DB.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first();
   if (!row) return bad('Không tìm thấy đơn hàng', 404);
-  if (row.user_id !== user.id && !can(user.role, 'don-hang', 'r') && !isOwner(env)) {
-    return bad('Bạn không có quyền xem đơn hàng này', 403);
+  if (row.user_id !== user.id && !isOwner(env)) {
+    // Đơn của người khác: chỉ nhân viên có quyền xem đơn hàng (theo vai trò trong database).
+    const access = await loadAccess(env, user.id);
+    if (!can(access.permissions, 'don-hang', 'r')) return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
   const grouped = await itemsFor(env, [row.id]);
   return json({ order: formatOrder(row, grouped[row.id] || []) });

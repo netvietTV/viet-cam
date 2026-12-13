@@ -29,6 +29,20 @@ async function call(label, method, path, body, { expect = [200, 201], auth = tru
   return data;
 }
 
+/** Gọi API đăng nhập/refresh trả về cả cookie refresh (HttpOnly) để kiểm tra luồng xoay vòng. */
+async function rawAuth(path, { body, cookie, csrf = true, bearer } = {}) {
+  const headers = { 'Content-Type': 'application/json', Origin: BASE };
+  if (csrf) headers['X-VC-CSRF'] = '1';
+  if (cookie) headers.Cookie = cookie;
+  if (bearer) headers.Authorization = 'Bearer ' + bearer;
+  const res = await fetch(BASE + '/api' + path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  const raw = setCookies.map((c) => c.split(';')[0]).find((c) => /^vc_a?rt=./.test(c)) || '';
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* rỗng */ }
+  return { status: res.status, data, cookie: raw, setCookies };
+}
+
 function check(label, condition, note = '') {
   results.push({ ok: Boolean(condition), label, status: '-', note: condition ? '' : note });
 }
@@ -39,11 +53,16 @@ try {
   await call('home', 'GET', '/home');
   const email = 'smoke-' + run + '@test.local';
   const signup = await call('signup', 'POST', '/auth/signup', { email, password: 'smokepass123', name: 'Smoke Test', phone: '0900000000' });
-  token = signup.token;
+  token = signup.accessToken;
+  check('đăng ký trả access token (JWT)', typeof token === 'string' && token.split('.').length === 3);
   await call('me', 'GET', '/auth/me');
-  await sql`UPDATE app_users SET role = 'admin' WHERE email = ${email}`;
-  const login = await call('login', 'POST', '/auth/login', { email, password: 'smokepass123' });
-  token = login.token || token;
+  await call('tài khoản khách đăng nhập khu quản trị → 403', 'POST', '/auth/login', { email, password: 'smokepass123', audience: 'admin' }, { expect: [403], auth: false });
+  await call('token mua hàng không vào được API quản trị → 401', 'GET', '/admin/overview', undefined, { expect: [401] });
+  const [{ id: adminUserId }] = await sql`SELECT id FROM app_users WHERE email = ${email}`;
+  await sql`INSERT INTO user_roles (user_id, role_key, granted_at) VALUES (${adminUserId}, 'super_admin', ${Math.floor(Date.now() / 1000)}) ON CONFLICT DO NOTHING`;
+  await sql`UPDATE app_users SET role = 'super_admin' WHERE id = ${adminUserId}`;
+  const login = await call('login khu quản trị', 'POST', '/auth/login', { email, password: 'smokepass123', audience: 'admin' });
+  token = login.accessToken || token;
   await call('login sai mật khẩu → 401', 'POST', '/auth/login', { email, password: 'wrong' }, { expect: [401], auth: false });
 
   // ---------- admin: sản phẩm ----------
@@ -283,12 +302,13 @@ try {
   const me = await call('admin /auth/me', 'GET', '/auth/me');
   check('admin có quyền nhân viên', me.permissions && me.permissions['nhan-vien'] === 'w');
   const staffEmail = 'smoke-' + run + '-kho@test.local';
-  const newStaff = await call('tạo tài khoản kho', 'POST', '/admin/staff', { email: staffEmail, name: 'Kho Smoke', phone: '0900000002', role: 'warehouse' });
+  const newStaff = await call('tạo tài khoản kho', 'POST', '/admin/staff', { email: staffEmail, name: 'Kho Smoke', phone: '0900000002', roles: ['warehouse'] });
   check('tạo nhân viên trả mật khẩu 1 lần', newStaff.password && newStaff.password.length >= 10);
-  await call('tạo trùng email nhân viên → 409', 'POST', '/admin/staff', { email: staffEmail, name: 'X', role: 'sales' }, { expect: [409] });
+  await call('tạo trùng email nhân viên → 409', 'POST', '/admin/staff', { email: staffEmail, name: 'X', roles: ['sales'] }, { expect: [409] });
   await call('admin tự khoá chính mình bị chặn', 'PATCH', '/admin/staff/' + me.user.id, { status: 'locked' }, { expect: [409] });
 
-  const staffLogin = await call('nhân viên kho đăng nhập', 'POST', '/auth/login', { email: staffEmail, password: newStaff.password }, { auth: false });
+  const staffLogin = await call('nhân viên kho đăng nhập', 'POST', '/auth/login', { email: staffEmail, password: newStaff.password, audience: 'admin' }, { auth: false });
+  staffLogin.token = staffLogin.accessToken;
   token = staffLogin.token;
   const staffMe = await call('kho /auth/me', 'GET', '/auth/me');
   check('kho: quyền tồn kho = thao tác, đơn hàng = chỉ xem', staffMe.isAdmin && staffMe.permissions['ton-kho'] === 'w' && staffMe.permissions['don-hang'] === 'r' && !staffMe.permissions['nhan-vien']);
@@ -317,16 +337,84 @@ try {
   await call('tài khoản bị khoá không đăng nhập được', 'POST', '/auth/login', { email: staffEmail, password: newStaff.password }, { expect: [403], auth: false });
   token = adminToken;
 
-  // ---------- giới hạn tần suất ----------
-  let blocked = false;
-  for (let i = 0; i < 12 && !blocked; i++) {
-    const r = await fetch(BASE + '/api/auth/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'smoke-ratelimit-' + run + '@test.local', password: 'x' }),
-    });
-    blocked = r.status === 429;
+  // ---------- JWT + refresh token xoay vòng ----------
+  const custEmail = 'smoke-' + run + '-kh@test.local';
+  await call('tạo khách thứ hai', 'POST', '/auth/signup', { email: custEmail, password: 'smokepass123', name: 'Khach Smoke', phone: '0900000003' }, { auth: false });
+  const shopLogin = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
+  const cookieLine = (shopLogin.setCookies || []).find((c) => c.startsWith('vc_rt=')) || '';
+  check('đăng nhập đặt cookie refresh HttpOnly + SameSite=Strict', /HttpOnly/i.test(cookieLine) && /SameSite=Strict/i.test(cookieLine) && /Path=\/api\/auth/i.test(cookieLine), cookieLine.slice(0, 120));
+  check('phản hồi đăng nhập không chứa refresh token', shopLogin.data && !JSON.stringify(shopLogin.data).includes(shopLogin.cookie.split('=')[1] || '@@'));
+  const noCsrf = await rawAuth('/auth/refresh', { cookie: shopLogin.cookie, csrf: false });
+  check('refresh thiếu header CSRF → 403', noCsrf.status === 403, 'status ' + noCsrf.status);
+  const r1 = await rawAuth('/auth/refresh', { cookie: shopLogin.cookie });
+  check('refresh cấp access token mới + xoay cookie', r1.status === 200 && r1.data && r1.data.accessToken && r1.cookie && r1.cookie !== shopLogin.cookie, 'status ' + r1.status);
+  const graceReuse = await rawAuth('/auth/refresh', { cookie: shopLogin.cookie });
+  check('dùng lại refresh cũ ngay sau khi xoay (2 tab) → 409 thử lại', graceReuse.status === 409, 'status ' + graceReuse.status);
+  const sessionsList = await (await fetch(BASE + '/api/auth/sessions', { headers: { Authorization: 'Bearer ' + r1.data.accessToken } })).json();
+  check('xem danh sách phiên đăng nhập', Array.isArray(sessionsList.sessions) && sessionsList.sessions.some((x) => x.current));
+  // Giả lập kẻ gian dùng lại refresh cũ sau thời gian ân hạn → cả phiên bị thu hồi.
+  await sql`UPDATE refresh_tokens SET used_at = used_at - 3600 WHERE used_at IS NOT NULL AND session_id IN (SELECT s.id FROM user_sessions s JOIN app_users u ON u.id = s.user_id WHERE u.email = ${custEmail})`;
+  const reuse = await rawAuth('/auth/refresh', { cookie: shopLogin.cookie });
+  check('dùng lại refresh cũ sau ân hạn → 401', reuse.status === 401, 'status ' + reuse.status);
+  const afterReuse = await rawAuth('/auth/refresh', { cookie: r1.cookie });
+  check('phát hiện dùng lại → refresh mới nhất cũng bị thu hồi', afterReuse.status === 401, 'status ' + afterReuse.status);
+  const meAfter = await fetch(BASE + '/api/auth/sessions', { headers: { Authorization: 'Bearer ' + r1.data.accessToken } });
+  check('phát hiện dùng lại → access token của phiên hết hiệu lực', meAfter.status === 401, 'status ' + meAfter.status);
+  const reuseAudit = await sql`SELECT COUNT(*)::int AS n FROM audit_logs WHERE actor_email = ${custEmail} AND summary ILIKE ${'%dùng lại%'}`;
+  check('nhật ký ghi sự kiện dùng lại refresh token', reuseAudit[0].n >= 1);
+
+  const l2 = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
+  const l3 = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
+  const others = await rawAuth('/auth/sessions/revoke-others', { bearer: l3.data.accessToken });
+  check('đăng xuất các thiết bị khác', others.status === 200 && others.data && others.data.revoked >= 1, JSON.stringify(others.data));
+  const l2Refresh = await rawAuth('/auth/refresh', { cookie: l2.cookie });
+  check('thiết bị khác không refresh được nữa', l2Refresh.status === 401, 'status ' + l2Refresh.status);
+  const out = await rawAuth('/auth/logout', { cookie: l3.cookie, bearer: l3.data.accessToken });
+  check('đăng xuất xoá cookie', out.status === 200 && (out.setCookies || []).some((c) => /^vc_rt=;/.test(c) || /vc_rt=;/.test(c) || /Max-Age=0/i.test(c)));
+  const afterLogout = await fetch(BASE + '/api/auth/sessions', { headers: { Authorization: 'Bearer ' + l3.data.accessToken } });
+  check('sau đăng xuất access token hết hiệu lực', afterLogout.status === 401, 'status ' + afterLogout.status);
+
+  // ---------- RBAC trong database ----------
+  const roleList = await call('admin xem vai trò', 'GET', '/admin/roles');
+  check('có đủ vai trò khách sỉ / đại lý / NPP (chưa ai được cấp)', ['wholesale', 'agent', 'distributor'].every((k) => (roleList.roles || []).some((r) => r.key === k && r.kind === 'customer')));
+  const custom = await call('tạo vai trò tự đặt', 'POST', '/admin/roles', { label: 'Smoke CSKH ' + run, description: 'smoke', permissions: { 'don-hang': 'r', 'khach-hang': 'w' } });
+  await call('sửa bộ quyền vai trò tự đặt', 'PUT', '/admin/roles/' + custom.key, { permissions: { 'don-hang': 'w', 'khach-hang': 'w' } });
+  await call('không sửa được Quản trị cấp cao', 'PUT', '/admin/roles/super_admin', { label: 'x' }, { expect: [409] });
+  await call('không sửa bộ quyền của Quản trị hệ thống', 'PUT', '/admin/roles/admin', { permissions: { dashboard: 'r' } }, { expect: [409] });
+  await call('mức quyền sai bị từ chối', 'PUT', '/admin/roles/' + custom.key, { permissions: { 'don-hang': 'x' } }, { expect: [400] });
+  const multiEmail = 'smoke-' + run + '-ketoan@test.local';
+  const multi = await call('tạo nhân viên kiêm 2 vai trò', 'POST', '/admin/staff', { email: multiEmail, name: 'Ke toan kho', roles: ['accountant', custom.key] });
+  const multiLogin = await call('nhân viên kiêm nhiệm đăng nhập', 'POST', '/auth/login', { email: multiEmail, password: multi.password, audience: 'admin' }, { auth: false });
+  token = multiLogin.accessToken;
+  const multiMe = await call('kiêm nhiệm /auth/me', 'GET', '/auth/me');
+  check('quyền = tổng hợp các vai trò (thanh toán + đơn hàng sửa)', multiMe.permissions && multiMe.permissions['thanh-toan'] === 'w' && multiMe.permissions['don-hang'] === 'w' && (multiMe.user.roles || []).length >= 2, JSON.stringify(multiMe.permissions || {}).slice(0, 140));
+  await call('nhân viên không phải quản trị sửa vai trò → 403', 'PUT', '/admin/roles/' + custom.key, { label: 'hack' }, { expect: [403] });
+  await call('nhân viên không tự cấp vai trò quản trị → 403', 'PATCH', '/admin/staff/' + multi.staff.id, { roles: ['admin'] }, { expect: [403] });
+  token = adminToken;
+  await call('xoá vai trò đang có người dùng bị chặn', 'DELETE', '/admin/roles/' + custom.key, undefined, { expect: [409] });
+  const revoked = await call('thu hồi phiên của nhân viên', 'POST', '/admin/staff/' + multi.staff.id + '/revoke-sessions', {});
+  check('thu hồi ≥1 phiên', revoked.revoked >= 1);
+  token = multiLogin.accessToken;
+  await call('token của nhân viên bị thu hồi → 401', 'GET', '/auth/sessions', undefined, { expect: [401] });
+  token = adminToken;
+  await call('gỡ vai trò nhân viên kiêm nhiệm', 'PATCH', '/admin/staff/' + multi.staff.id, { roles: [] });
+  await call('xoá vai trò tự đặt', 'DELETE', '/admin/roles/' + custom.key);
+  await call('không xoá được vai trò hệ thống', 'DELETE', '/admin/roles/sales', undefined, { expect: [409] });
+
+  // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
+  const statuses = [];
+  for (let i = 0; i < 5; i++) {
+    const r = await rawAuth('/auth/login', { body: { email: custEmail, password: 'sai-mat-khau-' + i } });
+    statuses.push(r.status);
   }
-  check('chặn đăng nhập sai quá nhiều lần (429)', blocked);
+  check('sai 5 lần → tài khoản tạm khoá (429 ở lần thứ 5)', statuses.slice(0, 4).every((x) => x === 401) && statuses[4] === 429, statuses.join(','));
+  const whileLocked = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
+  check('đang tạm khoá thì đúng mật khẩu cũng không vào được', whileLocked.status === 429, 'status ' + whileLocked.status);
+  await sql`UPDATE app_users SET locked_until = 0 WHERE email = ${custEmail}`;
+  const unlocked = await rawAuth('/auth/login', { body: { email: custEmail, password: 'smokepass123' } });
+  check('hết thời gian khoá → đăng nhập lại được, bộ đếm về 0', unlocked.status === 200, 'status ' + unlocked.status);
+  const legacyHash = await sql`SELECT password_hash FROM app_users WHERE email = ${custEmail}`;
+  check('mật khẩu lưu bằng bcrypt', /^\$2[aby]\$/.test(legacyHash[0].password_hash || ''));
 } catch (error) {
   results.push({ ok: false, label: 'LỖI SCRIPT', status: '-', note: String(error.stack || error).slice(0, 300) });
 } finally {
@@ -351,6 +439,8 @@ try {
     await sql`DELETE FROM reconciliations WHERE note = 'smoke'`;
     if (ids.length) await sql`DELETE FROM app_users WHERE id IN ${sql(ids)}`;
     await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%smoke-%'}`;
+    if (/localhost|127\.0\.0\.1/.test(BASE)) await sql`DELETE FROM _rate_limits WHERE key LIKE 'login-ip:%' OR key LIKE 'signup:%'`;
+    await sql`DELETE FROM roles WHERE key LIKE 'custom_smoke%'`.catch(() => {});
     await sql`DELETE FROM banners WHERE title LIKE ${'Smoke%' + run}`;
     await sql`DELETE FROM _kv`;
   } catch (error) {

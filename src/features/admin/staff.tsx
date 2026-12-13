@@ -5,12 +5,12 @@ import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { createStaff, fetchStaff, resetStaffPassword, updateStaff } from '../../services/admin.ts';
+import { createStaff, fetchStaff, resetStaffPassword, revokeStaffSessions, updateStaff } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { getSession } from '../../features/auth/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { canWrite, PERMISSION_LABELS } from '../../admin/perms.ts';
+import { canWrite } from '../../admin/perms.ts';
 import { Chip, EmptyRow, Kpi, Modal, ModuleHead, SearchBox, confirmDialog } from './ui.tsx';
 import type { StaffMember, StaffResponse, StaffRole } from '../../types/admin.ts';
 
@@ -47,14 +47,98 @@ function PasswordNotice({ email, password, onClose }: { email: string; password:
   );
 }
 
+/** Người đang đăng nhập có được gán / gỡ vai trò quản trị hay không (server kiểm tra lại). */
+function myPrivilege() {
+  const session = getSession();
+  const roles = (session.user && session.user.roles) || [session.role || ''];
+  const isSuper = roles.includes('super_admin');
+  return { isSuper, isAdmin: isSuper || roles.includes('admin') };
+}
+
+/** Vai trò người đang đăng nhập được phép gán cho người khác. */
+function assignable(roles: StaffRole[]) {
+  const me = myPrivilege();
+  return roles.filter((role) => (role.key === 'super_admin' ? me.isSuper : role.key === 'admin' ? me.isAdmin : true));
+}
+
+function RolePicker({ roles, value, onChange, idPrefix }: {
+  roles: StaffRole[];
+  value: string[];
+  onChange: (next: string[]) => void;
+  idPrefix: string;
+}) {
+  const toggle = (key: string) => onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key]);
+  return (
+    <div className="role-picker" role="group" aria-label="Vai trò">
+      {roles.map((role) => (
+        <label key={role.key} className={'role-pick' + (value.includes(role.key) ? ' on' : '')} htmlFor={idPrefix + role.key}>
+          <input id={idPrefix + role.key} type="checkbox" checked={value.includes(role.key)} onChange={() => toggle(role.key)} />
+          <span>{role.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function EditRolesModal({ member, roles, onClose, onSaved }: {
+  member: StaffMember;
+  roles: StaffRole[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const choices = assignable(roles);
+  // Vai trò hiện có mà người sửa không được đụng tới (vd quản trị cấp cao) vẫn được giữ nguyên.
+  const fixed = member.roles.filter((key) => !choices.some((role) => role.key === key));
+  const [picked, setPicked] = React.useState<string[]>(member.roles.filter((key) => !fixed.includes(key)));
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const save = async () => {
+    const next = [...fixed, ...picked];
+    if (!next.length) { setError('Chọn ít nhất một vai trò. Muốn bỏ hẳn quyền nhân viên, dùng nút "Gỡ quyền".'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await updateStaff(member.id, { roles: next });
+      toast('Đã cập nhật vai trò của ' + member.name, 'ok');
+      onSaved();
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      title={'Vai trò của ' + member.name}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost" type="button" onClick={onClose}>Huỷ</button>
+          <button className="btn" type="button" id="staff-roles-save" disabled={saving} onClick={save}>
+            {saving ? 'Đang lưu…' : 'Lưu vai trò'}
+          </button>
+        </>
+      }
+    >
+      <p className="tiny muted" style={{ marginTop: 0 }}>
+        Một nhân viên có thể kiêm nhiều bộ phận — quyền là tổng hợp các vai trò được chọn. Đổi vai trò có hiệu lực từ lần tải trang kế tiếp của nhân viên.
+      </p>
+      <RolePicker roles={choices} value={picked} onChange={setPicked} idPrefix="er-" />
+      {fixed.length ? (
+        <p className="tiny muted">Giữ nguyên (bạn không có quyền thay đổi): {fixed.map((key) => (roles.find((r) => r.key === key) || { label: key }).label).join(', ')}</p>
+      ) : null}
+      {error ? <div className="form-error">{error}</div> : null}
+    </Modal>
+  );
+}
+
 function AddStaffModal({ roles, onClose, onCreated }: {
   roles: StaffRole[];
   onClose: () => void;
   onCreated: (email: string, password?: string, promoted?: boolean) => void;
 }) {
-  const isAdmin = getSession().role === 'admin';
-  const choices = roles.filter((role) => isAdmin || role.key !== 'admin');
-  const [form, setForm] = React.useState({ email: '', name: '', phone: '', role: choices[0] ? choices[0].key : '' });
+  const choices = assignable(roles).filter((role) => role.key !== 'super_admin');
+  const [form, setForm] = React.useState({ email: '', name: '', phone: '' });
+  const [picked, setPicked] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
   const field = (key: keyof typeof form) => ({
@@ -66,7 +150,8 @@ function AddStaffModal({ roles, onClose, onCreated }: {
     setSaving(true);
     setError('');
     try {
-      const result = await createStaff(form);
+      if (!picked.length) throw new Error('Vui lòng chọn ít nhất một vai trò');
+      const result = await createStaff({ ...form, roles: picked });
       onCreated(form.email.trim().toLowerCase(), result.password, result.promoted);
     } catch (saveError) {
       setError(errorMessage(saveError));
@@ -87,19 +172,13 @@ function AddStaffModal({ roles, onClose, onCreated }: {
         </>
       }
     >
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="st-email">Email đăng nhập</label>
-          <input className="input" id="st-email" type="email" {...field('email')} />
-        </div>
-        <div className="field">
-          <label htmlFor="st-role">Bộ phận / chức vụ</label>
-          <select className="select" id="st-role" {...field('role')}>
-            {choices.map((role) => (
-              <option key={role.key} value={role.key}>{role.label}</option>
-            ))}
-          </select>
-        </div>
+      <div className="field">
+        <label htmlFor="st-email">Email đăng nhập</label>
+        <input className="input" id="st-email" type="email" {...field('email')} />
+      </div>
+      <div className="field">
+        <span className="label">Vai trò (chọn một hoặc nhiều)</span>
+        <RolePicker roles={choices} value={picked} onChange={setPicked} idPrefix="st-role-" />
       </div>
       <div className="grid-2">
         <div className="field">
@@ -120,50 +199,13 @@ function AddStaffModal({ roles, onClose, onCreated }: {
   );
 }
 
-function PermissionMatrix({ roles, modules }: { roles: StaffRole[]; modules: string[] }) {
-  return (
-    <section className="adm-panel" style={{ marginTop: 16 }}>
-      <div className="adm-panel-head" style={{ padding: '12px 14px' }}>
-        <b>Bảng quyền theo chức vụ</b>
-        <div className="tiny muted">● Xem và thao tác · ○ Chỉ xem · trống = không thấy mục này</div>
-      </div>
-      <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
-        <table className="tbl" id="perm-matrix">
-          <thead>
-            <tr>
-              <th>Quyền</th>
-              {roles.map((role) => (
-                <th key={role.key} style={{ textAlign: 'center' }}>{role.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {modules.map((key) => (
-              <tr key={key}>
-                <td>{PERMISSION_LABELS[key] || key}</td>
-                {roles.map((role) => {
-                  const perm = role.permissions[key];
-                  return (
-                    <td key={role.key} style={{ textAlign: 'center', color: perm === 'w' ? 'var(--green-600)' : 'var(--muted, #667069)' }}>
-                      {perm === 'w' ? '●' : perm === 'r' ? '○' : ''}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 export function StaffModule() {
   const [input, setInput] = React.useState('');
   const [applied, setApplied] = React.useState('');
   const [adding, setAdding] = React.useState(false);
   const [notice, setNotice] = React.useState<{ email: string; password: string } | null>(null);
   const [busy, setBusy] = React.useState('');
+  const [editing, setEditing] = React.useState<StaffMember | null>(null);
   const { data, error, loading, reload } = useLoad<StaffResponse>(() => fetchStaff(applied), [applied]);
 
   if (loading && !data) return <LoadingRow text="Đang tải danh sách nhân viên…" />;
@@ -171,7 +213,7 @@ export function StaffModule() {
 
   const editable = canWrite('nhan-vien');
   const me = getSession().user;
-  const iAmAdmin = getSession().role === 'admin';
+  const priv = myPrivilege();
   const active = data.staff.filter((member) => member.status === 'active').length;
 
   const run = async (member: StaffMember, task: () => Promise<void>) => {
@@ -186,11 +228,18 @@ export function StaffModule() {
     }
   };
 
-  const changeRole = (member: StaffMember, role: string) =>
+  const revokeSessions = async (member: StaffMember) => {
+    if (!(await confirmDialog({
+      title: 'Đăng xuất ' + member.email + ' khỏi mọi thiết bị?',
+      message: 'Dùng khi nghi lộ mật khẩu hoặc mất máy. Nhân viên vẫn đăng nhập lại được bằng mật khẩu hiện tại.',
+      confirmLabel: 'Đăng xuất mọi thiết bị',
+      tone: 'danger',
+    }))) return;
     run(member, async () => {
-      await updateStaff(member.id, { role });
-      toast('Đã đổi chức vụ của ' + member.name, 'ok');
+      const result = await revokeStaffSessions(member.id);
+      toast('Đã thu hồi ' + result.revoked + ' phiên đăng nhập', 'ok');
     });
+  };
 
   const toggleLock = async (member: StaffMember) => {
     const locking = member.status === 'active';
@@ -227,14 +276,14 @@ export function StaffModule() {
       }))
     ) return;
     run(member, async () => {
-      await updateStaff(member.id, { role: 'customer' });
+      await updateStaff(member.id, { roles: [] });
       toast('Đã gỡ quyền nhân viên của ' + member.email, 'ok');
     });
   };
 
   return (
     <>
-      <ModuleHead title="Nhân viên & phân quyền" sub="Mỗi nhân viên một tài khoản riêng, quyền theo bộ phận / chức vụ.">
+      <ModuleHead title="Nhân viên" sub="Mỗi nhân viên một tài khoản riêng; quyền theo vai trò (cấu hình ở mục Vai trò & phân quyền).">
         <SearchBox id="adm-staff-search" value={input} onChange={setInput} onSubmit={() => setApplied(input.trim())} placeholder="Tên / email / SĐT" />
         {editable ? (
           <button className="btn btn-sm" type="button" id="add-staff" onClick={() => setAdding(true)}>
@@ -246,7 +295,7 @@ export function StaffModule() {
       <div className="adm-kpi">
         <Kpi label="Đang hoạt động" value={active} tone="accent" icon="user-check" />
         <Kpi label="Đã khoá" value={data.staff.length - active} tone="dark" icon="user-x" />
-        <Kpi label="Chức vụ" value={data.roles.length} icon="badge-check" />
+        <Kpi label="Vai trò" value={data.roles.length} icon="badge-check" />
       </div>
 
       <section className="adm-panel adm-table-tight">
@@ -255,16 +304,17 @@ export function StaffModule() {
             <thead>
               <tr>
                 <th>Nhân viên</th>
-                <th>Chức vụ</th>
+                <th>Vai trò</th>
                 <th>Trạng thái</th>
-                <th>Hoạt động gần nhất</th>
+                <th>Đăng nhập gần nhất</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {data.staff.map((member) => {
                 const self = !!me && me.id === member.id;
-                const lockedOut = !editable || self || (member.role === 'admin' && !iAmAdmin);
+                const protectedRole = (member.roles.includes('super_admin') && !priv.isSuper) || (member.roles.includes('admin') && !priv.isAdmin);
+                const lockedOut = !editable || self || protectedRole;
                 return (
                   <tr key={member.id} data-staff={member.email}>
                     <td>
@@ -274,31 +324,26 @@ export function StaffModule() {
                       <div className="tiny muted">{member.email}{member.phone ? ' · ' + member.phone : ''}</div>
                     </td>
                     <td>
-                      {lockedOut ? (
-                        member.roleLabel
-                      ) : (
-                        <select
-                          className="select"
-                          value={member.role}
-                          disabled={busy === member.id}
-                          onChange={(event: any) => changeRole(member, event.target.value)}
-                          style={{ padding: '6px 8px', fontSize: 12.5, width: 'auto' }}
-                          aria-label={'Chức vụ của ' + member.email}
-                        >
-                          {data.roles
-                            .filter((role) => iAmAdmin || role.key !== 'admin')
-                            .map((role) => (
-                              <option key={role.key} value={role.key}>{role.label}</option>
-                            ))}
-                        </select>
-                      )}
+                      <div className="role-chips">
+                        {(member.roleLabels.length ? member.roleLabels : [member.roleLabel]).map((label) => (
+                          <Chip key={label} tone="grey">{label}</Chip>
+                        ))}
+                      </div>
+                      {!lockedOut ? (
+                        <button className="btn btn-ghost btn-sm" type="button" disabled={busy === member.id} onClick={() => setEditing(member)} style={{ marginTop: 4 }}>
+                          Đổi vai trò
+                        </button>
+                      ) : null}
                     </td>
                     <td>
                       <Chip tone={member.status === 'active' ? 'green' : 'red'}>
                         {member.status === 'active' ? 'Hoạt động' : 'Đã khoá'}
                       </Chip>
                     </td>
-                    <td className="tiny muted">{member.lastActiveAt ? formatDate(member.lastActiveAt, true) : '—'}</td>
+                    <td className="tiny muted">
+                      {member.lastLoginAt ? formatDate(member.lastLoginAt, true) : member.lastActiveAt ? formatDate(member.lastActiveAt, true) : '—'}
+                      <div>{member.activeSessions ? member.activeSessions + ' phiên đang mở' : 'Không có phiên mở'}</div>
+                    </td>
                     <td className="adm-nowrap">
                       {!lockedOut ? (
                         <>
@@ -308,6 +353,13 @@ export function StaffModule() {
                           <button className="btn btn-ghost btn-sm" type="button" disabled={busy === member.id} onClick={() => resetPassword(member)}>
                             Đặt lại mật khẩu
                           </button>{' '}
+                          {member.activeSessions ? (
+                            <>
+                              <button className="btn btn-ghost btn-sm" type="button" disabled={busy === member.id} onClick={() => revokeSessions(member)}>
+                                Đăng xuất mọi thiết bị
+                              </button>{' '}
+                            </>
+                          ) : null}
                           <button className="btn btn-ghost btn-sm" type="button" disabled={busy === member.id} onClick={() => removeStaff(member)}>
                             Gỡ quyền
                           </button>
@@ -323,7 +375,14 @@ export function StaffModule() {
         </div>
       </section>
 
-      <PermissionMatrix roles={data.roles} modules={data.modules} />
+      {editing ? (
+        <EditRolesModal
+          member={editing}
+          roles={data.roles}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); reload(); }}
+        />
+      ) : null}
 
       {adding ? (
         <AddStaffModal

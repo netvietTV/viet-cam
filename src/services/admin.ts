@@ -1,7 +1,7 @@
 // Admin API — mọi endpoint /api/admin/* dùng bởi dashboard.
 // Endpoint cũ (overview / products / orders) giữ nguyên chữ ký để không phá vỡ luồng đang chạy.
 
-import { api, ApiError, del, get, getToken, patch, post, put } from '../lib/api.ts';
+import { api, ApiError, authFetch, del, get, patch, post, put } from '../lib/api.ts';
 import type {
   ActivateResponse,
   AdminCustomersResponse,
@@ -37,6 +37,7 @@ import type {
   ShipmentsResponse,
   StaffMember,
   StaffResponse,
+  RolesResponse,
   VouchersResponse,
   VoucherPayload,
   AdminPost,
@@ -129,16 +130,13 @@ export interface UploadResult {
 
 /** Tải ảnh từ máy lên kho công khai; trả về URL nội bộ dùng được ngay cho products.thumb. */
 export async function uploadImage(file: File): Promise<UploadResult> {
-  const token = getToken();
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = 'Bearer ' + token;
   // Không đặt Content-Type: trình duyệt tự thêm boundary của multipart.
   const form = new FormData();
   form.append('file', file);
 
   let response: Response;
   try {
-    response = await fetch('/api/admin/upload', { method: 'POST', headers, body: form });
+    response = await authFetch('/admin/upload', { method: 'POST', body: form });
   } catch (_) {
     throw new ApiError('Không tải được ảnh lên. Vui lòng kiểm tra mạng.');
   }
@@ -182,11 +180,27 @@ export const setOrderPayment = (code: string, status: string, ref = ''): Promise
 
 export const fetchStaff = (q = ''): Promise<StaffResponse> => get<StaffResponse>('/admin/staff' + qs({ q }));
 
-export const createStaff = (payload: { email: string; name: string; phone: string; role: string }) =>
+export const createStaff = (payload: { email: string; name: string; phone: string; roles: string[] }) =>
   post<{ staff: StaffMember; password?: string; promoted?: boolean }>('/admin/staff', payload);
 
-export const updateStaff = (id: string, payload: Partial<{ role: string; status: string; name: string; phone: string }>) =>
+export const updateStaff = (id: string, payload: Partial<{ roles: string[]; status: string; name: string; phone: string }>) =>
   patch<{ staff: StaffMember; removed: boolean }>('/admin/staff/' + encodeURIComponent(id), payload);
+
+export const revokeStaffSessions = (id: string) =>
+  post<{ ok: boolean; revoked: number }>('/admin/staff/' + encodeURIComponent(id) + '/revoke-sessions', {});
+
+export const revokeCustomerSessions = (id: string) =>
+  post<{ ok: boolean; revoked: number }>('/admin/users/' + encodeURIComponent(id) + '/revoke-sessions', {});
+
+export const fetchRoles = (): Promise<RolesResponse> => get<RolesResponse>('/admin/roles');
+
+export const createRole = (payload: { label: string; description: string; permissions: Record<string, 'r' | 'w'> }) =>
+  post<{ ok: boolean; key: string }>('/admin/roles', payload);
+
+export const updateRole = (key: string, payload: { label?: string; description?: string; permissions?: Record<string, 'r' | 'w'> }) =>
+  put<{ ok: boolean }>('/admin/roles/' + encodeURIComponent(key), payload);
+
+export const deleteRole = (key: string) => del<{ ok: boolean }>('/admin/roles/' + encodeURIComponent(key));
 
 export const resetStaffPassword = (id: string) =>
   post<{ ok: boolean; password: string }>('/admin/staff/' + encodeURIComponent(id) + '/reset-password', {});

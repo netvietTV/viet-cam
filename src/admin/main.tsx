@@ -1,12 +1,12 @@
 // Entry của trang quản trị (/admin). Nạp bởi admin.html — trang bán hàng không tải file này.
 
-import { setTokenStorageKey } from '../lib/api.ts';
+import { setAuthAudience } from '../lib/api.ts';
 import { toast } from '../features/toast/store.ts';
 import { interceptLinks } from '../lib/router.ts';
 import { AdminApp } from './app.tsx';
 
-// Phiên đăng nhập quản trị lưu riêng, không dùng chung với phiên mua hàng.
-setTokenStorageKey('vietcam.admin.token');
+// Phiên quản trị tách riêng khỏi phiên mua hàng (cookie refresh riêng, audience 'admin').
+setAuthAudience('admin');
 
 window.addEventListener('error', (event: any) => {
   toast('Có lỗi xảy ra: ' + (event.message || 'không xác định'), 'err');

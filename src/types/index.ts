@@ -122,6 +122,8 @@ export interface PublicUser {
   name: string;
   phone: string;
   role: string;
+  /** Mọi vai trò của tài khoản (khách / sỉ / đại lý / nhân viên…). */
+  roles?: string[];
   isAffiliate: boolean;
   refCode: string;
   tier: string;
@@ -133,8 +135,10 @@ export type PermissionMap = Record<string, 'r' | 'w'>;
 
 export interface SessionState {
   user: PublicUser | null;
-  /** true = nhân viên (mọi bộ phận), được vào /admin. */
+  /** true = đang đăng nhập phiên QUẢN TRỊ bằng tài khoản nhân viên (/admin). */
   isAdmin: boolean;
+  /** true = tài khoản có vai trò nhân viên (dù đang ở phiên mua hàng) — để hiện link "Quản trị". */
+  isStaff?: boolean;
   loaded: boolean;
   role?: string;
   roleLabel?: string;
@@ -144,13 +148,16 @@ export interface SessionState {
 export interface MeResponse {
   user: PublicUser | null;
   isAdmin: boolean;
+  isStaff?: boolean;
+  roles?: { key: string; label: string; kind: string }[];
   role?: string;
   roleLabel?: string;
   permissions?: PermissionMap;
 }
 
 export interface AuthResponse {
-  token: string;
+  accessToken: string;
+  expiresIn: number;
   user: PublicUser;
 }
 

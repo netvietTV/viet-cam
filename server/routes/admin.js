@@ -19,8 +19,9 @@ import * as staff from './admin/staff.js';
 import * as banners from './admin/banners.js';
 import * as posts from './admin/posts.js';
 import * as flashSales from './admin/flash-sales.js';
+import * as roles from './admin/roles.js';
 
-const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff, banners, posts, flashSales];
+const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);
@@ -37,10 +38,10 @@ export async function handle(request, env, segments, url) {
   const method = request.method;
   const level = method === 'GET' ? 'r' : 'w';
   const modules = modulesForEndpoint(rest, method);
-  const allowed = modules.some((key) => can(guard.role, key, level));
+  const allowed = modules.some((key) => can(guard.permissions, key, level));
   const mutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
   const audited = mutating || AUDITED_READS.has(rest[0]);
-  const actor = guard.user || { id: 'owner', email: 'owner@nexrall', role: 'admin' };
+  const actor = guard.user ? { ...guard.user, role: guard.role } : { id: 'owner', email: 'owner@nexrall', role: 'admin' };
 
   let body;
   if (audited && mutating && rest[0] !== 'upload') {

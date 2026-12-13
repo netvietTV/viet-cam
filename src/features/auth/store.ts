@@ -1,6 +1,6 @@
 // Authentication session store — reads /api/auth/me and keeps the public user in memory.
 
-import { setToken } from '../../lib/api.ts';
+import { getToken, onSessionLost, refreshAccessToken, setToken } from '../../lib/api.ts';
 import * as authService from '../../services/auth.ts';
 import type { SessionState, PublicUser } from '../../types/index.ts';
 
@@ -39,10 +39,13 @@ export async function refreshSession(force = false): Promise<SessionState> {
   const seq = ++requestSeq;
   let next: SessionState;
   try {
+    // Mở lại trang: access token chỉ ở bộ nhớ nên đã mất → khôi phục từ refresh cookie (nếu còn phiên).
+    if (!getToken()) await refreshAccessToken();
     const data = await authService.fetchMe();
     next = {
       user: data.user || null,
       isAdmin: !!data.isAdmin,
+      isStaff: !!data.isStaff,
       loaded: true,
       role: data.role,
       roleLabel: data.roleLabel,
@@ -60,7 +63,7 @@ export async function refreshSession(force = false): Promise<SessionState> {
 
 export async function login(email: string, password: string): Promise<SessionState> {
   const data = await authService.login(email, password);
-  setToken(data.token);
+  setToken(data.accessToken);
   await refreshSession(true);
   return state;
 }
@@ -74,12 +77,13 @@ export interface SignupPayload {
 
 export async function signup(payload: SignupPayload): Promise<SessionState> {
   const data = await authService.signup(payload);
-  setToken(data.token);
+  setToken(data.accessToken);
   await refreshSession(true);
   return state;
 }
 
 export function logout(): void {
+  void authService.logout(getToken());
   setToken('');
   // Invalidate any in-flight refresh so a response started before logout cannot resurrect the user.
   requestSeq += 1;
@@ -93,3 +97,11 @@ export function patchSessionUser(patch: Partial<PublicUser>): void {
   state = { ...state, user: { ...state.user, ...patch } };
   emit();
 }
+
+// Refresh token hết hạn / bị thu hồi (đăng xuất ở thiết bị khác, admin khoá tài khoản…) → về trạng thái khách.
+onSessionLost(() => {
+  if (!state.user && !state.isAdmin) return;
+  requestSeq += 1;
+  state = { user: null, isAdmin: false, loaded: true };
+  emit();
+});
