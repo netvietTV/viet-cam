@@ -544,7 +544,13 @@ export async function handleSeo(request, env, url) {
   if (legacy) {
     let key = '';
     try { key = LEGACY_INFO_SLUGS[decodeURIComponent(legacy[1]).toLowerCase()] || ''; } catch (_) { key = ''; }
-    if (key) return new Response(null, { status: 301, headers: { Location: infoPath(key) + url.search, 'Cache-Control': 'public, max-age=86400' } });
+    if (key) {
+      // Vercel rewrite "/trang/:path*" → /api tự gắn ?path=<tên>: bỏ đi, chỉ giữ query thật của người dùng.
+      const params = new URLSearchParams(url.search);
+      if (params.get('path') === legacy[1] || params.get('path') === decodeURIComponent(legacy[1])) params.delete('path');
+      const qs = params.toString();
+      return new Response(null, { status: 301, headers: { Location: infoPath(key) + (qs ? '?' + qs : ''), 'Cache-Control': 'public, max-age=86400' } });
+    }
   }
 
   const template = await loadTemplate(url);
