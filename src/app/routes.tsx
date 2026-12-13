@@ -14,6 +14,7 @@
 //   /affiliate             → app/affiliate/page.tsx
 //   /trang/:slug           → app/info/page.tsx
 //   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
+//   /dang-ky-dai-ly        → app/partner/page.tsx  (hồ sơ khách sỉ / đại lý / nhà phân phối)
 //   /tin-tuc               → app/blog/page.tsx      (+ /chuyen-muc/:slug, /the/:tag, ?q=)
 //   /tin-tuc/:slug         → app/blog/post.tsx
 //   anything else           → app/not-found.tsx
@@ -29,6 +30,7 @@ import AffiliatePage from './affiliate/page.tsx';
 import ActivatePage from './activate/page.tsx';
 import InfoPage from './info/page.tsx';
 import DealersPage from './dealers/page.tsx';
+import PartnerPage from './partner/page.tsx';
 import InsurancePosterPage from './insurance/page.tsx';
 import BlogListPage from './blog/page.tsx';
 import BlogPostPage from './blog/post.tsx';
@@ -72,6 +74,7 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
   { pattern: /^\/bao-hiem$/, page: InsurancePosterPage, params: () => ({}) },
   { pattern: /^\/dai-ly\/?$/, page: DealersPage, params: () => ({}) },
+  { pattern: /^\/dang-ky-dai-ly\/?$/, page: PartnerPage, params: () => ({}) },
   { pattern: /^\/tin-tuc\/?$/, page: BlogListPage, params: () => ({}) },
   {
     pattern: /^\/tin-tuc\/chuyen-muc\/([^/]+)$/,

@@ -706,3 +706,13 @@
 .cust-addresses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
 .cust-addresses li { border: 1px solid var(--line, #e5e7e3); border-radius: 10px; padding: 10px 12px; }
 @media (max-width: 640px) { .cust-stats { width: 100%; } .cust-stats div { flex: 1; min-width: 0; } }
+
+/* Hồ sơ đối tác */
+.pa-adm { display: grid; gap: 14px; }
+.pa-adm-grid { display: grid; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pa-adm-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; padding: 8px 12px; font-size: 13.5px; border-top: 1px solid var(--line); }
+.pa-adm-row:first-child { border-top: 0; }
+.pa-adm-row > span { color: var(--muted); }
+.pa-adm-pre { white-space: pre-wrap; }
+.pa-adm-actions { display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: #fafbfc; border: 1px dashed var(--line); }
+@media (max-width: 640px) { .pa-adm-row { grid-template-columns: 1fr; gap: 2px; } }

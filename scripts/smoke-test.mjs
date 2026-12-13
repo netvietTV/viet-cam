@@ -471,6 +471,67 @@ try {
   await call('nhân viên không có quyền sửa khách → 401/403', 'PATCH', '/admin/customers/' + c3Id, { adminNote: 'x' }, { expect: [401, 403] });
   token = adminToken;
 
+  // ---------- hồ sơ đối tác: đăng ký, duyệt, từ chối, thu hồi (GĐ2 mục 3) ----------
+  const pEmail = 'smoke-' + run + '-doitac@test.local';
+  const pUser = await call('tạo khách nộp hồ sơ đối tác', 'POST', '/auth/signup', { email: pEmail, password: 'smokepass123', name: 'Doi Tac Smoke', phone: '0900000005' }, { auth: false });
+  const appIn = {
+    requestedType: 'agent', legalName: 'Hộ KD Smoke', storeName: 'Tạp hoá Smoke', representative: 'Doi Tac Smoke', phone: '0912 000 005',
+    email: pEmail, businessAddress: '12 Lê Lợi, Bến Nghé', province: 'TP. Hồ Chí Minh', taxCode: '', businessArea: 'Quận 1', demand: 'Nhập ST25 túi 5kg mỗi tuần', monthlyKg: '500',
+  };
+  token = '';
+  await call('chưa đăng nhập không nộp được hồ sơ', 'POST', '/partner-applications', appIn, { expect: [401] });
+  token = pUser.accessToken;
+  await call('hồ sơ thiếu nhu cầu → 400', 'POST', '/partner-applications', { ...appIn, demand: '' }, { expect: [400] });
+  await call('hồ sơ MST sai → 400', 'POST', '/partner-applications', { ...appIn, taxCode: '123' }, { expect: [400] });
+  await call('loại hình không hợp lệ → 400', 'POST', '/partner-applications', { ...appIn, requestedType: 'admin' }, { expect: [400] });
+  const app1 = await call('nộp hồ sơ đại lý', 'POST', '/partner-applications', appIn, { expect: [201] });
+  check('hồ sơ ở trạng thái chờ duyệt, SĐT chuẩn hoá', app1.application && app1.application.status === 'pending' && app1.application.phone === '0912000005');
+  await call('nộp trùng khi đang chờ duyệt → 409', 'POST', '/partner-applications', { ...appIn, requestedType: 'wholesale' }, { expect: [409] });
+  const [{ n: rolesBefore }] = await sql`SELECT COUNT(*)::int AS n FROM user_roles ur JOIN app_users u ON u.id = ur.user_id WHERE u.email = ${pEmail} AND ur.role_key IN ('agent','wholesale','distributor')`;
+  check('chưa duyệt thì chưa có quyền đối tác', rolesBefore === 0);
+  const cancelled = await call('khách rút hồ sơ', 'POST', '/partner-applications/' + app1.application.id + '/cancel', {});
+  check('hồ sơ đã rút chuyển sang Đã huỷ', cancelled.applications[0].status === 'cancelled');
+  const app2 = await call('nộp lại hồ sơ đại lý', 'POST', '/partner-applications', appIn, { expect: [201] });
+
+  token = staffLogin.token;
+  await call('nhân viên kho không xem được hồ sơ đối tác → 403', 'GET', '/admin/partner-applications', undefined, { expect: [401, 403] });
+  token = adminToken;
+  const pendingList = await call('admin xem hồ sơ chờ duyệt', 'GET', '/admin/partner-applications?status=pending&q=' + encodeURIComponent(app2.application.code));
+  check('danh sách có hồ sơ vừa nộp + đếm theo trạng thái', (pendingList.applications || []).some((a) => a.code === app2.application.code) && pendingList.counts.pending >= 1);
+  await call('từ chối không ghi lý do → 400', 'POST', '/admin/partner-applications/' + app2.application.id + '/reject', { reviewNote: '' }, { expect: [400] });
+  await call('admin ghi chú nội bộ hồ sơ', 'PATCH', '/admin/partner-applications/' + app2.application.id, { adminNote: 'Ghi chu noi bo smoke' });
+  const approvedRes = await call('admin duyệt hồ sơ, đổi sang nhà phân phối + tạo mục đại lý', 'POST', '/admin/partner-applications/' + app2.application.id + '/approve',
+    { type: 'distributor', reviewNote: 'Chào mừng hợp tác', createListing: true });
+  check('hồ sơ đã duyệt với hình thức admin chọn', approvedRes.application.status === 'approved' && approvedRes.application.approvedType === 'distributor');
+  check('tạo mục đại lý ẨN liên kết với hồ sơ', approvedRes.listing && approvedRes.listing.isPublic === false);
+  await call('duyệt lại hồ sơ đã duyệt → 409', 'POST', '/admin/partner-applications/' + app2.application.id + '/approve', {}, { expect: [409] });
+  const [{ n: distRole }] = await sql`SELECT COUNT(*)::int AS n FROM user_roles ur JOIN app_users u ON u.id = ur.user_id WHERE u.email = ${pEmail} AND ur.role_key = 'distributor'`;
+  check('tài khoản người nộp được cấp vai trò nhà phân phối', distRole === 1);
+  const pDetail = await call('admin xem khách sau duyệt', 'GET', '/admin/customers?q=' + encodeURIComponent(pEmail));
+  check('loại khách hiển thị Nhà phân phối', (pDetail.customers || [])[0] && pDetail.customers[0].type === 'distributor');
+  const publicDealers = await call('trang Đại lý công khai', 'GET', '/dealers', undefined, { auth: false });
+  check('mục đại lý mới tạo chưa hiện công khai', !(publicDealers.dealers || []).some((d) => d.name === 'Tạp hoá Smoke'));
+
+  token = pUser.accessToken;
+  const myApps = await call('khách xem hồ sơ của mình', 'GET', '/partner-applications/mine');
+  const myApp2 = (myApps.applications || []).find((a) => a.code === app2.application.code) || {};
+  check('khách thấy kết quả duyệt + phản hồi, không thấy ghi chú nội bộ',
+    myApp2.status === 'approved' && myApp2.reviewNote === 'Chào mừng hợp tác' && !JSON.stringify(myApps).includes('noi bo smoke') && myApps.partnerRoles.some((r) => r.key === 'distributor'));
+  await call('đã là nhà phân phối thì không nộp lại cùng loại → 409', 'POST', '/partner-applications', { ...appIn, requestedType: 'distributor' }, { expect: [409] });
+  const app3 = await call('nộp thêm hồ sơ khách sỉ', 'POST', '/partner-applications', { ...appIn, requestedType: 'wholesale' }, { expect: [201] });
+
+  token = adminToken;
+  const rejected = await call('admin từ chối hồ sơ khách sỉ', 'POST', '/admin/partner-applications/' + app3.application.id + '/reject', { reviewNote: 'Chưa đủ thông tin sản lượng' });
+  check('hồ sơ bị từ chối', rejected.application.status === 'rejected');
+  await call('thu hồi không ghi lý do → 400', 'POST', '/admin/partner-applications/' + app2.application.id + '/revoke', { reviewNote: '' }, { expect: [400] });
+  const revokedApp = await call('admin thu hồi quyền nhà phân phối', 'POST', '/admin/partner-applications/' + app2.application.id + '/revoke', { reviewNote: 'Ngừng hợp tác smoke' });
+  check('thu hồi: hồ sơ Đã thu hồi, mục đại lý vẫn giữ (ẩn)', revokedApp.application.status === 'revoked' && revokedApp.listing && revokedApp.listing.isPublic === false);
+  const [{ n: distAfter }] = await sql`SELECT COUNT(*)::int AS n FROM user_roles ur JOIN app_users u ON u.id = ur.user_id WHERE u.email = ${pEmail} AND ur.role_key = 'distributor'`;
+  const [{ n: custAfter }] = await sql`SELECT COUNT(*)::int AS n FROM user_roles ur JOIN app_users u ON u.id = ur.user_id WHERE u.email = ${pEmail} AND ur.role_key = 'customer'`;
+  check('thu hồi gỡ vai trò đối tác, vẫn giữ quyền mua hàng', distAfter === 0 && custAfter === 1);
+  const audit = await sql`SELECT action FROM audit_logs WHERE target = ${app2.application.id} AND action IN ('Duyệt hồ sơ đối tác', 'Thu hồi quyền đối tác')`;
+  check('duyệt / thu hồi được ghi nhật ký', audit.length >= 2, audit.length + ' dòng');
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {
@@ -504,6 +565,8 @@ try {
     await sql`DELETE FROM inventory_movements WHERE product_id = ${'smoke-' + run}`;
     await sql`DELETE FROM flash_sales WHERE name LIKE ${'Smoke flash%' + run}`;
     await sql`DELETE FROM products WHERE id = ${'smoke-' + run}`;
+    if (ids.length) await sql`DELETE FROM agents WHERE user_id IN ${sql(ids)}`;
+    if (ids.length) await sql`DELETE FROM partner_applications WHERE user_id IN ${sql(ids)}`;
     await sql`DELETE FROM agents WHERE name IN ('Đại lý Smoke', 'Đại lý Smoke Web')`;
     await sql`DELETE FROM marketing_campaigns WHERE name = ${'Smoke ' + run}`;
     await sql`DELETE FROM reconciliations WHERE note = 'smoke'`;

@@ -241,14 +241,16 @@ export default function DealersPage(_props: PageProps) {
             <span className="ip-kicker" style={{ color: 'var(--brand)' }}>Hợp tác cùng Việt Cam</span>
             <h2 id="dl-join-h">Trở thành đại lý Việt Cam</h2>
             <p>
-              Bạn có cửa hàng tạp hoá, đại lý gạo hoặc điểm bán tại địa phương? Liên hệ Việt Cam để nhận chính sách đại lý và hỗ trợ trưng bày.
+              Bạn có cửa hàng tạp hoá, đại lý gạo hoặc điểm bán tại địa phương? Gửi hồ sơ đăng ký trực tuyến — Việt Cam xem xét và liên hệ trao đổi chính sách hợp tác.
             </p>
           </div>
           <div className="dl-actions">
-            <a className="btn" href={HOTLINE_HREF}>
+            <a className="btn" href="/dang-ky-dai-ly">
+              <Icon name="file-text" size={15} /> Đăng ký hợp tác
+            </a>
+            <a className="btn btn-outline" href={HOTLINE_HREF}>
               <Icon name="phone" size={15} /> {'Gọi ' + BRAND.hotline}
             </a>
-            <a className="btn btn-outline" href="/trang/lien-he">Liên hệ</a>
           </div>
         </section>
       </div>

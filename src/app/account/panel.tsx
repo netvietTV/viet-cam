@@ -22,6 +22,8 @@ import {
   updateAddress,
 } from '../../services/account.ts';
 import { fetchMySessions, revokeMySession, revokeOtherSessions } from '../../services/auth.ts';
+import { fetchMyApplications } from '../../services/partners.ts';
+import type { MyApplications } from '../../services/partners.ts';
 import type { Address, AddressInput, ProfileResponse } from '../../services/account.ts';
 import type { SessionInfo } from '../../services/auth.ts';
 import type { PublicUser } from '../../types/index.ts';
@@ -41,6 +43,38 @@ function onLogout() {
 }
 
 // ------------------------------------------------------------------ Tổng quan
+
+/** Hồ sơ hợp tác (khách sỉ / đại lý / NPP) gần nhất của tài khoản — chi tiết và form ở /dang-ky-dai-ly. */
+function PartnerCard() {
+  const [data, setData] = React.useState<MyApplications | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    fetchMyApplications().then((d) => alive && setData(d)).catch(() => null);
+    return () => { alive = false; };
+  }, []);
+  if (!data) return null;
+  const latest = data.applications[0];
+  return (
+    <section className="card pad acc-card">
+      <header className="acc-card-head">
+        <h2>Hợp tác kinh doanh</h2>
+        <a className="btn btn-ghost btn-sm" href="/dang-ky-dai-ly">{latest ? 'Xem hồ sơ' : 'Đăng ký hợp tác'}</a>
+      </header>
+      {data.partnerRoles.length ? (
+        <p className="acc-address">Tài khoản đang có quyền <b>{data.partnerRoles.map((r) => r.label).join(', ')}</b>.</p>
+      ) : null}
+      {latest ? (
+        <p className="acc-address">
+          Hồ sơ <b>{latest.code}</b> · {latest.approvedTypeLabel || latest.requestedTypeLabel} ·{' '}
+          <span className={'pa-badge pa-badge-' + latest.status}>{latest.statusLabel}</span>
+          {latest.reviewNote && latest.status !== 'pending' ? <><br /><span className="tiny muted">Ghi chú: {latest.reviewNote}</span></> : null}
+        </p>
+      ) : (
+        <p className="tiny muted">Có cửa hàng, bếp ăn hoặc muốn phân phối gạo Việt Cam? Gửi hồ sơ để trở thành khách mua sỉ, đại lý hoặc nhà phân phối.</p>
+      )}
+    </section>
+  );
+}
 
 function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse; go: (tab: Tab) => void }) {
   const { profile, stats, addresses } = data;
@@ -80,6 +114,8 @@ function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse;
           <p className="tiny muted">Bạn chưa lưu địa chỉ nào. Lưu sẵn để thanh toán nhanh hơn ở lần mua sau.</p>
         )}
       </section>
+
+      <PartnerCard />
 
       <div className="acc-two">
         <section className="card pad acc-card">
@@ -222,8 +258,8 @@ function ProfileForm({ data, onSaved }: { data: ProfileResponse; onSaved: (next:
         <p className="acc-note">
           <Icon name="info" size={15} />
           <span>
-            Muốn trở thành <b>khách mua sỉ, đại lý hoặc nhà phân phối</b>? Tài khoản chỉ được nâng cấp sau khi Việt Cam duyệt hồ sơ —
-            liên hệ hotline <a href={HOTLINE_HREF}>{BRAND.hotline}</a>.
+            Muốn trở thành <b>khách mua sỉ, đại lý hoặc nhà phân phối</b>? Tài khoản chỉ được nâng cấp sau khi Việt Cam duyệt hồ sơ —{' '}
+            <a href="/dang-ky-dai-ly">gửi hồ sơ đăng ký hợp tác</a> hoặc gọi <a href={HOTLINE_HREF}>{BRAND.hotline}</a>.
           </span>
         </p>
       ) : null}

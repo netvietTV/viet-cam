@@ -35,7 +35,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu',
 ];
 
@@ -49,7 +49,7 @@ export const ROLE_PERMISSIONS = {
   manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
-    'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w',
+    'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w', 'doi-tac': 'r',
   },
   warehouse: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'w', 'don-hang': 'r', 'van-chuyen': 'w',
@@ -121,6 +121,8 @@ export function modulesForEndpoint(rest, method) {
     case 'policies': return ['qr'];
     case 'premiums': return ['phi-bao-hiem'];
     case 'agents': return ['dai-ly'];
+    // Duyệt hồ sơ đăng ký khách sỉ / đại lý / NPP: cấp quyền thương mại → quyền riêng.
+    case 'partner-applications': return ['doi-tac'];
     case 'export': return ['sao-luu'];
     case 'staff': return ['nhan-vien'];
     case 'roles': return ['phan-quyen'];

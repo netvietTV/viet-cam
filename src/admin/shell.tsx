@@ -12,6 +12,7 @@ import { ProductsModule } from '../features/admin/products.tsx';
 import { InventoryModule } from '../features/admin/inventory.tsx';
 import { OrdersModule } from '../features/admin/orders.tsx';
 import { CustomersModule } from '../features/admin/customers.tsx';
+import { PartnersModule } from '../features/admin/partners.tsx';
 import { ShippingModule } from '../features/admin/shipping.tsx';
 import { MarketingModule } from '../features/admin/marketing.tsx';
 import { ContentModule } from '../features/admin/content.tsx';
@@ -61,6 +62,7 @@ const MODULES: ModuleDef[] = [
   { key: 'tao-qr', label: 'Tạo mã QR', icon: 'scan-qr-code', group: 'Tăng trưởng', render: () => <QrToolModule /> },
   { key: 'noi-dung', label: 'Trang thông tin', icon: 'file-text', group: 'Tăng trưởng', render: () => <ContentModule /> },
   { key: 'dai-ly', label: 'Đại lý & KOC', icon: 'handshake', group: 'Tăng trưởng', render: () => <AgentsModule /> },
+  { key: 'doi-tac', label: 'Hồ sơ đối tác', icon: 'file-check', group: 'Tăng trưởng', render: () => <PartnersModule /> },
   { key: 'chuong-trinh', label: 'Chương trình bảo hiểm', icon: 'shield', group: 'Bảo hiểm', render: () => <ProgramsModule /> },
   { key: 'qr', label: 'QR & suất bảo hiểm', icon: 'qr-code', group: 'Bảo hiểm', render: () => <QrModule /> },
   { key: 'phi-bao-hiem', label: 'Phí bảo hiểm', icon: 'receipt', group: 'Bảo hiểm', render: () => <PremiumsModule /> },

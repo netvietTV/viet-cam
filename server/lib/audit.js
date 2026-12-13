@@ -39,6 +39,7 @@ export function sanitize(value, depth = 0) {
 /** Câu mô tả riêng cho các thao tác hay gặp: "<module> <METHOD> <có id?>". */
 const SPECIFIC = {
   'customers PATCH id': 'Sửa hồ sơ khách hàng',
+  'partner-applications PATCH id': 'Ghi chú hồ sơ đối tác',
   'products POST': 'Thêm sản phẩm',
   'products PATCH id': 'Sửa sản phẩm',
   'upload POST': 'Tải ảnh lên',
@@ -80,7 +81,7 @@ const SPECIFIC = {
 export function describe(method, rest, url) {
   const head = rest[0] || '';
   const label = MODULE_LABELS[head] || head;
-  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import'].includes(part)).join('/');
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke'].includes(part)).join('/');
   let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
   if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
   if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
@@ -93,6 +94,9 @@ export function describe(method, rest, url) {
   if (head === 'banners' && rest[1] === 'reorder') summary = 'Sắp xếp lại banner';
   if (head === 'flash-sales' && rest[2] === 'status') summary = 'Đổi trạng thái Flash Sale';
   if (head === 'products' && rest[1] === 'import') summary = 'Nhập sản phẩm từ file';
+  if (head === 'partner-applications' && method === 'POST') {
+    summary = { approve: 'Duyệt hồ sơ đối tác', reject: 'Từ chối hồ sơ đối tác', revoke: 'Thu hồi quyền đối tác' }[rest[2]] || summary;
+  }
   if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
   const action = summary;
   if (target && !['pay'].includes(target)) summary += ' ' + target;

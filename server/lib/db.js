@@ -633,7 +633,60 @@ const EXTRA_MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_addresses_user ON customer_addresses(user_id, is_default DESC, updated_at DESC);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_addresses_one_default ON customer_addresses(user_id) WHERE is_default = 1;`,
   },
+  {
+    id: 60,
+    // v60 — Đăng ký trở thành khách sỉ / đại lý / nhà phân phối (GĐ2 mục 3). Hồ sơ gắn với tài khoản
+    // người nộp; mỗi tài khoản chỉ 1 hồ sơ đang chờ duyệt (ràng buộc DB). Duyệt → cấp vai trò qua
+    // user_roles. agents.user_id / application_id: liên kết mục đại lý công khai với tài khoản được duyệt.
+    // Quyền mới 'doi-tac' (duyệt hồ sơ) nạp theo bộ mặc định cho các vai trò hệ thống đang có.
+    sql: `CREATE TABLE IF NOT EXISTS partner_applications (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        requested_type TEXT NOT NULL CHECK (requested_type IN ('wholesale', 'agent', 'distributor')),
+        legal_name TEXT NOT NULL,
+        store_name TEXT NOT NULL,
+        representative TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT NOT NULL,
+        business_address TEXT NOT NULL,
+        province TEXT NOT NULL,
+        tax_code TEXT,
+        business_area TEXT NOT NULL,
+        demand TEXT NOT NULL,
+        monthly_kg INTEGER,
+        note TEXT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled', 'revoked')),
+        approved_type TEXT,
+        review_note TEXT,
+        admin_note TEXT,
+        reviewed_by TEXT,
+        reviewed_at INTEGER,
+        agent_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_partner_apps_status ON partner_applications(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_partner_apps_user ON partner_applications(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_apps_one_pending ON partner_applications(user_id) WHERE status = 'pending';
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS user_id TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS application_id TEXT;
+      ${newModuleSeedSql('doi-tac')}`,
+  },
 ];
+
+/** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */
+function newModuleSeedSql(moduleKey) {
+  const rows = STAFF_ROLES
+    .map((role) => [role, permissionsFor(role)[moduleKey]])
+    .filter(([, level]) => level === 'r' || level === 'w')
+    .map(([role, level]) => `SELECT ${sqlText(role)}, ${sqlText(moduleKey)}, ${sqlText(level)}`);
+  if (!rows.length) return '';
+  return `INSERT INTO role_permissions (role_key, module_key, level)
+      SELECT x.* FROM (${rows.join(' UNION ALL ')}) AS x(role_key, module_key, level)
+      WHERE EXISTS (SELECT 1 FROM roles r WHERE r.key = x.role_key)
+      ON CONFLICT DO NOTHING;`;
+}
 
 function sqlText(value) {
   return "'" + String(value).replace(/'/g, "''") + "'";

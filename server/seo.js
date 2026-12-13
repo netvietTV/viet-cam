@@ -19,7 +19,7 @@ import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
+const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -187,6 +187,7 @@ async function sitemap(env, origin) {
   add('/bao-hiem', { priority: '0.8', changefreq: 'weekly' });
   // Trang Đại lý chỉ vào sitemap khi đã có đại lý công khai (tránh trang trống bị coi là nội dung mỏng).
   if (Number(((dealerCount.results || [])[0] || {}).n || 0) > 0) add('/dai-ly', { priority: '0.7', changefreq: 'weekly' });
+  add('/dang-ky-dai-ly', { priority: '0.6', changefreq: 'monthly' });
   add('/tin-tuc', { priority: '0.8', changefreq: 'daily', lastmod: postRows[0] ? postRows[0].updated_at : undefined });
   for (const c of categories.results || []) add('/danh-muc/' + c.slug, { priority: '0.7', changefreq: 'weekly' });
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
@@ -537,6 +538,7 @@ export async function handleSeo(request, env, url) {
     let response = null;
     let m;
     if (path === '/dai-ly') response = await dealersPage(env, origin, template);
+    else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
     else if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
     else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
     else if ((m = path.match(/^\/tin-tuc\/the\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { tag: decodeURIComponent(m[1]).toLowerCase().slice(0, 40) });
@@ -607,7 +609,7 @@ async function dealersPage(env, origin, template) {
             (d.intro ? '<p>' + esc(d.intro) + '</p>' : '') + '</article>').join('') + '</section>').join('') +
         dealers.filter((d) => !d.province).map((d) => '<article id="' + esc(d.slug) + '"><h3>' + esc(d.name) + '</h3><p>' + esc(d.address) + '</p></article>').join('')
       : '<p>Việt Cam đang mở rộng hệ thống đại lý. Gọi hotline ' + esc(BRAND_DATA.hotline) + ' để được hỗ trợ.</p>') +
-    '<h2>Trở thành đại lý Việt Cam</h2><p>Liên hệ hotline ' + esc(BRAND_DATA.hotline) + ' hoặc <a href="/trang/lien-he">trang Liên hệ</a> để nhận chính sách đại lý.</p>';
+    '<h2>Trở thành đại lý Việt Cam</h2><p><a href="/dang-ky-dai-ly">Gửi hồ sơ đăng ký đại lý, nhà phân phối trực tuyến</a> hoặc gọi hotline ' + esc(BRAND_DATA.hotline) + '.</p>';
   return htmlResponse(render(template, {
     title: DEALERS_TITLE + ' | Việt Cam',
     description,
@@ -630,6 +632,51 @@ async function dealersPage(env, origin, template) {
     ].join('\n  '),
     body,
   }), 200, 120);
+}
+
+// ------------------------------------------------------------------ trang Đăng ký đối tác /dang-ky-dai-ly
+const PARTNER_TITLE = 'Đăng ký đại lý, nhà phân phối gạo Việt Cam';
+const PARTNER_TYPES_SEO = [
+  ['Khách mua sỉ', 'Bếp ăn, nhà hàng, cửa hàng mua số lượng lớn để sử dụng hoặc bán lẻ.'],
+  ['Đại lý', 'Điểm bán gạo Việt Cam tại địa phương, có thể được giới thiệu trên trang Đại lý.'],
+  ['Nhà phân phối', 'Phân phối gạo Việt Cam tới nhiều điểm bán trong khu vực.'],
+];
+const PARTNER_STEPS_SEO = [
+  ['Đăng nhập tài khoản', 'Hồ sơ được gắn với tài khoản Việt Cam của bạn để theo dõi kết quả.'],
+  ['Gửi hồ sơ', 'Điền thông tin cửa hàng, khu vực kinh doanh và nhu cầu nhập hàng.'],
+  ['Việt Cam liên hệ', 'Bộ phận kinh doanh xem xét hồ sơ và liên hệ để trao đổi chính sách hợp tác.'],
+  ['Nhận kết quả', 'Kết quả duyệt hiển thị ngay trong tài khoản.'],
+];
+
+function partnerPage(origin, template) {
+  const canonical = origin + '/dang-ky-dai-ly';
+  const description = 'Đăng ký trở thành khách mua sỉ, đại lý hoặc nhà phân phối gạo Việt Cam (ST25, Nàng Hoa 9, Tím Than). Gửi hồ sơ trực tuyến, Việt Cam liên hệ trao đổi chính sách hợp tác.';
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Đại lý', path: '/dai-ly' }, { name: 'Đăng ký hợp tác', path: '/dang-ky-dai-ly' }];
+  const esc = escapeHtml;
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + esc(PARTNER_TITLE) + '</h1>' +
+    '<p>Dành cho cửa hàng, bếp ăn, đại lý và nhà phân phối muốn kinh doanh gạo Việt Cam. Gửi hồ sơ trực tuyến — Việt Cam xem xét và liên hệ trao đổi chính sách hợp tác.</p>' +
+    '<section><h2>Ba hình thức hợp tác</h2>' + PARTNER_TYPES_SEO.map(([t, d]) => '<h3>' + esc(t) + '</h3><p>' + esc(d) + '</p>').join('') + '</section>' +
+    '<section><h2>Quy trình đăng ký</h2><ol>' + PARTNER_STEPS_SEO.map(([t, d]) => '<li><strong>' + esc(t) + '</strong>: ' + esc(d) + '</li>').join('') + '</ol></section>' +
+    '<p>Cần tư vấn? Gọi hotline ' + esc(BRAND_DATA.hotline) + ' hoặc xem <a href="/dai-ly">hệ thống đại lý hiện có</a>.</p>';
+  return htmlResponse(render(template, {
+    title: PARTNER_TITLE + ' | Việt Cam',
+    description: truncate(description, 160),
+    canonical,
+    image: absolute(origin, '/images/hero-3.jpg'),
+    extraHead: [
+      jsonLd(breadcrumb(origin, crumbs)),
+      jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'HowTo',
+        name: 'Cách đăng ký đại lý, nhà phân phối gạo Việt Cam',
+        description,
+        step: PARTNER_STEPS_SEO.map(([t, d], i) => ({ '@type': 'HowToStep', position: i + 1, name: t, text: d, url: canonical })),
+      }),
+    ].join('\n  '),
+    body,
+  }), 200, 600);
 }
 
 /** Xuất cho test: dựng trang từ template tuỳ ý. */
