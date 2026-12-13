@@ -5,6 +5,7 @@
 //    1 suất đang hiệu lực (server kiểm tra).
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 
+import { DatePicker, todayIso } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -207,7 +208,7 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
             </div>
             <div className="field">
               <label htmlFor="ka-dob">{'Ngày sinh' + (relation === 'self' ? ' (không bắt buộc)' : '')}</label>
-              <input className="input" id="ka-dob" type="date" value={form.dob} onChange={set('dob')} aria-invalid={field === 'dob'} />
+              <DatePicker id="ka-dob" value={form.dob} max={todayIso()} onChange={(v) => set('dob')({ target: { value: v } })} invalid={field === 'dob'} />
             </div>
             <div className="field">
               <label htmlFor="ka-phone">Số điện thoại liên hệ</label>

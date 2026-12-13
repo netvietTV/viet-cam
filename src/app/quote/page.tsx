@@ -5,6 +5,7 @@
 //   /bao-gia/:code     chi tiết: đồng ý → tạo đơn hàng, từ chối, huỷ yêu cầu (noindex)
 // Khách chỉ gửi sản phẩm, số lượng, địa điểm giao và ghi chú — đơn giá do Việt Cam lập.
 
+import { DatePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -270,7 +271,7 @@ function RequestForm({ query }: { query: Record<string, string> }) {
           </div>
           <div className="field">
             <label htmlFor="qt-date">Ngày cần hàng</label>
-            <input className="input" id="qt-date" type="date" min={todayVn()} {...field('desiredDate')} />
+            <DatePicker id="qt-date" min={todayVn()} value={form.desiredDate} onChange={(v) => setForm((f) => ({ ...f, desiredDate: v }))} />
           </div>
         </div>
       </fieldset>

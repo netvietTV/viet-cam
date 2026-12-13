@@ -1,3 +1,4 @@
+import { DatePicker, todayIso } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -232,7 +233,7 @@ function DeclareForm({ policy, buyerName, onDone, onCancel }: { policy: OrderPol
       <div className="grid-2">
         <div className="field"><label htmlFor={fid + '-name'}>Họ tên</label><input className="input" id={fid + '-name'} value={form.name} onChange={set('name')} /></div>
         <div className="field"><label htmlFor={fid + '-id'}>Số CCCD (12 số)</label><input className="input" id={fid + '-id'} inputMode="numeric" maxLength={15} value={form.idNumber} onChange={set('idNumber')} /></div>
-        <div className="field"><label htmlFor={fid + '-dob'}>{'Ngày sinh' + (relation === 'self' ? ' (không bắt buộc)' : '')}</label><input className="input" id={fid + '-dob'} type="date" value={form.dob} onChange={set('dob')} /></div>
+        <div className="field"><label htmlFor={fid + '-dob'}>{'Ngày sinh' + (relation === 'self' ? ' (không bắt buộc)' : '')}</label><DatePicker id={fid + '-dob'} value={form.dob} max={todayIso()} onChange={(v) => set('dob')({ target: { value: v } })} /></div>
       </div>
       <label className="ka-consent">
         <input type="checkbox" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
