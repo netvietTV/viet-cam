@@ -7,7 +7,7 @@
 // (đăng nhập + CCCD). Mã QR (chỉ hiện khi in) trỏ về trang này. In được khổ A4 để dán tại cửa hàng / đại lý.
 
 import { Icon } from '../../components/icon.tsx';
-import { LoadingRow } from '../../components/loading-row.tsx';
+import { Loader } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { get } from '../../lib/api.ts';
@@ -64,7 +64,7 @@ export default function InsurancePosterPage() {
     };
   }, [pageUrl]);
 
-  if (loading && !data) return <LoadingRow text="Đang tải chương trình…" />;
+  if (loading && !data) return <div className="bp-page"><Loader text="Đang tải chương trình bảo hiểm…" tone="dark" /></div>;
   if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
   const program = data.program;
   if (!program) {

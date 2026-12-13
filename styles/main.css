@@ -686,3 +686,31 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 @media (prefers-reduced-motion: reduce) {
   svg.lucide, .cart-count { transition: none !important; animation: none !important; scale: none !important; translate: none !important; rotate: none !important; }
 }
+
+/* ---- Loader thương hiệu: hạt gạo xoay quanh logo ---- */
+.vc-loader { padding: 64px 16px; gap: 14px; align-content: center; }
+.vc-loader-mark { position: relative; width: 108px; height: 108px; display: grid; place-items: center; }
+.vc-loader-mark::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: radial-gradient(circle, rgba(246, 200, 76, .35), rgba(246, 200, 76, 0) 70%); animation: vc-glow 1.6s ease-in-out infinite; }
+.vc-loader-mark img { position: relative; width: 52px; height: 52px; border-radius: 12px; background: #fff; padding: 4px; box-shadow: 0 6px 16px rgba(17, 24, 39, .14); animation: vc-breathe 1.6s ease-in-out infinite; }
+.vc-loader-orbit { position: absolute; inset: 0; animation: spin 1.5s linear infinite; }
+.vc-loader-orbit i { position: absolute; left: 50%; top: 2px; width: 9px; height: 16px; margin-left: -4.5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: linear-gradient(180deg, #ffe7a3, #e2a623); transform-origin: 4.5px 52px; }
+.vc-loader-orbit i:nth-child(1) { transform: rotate(0deg); opacity: 1; background: linear-gradient(180deg, #ff5b4f, var(--brand)); }
+.vc-loader-orbit i:nth-child(2) { transform: rotate(-45deg); opacity: .88; }
+.vc-loader-orbit i:nth-child(3) { transform: rotate(-90deg); opacity: .74; }
+.vc-loader-orbit i:nth-child(4) { transform: rotate(-135deg); opacity: .6; }
+.vc-loader-orbit i:nth-child(5) { transform: rotate(-180deg); opacity: .46; }
+.vc-loader-orbit i:nth-child(6) { transform: rotate(-225deg); opacity: .34; }
+.vc-loader-orbit i:nth-child(7) { transform: rotate(-270deg); opacity: .22; }
+.vc-loader-orbit i:nth-child(8) { transform: rotate(-315deg); opacity: .12; }
+.vc-loader-text { font-size: 14px; font-weight: 600; letter-spacing: .01em; background: linear-gradient(90deg, var(--muted, #6b7280) 0%, var(--muted, #6b7280) 40%, var(--brand) 50%, var(--muted, #6b7280) 60%, var(--muted, #6b7280) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vc-shine 1.8s linear infinite; }
+.vc-loader.dark { min-height: 100vh; align-content: center; }
+.vc-loader.dark .vc-loader-text { background-image: linear-gradient(90deg, #c9d4f2 0%, #c9d4f2 40%, #f6c84c 50%, #c9d4f2 60%, #c9d4f2 100%); }
+.vc-loader.dark .vc-loader-mark img { box-shadow: 0 0 0 3px rgba(246, 200, 76, .55), 0 10px 24px rgba(0, 0, 0, .4); }
+@keyframes vc-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes vc-glow { 0%, 100% { opacity: .5; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
+@keyframes vc-shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .vc-loader-orbit { animation-duration: 4s; }
+  .vc-loader-mark img, .vc-loader-mark::before, .vc-loader-text { animation: none; }
+  .vc-loader-text { color: var(--muted, #6b7280); background: none; }
+}
