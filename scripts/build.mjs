@@ -1,7 +1,12 @@
 // Build frontend ra dist/ (Vercel phục vụ thư mục này như file tĩnh):
-// biên dịch từng file src/**/*.ts(x) sang .js, đổi đường dẫn import .ts/.tsx → .js,
-// chép CSS, index.html và thư viện UMD (React, ReactDOM, lucide) vào dist/vendor/*.
+//  - GỘP mã nguồn thành 1 file JS cho cửa hàng (src/main.tsx) và 1 file cho quản trị (src/admin/main.tsx)
+//    → dist/assets/<tên>-<hash>.js. Trước đây mỗi file .ts(x) là một module riêng (≈110 file): trình duyệt
+//    phải tải nối đuôi theo chuỗi import nên giao diện hiện chậm (khách thấy HTML dựng sẵn chưa có giao diện).
+//  - CSS chép sang dist/styles/<tên>-<hash>.css. Tên file đổi theo nội dung → cache 1 năm (vercel.json).
+//  - index.html / admin.html được viết lại để trỏ đúng tên file có hash.
+//  - Thư viện UMD (React, ReactDOM, lucide) vào dist/vendor/*, font tự host vào dist/fonts/.
 import * as esbuild from 'esbuild';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,42 +27,62 @@ function copy(from, to) {
   fs.copyFileSync(from, to);
 }
 
-const rewriteImports = (code) =>
-  code.replace(/((?:from|import)\s*\(?\s*['"])(\.{1,2}\/[^'"]+?)\.tsx?(['"])/g, '$1$2.js$3');
+const hashOf = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
 
-async function buildFile(file) {
-  // File .js thuần trong src (dữ liệu dùng chung với server, vd src/lib/brand-data.js): chép nguyên.
-  if (file.endsWith('.js')) {
-    const destJs = path.join(out, path.relative(root, file));
-    fs.mkdirSync(path.dirname(destJs), { recursive: true });
-    fs.copyFileSync(file, destJs);
-    return;
+// Hai điểm vào: trang bán hàng và trang quản trị. Khoá = tên file đầu ra.
+const ENTRIES = { main: 'src/main.tsx', admin: 'src/admin/main.tsx' };
+const assetNames = {}; // 'main' → 'assets/main-ab12cd34ef.js', 'styles/main.css' → 'styles/main-….css'
+
+async function buildScripts() {
+  const assets = path.join(out, 'assets');
+  fs.rmSync(assets, { recursive: true, force: true });
+  fs.mkdirSync(assets, { recursive: true });
+  // Luôn nén khi build (Vercel không nhất thiết đặt NODE_ENV); chỉ chế độ --watch khi phát triển mới giữ mã dễ đọc + sourcemap.
+  const prod = !watch && process.env.NODE_ENV !== 'development';
+  for (const [name, entry] of Object.entries(ENTRIES)) {
+    const result = await esbuild.build({
+      entryPoints: [path.join(root, entry)],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'es2020',
+      jsx: 'transform',
+      jsxFactory: 'React.createElement',
+      jsxFragment: 'React.Fragment',
+      minify: prod,
+      sourcemap: prod ? false : 'inline',
+      legalComments: 'none',
+      logLevel: 'warning',
+    });
+    const code = result.outputFiles[0].contents;
+    const file = 'assets/' + name + '-' + hashOf(code) + '.js';
+    fs.writeFileSync(path.join(out, file), code);
+    assetNames[name] = file;
   }
-  if (file.endsWith('.d.ts') || !/\.tsx?$/.test(file)) return;
-  const src = fs.readFileSync(file, 'utf8');
-  const result = await esbuild.transform(src, {
-    loader: file.endsWith('.tsx') ? 'tsx' : 'ts',
-    jsx: 'transform',
-    jsxFactory: 'React.createElement',
-    jsxFragment: 'React.Fragment',
-    format: 'esm',
-    target: 'es2020',
-    sourcefile: path.relative(root, file),
-    sourcemap: process.env.NODE_ENV === 'production' ? false : 'inline',
-    minify: process.env.NODE_ENV === 'production',
-  });
-  const dest = path.join(out, path.relative(root, file)).replace(/\.tsx?$/, '.js');
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, rewriteImports(result.code));
 }
 
-function buildStatic() {
-  for (const f of walk(path.join(root, 'styles'))) copy(f, path.join(out, path.relative(root, f)));
+function buildStyles() {
+  const dir = path.join(out, 'styles');
+  fs.mkdirSync(dir, { recursive: true });
+  // Xoá bản có hash cũ (giữ fonts.css do buildFonts sinh ra).
+  for (const f of fs.readdirSync(dir)) if (/-[0-9a-f]{10}\.css$/.test(f)) fs.rmSync(path.join(dir, f));
+  const sources = walk(path.join(root, 'styles')).map((f) => ['styles/' + path.relative(path.join(root, 'styles'), f).replace(/\\/g, '/'), fs.readFileSync(f)]);
+  sources.push(['styles/fonts.css', fs.readFileSync(path.join(dir, 'fonts.css'))]);
+  for (const [rel, buf] of sources) {
+    if (!rel.endsWith('.css')) continue;
+    const file = rel.replace(/\.css$/, '-' + hashOf(buf) + '.css');
+    fs.writeFileSync(path.join(out, file), buf);
+    assetNames[rel] = file;
+  }
+}
+
+function buildHtml() {
   // index.html = trang bán hàng, admin.html = trang quản trị (/admin).
-  for (const page of ['index.html', 'admin.html']) {
-    const html = fs
-      .readFileSync(path.join(root, page), 'utf8')
-      .replace(/(\/src\/[^"']+)\.tsx(["'])/g, '$1.js$2');
+  for (const [page, entry] of [['index.html', 'main'], ['admin.html', 'admin']]) {
+    let html = fs.readFileSync(path.join(root, page), 'utf8');
+    html = html.replace(/<script type="module" src="\/src\/[^"]+"><\/script>/, '<script type="module" src="/' + assetNames[entry] + '"></script>');
+    html = html.replace(/href="\/(styles\/[^"]+\.css)"/g, (m, rel) => (assetNames[rel] ? 'href="/' + assetNames[rel] + '"' : m));
+    if (!html.includes(assetNames[entry])) throw new Error('Không tìm thấy thẻ <script type="module" src="/src/…"> trong ' + page);
     fs.writeFileSync(path.join(out, page), html);
   }
 }
@@ -104,26 +129,32 @@ async function buildAll() {
   buildCdn();
   buildFonts();
   buildPublic();
-  buildStatic();
-  await Promise.all(walk(path.join(root, 'src')).map(buildFile));
-  console.log('[build] xong →', path.relative(root, out));
+  buildStyles();
+  await buildScripts();
+  buildHtml();
+  console.log('[build] xong →', path.relative(root, out), Object.values(assetNames).filter((n) => n.endsWith('.js')).join(', '));
 }
 
 await buildAll();
 
 if (watch) {
   console.log('[build] đang theo dõi src/, styles/, index.html …');
-  const onChange = (file) => async () => {
-    try {
-      if (file && /\.tsx?$/.test(file)) await buildFile(file);
-      else buildStatic();
-      console.log('[build] cập nhật', file ? path.relative(root, file) : 'static');
-    } catch (e) {
-      console.error('[build] lỗi:', e.message);
-    }
+  let timer = null;
+  const rebuild = (what) => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        if (what === 'styles') buildStyles();
+        else await buildScripts();
+        buildHtml();
+        console.log('[build] cập nhật', what);
+      } catch (e) {
+        console.error('[build] lỗi:', e.message);
+      }
+    }, 120);
   };
-  fs.watch(path.join(root, 'src'), { recursive: true }, (_, name) => name && onChange(path.join(root, 'src', name))());
-  fs.watch(path.join(root, 'styles'), { recursive: true }, () => onChange(null)());
-  fs.watch(path.join(root, 'index.html'), () => onChange(null)());
-  fs.watch(path.join(root, 'admin.html'), () => onChange(null)());
+  fs.watch(path.join(root, 'src'), { recursive: true }, () => rebuild('src'));
+  fs.watch(path.join(root, 'styles'), { recursive: true }, () => rebuild('styles'));
+  fs.watch(path.join(root, 'index.html'), () => rebuild('html'));
+  fs.watch(path.join(root, 'admin.html'), () => rebuild('html'));
 }
