@@ -160,6 +160,44 @@ async function setDefault(env, user, id) {
   return json({ addresses: await listAddresses(env, user.id) });
 }
 
+// ------------------------------------------------------------------ ảnh đại diện
+// Trình duyệt cắt vuông + thu nhỏ (512px) rồi gửi lên; server vẫn kiểm tra chữ ký tệp thật, không tin Content-Type.
+const AVATAR_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+function sniffImage(bytes) {
+  const b = new Uint8Array(bytes.slice(0, 12));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return '';
+}
+
+async function uploadAvatar(request, env, user) {
+  const bucket = env.SHARED_STORAGE || env.STORAGE;
+  if (!bucket) return bad('Chưa cấu hình kho lưu trữ tệp', 503);
+  if (!(await checkRateLimit(request, 'avatar:' + user.id, 20, 86400))) return bad('Bạn đổi ảnh quá nhiều lần hôm nay, vui lòng thử lại sau', 429);
+  let form;
+  try { form = await request.formData(); } catch (_) { return bad('Dữ liệu tải lên không hợp lệ'); }
+  const file = form.get('file');
+  if (!file || typeof file === 'string') return bad('Vui lòng chọn ảnh');
+  const bytes = await file.arrayBuffer();
+  if (!bytes.byteLength) return bad('Tệp ảnh rỗng');
+  if (bytes.byteLength > AVATAR_MAX_BYTES) return bad('Ảnh vượt quá 2MB');
+  const type = sniffImage(bytes);
+  if (!type) return bad('Chỉ nhận ảnh JPG, PNG hoặc WEBP', 415);
+  const key = 'avatars/' + crypto.randomUUID() + '.' + AVATAR_TYPES[type];
+  await bucket.put(key, bytes, { httpMetadata: { contentType: type } });
+  const url = '/api/media/' + key;
+  await env.DB.prepare('UPDATE app_users SET avatar_url = ?, updated_at = ? WHERE id = ?').bind(url, Math.floor(Date.now() / 1000), user.id).run();
+  return json({ avatarUrl: url }, 201, { 'Cache-Control': 'no-store' });
+}
+
+async function removeAvatar(env, user) {
+  await env.DB.prepare('UPDATE app_users SET avatar_url = NULL, updated_at = ? WHERE id = ?').bind(Math.floor(Date.now() / 1000), user.id).run();
+  return json({ avatarUrl: '' }, 200, { 'Cache-Control': 'no-store' });
+}
+
 export async function handle(request, env, segments) {
   if (segments[0] !== 'account') return null;
   const { user, response } = await requireUser(request, env);
@@ -172,6 +210,10 @@ export async function handle(request, env, segments) {
     if (method === 'PUT') return updateProfile(request, env, user);
   }
   if (section === 'password' && !id && method === 'POST') return changePassword(request, env, user);
+  if (section === 'avatar' && !id) {
+    if (method === 'POST') return uploadAvatar(request, env, user);
+    if (method === 'DELETE') return removeAvatar(env, user);
+  }
   if (section === 'addresses') {
     if (!id && method === 'GET') return json({ addresses: await listAddresses(env, user.id) }, 200, { 'Cache-Control': 'no-store' });
     if (!id && method === 'POST') return addAddress(request, env, user);

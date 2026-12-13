@@ -750,3 +750,11 @@
 .cn-files .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--green-600, #2f7d32); cursor: pointer; display: inline-flex; gap: 4px; align-items: center; text-align: left; word-break: break-all; }
 .cn-files .link-btn:hover { text-decoration: underline; }
 .cn-status-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* Người đang đăng nhập (thanh trên cùng) — bấm để đổi ảnh đại diện */
+.adm-me { display: inline-flex; align-items: center; gap: 10px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; max-width: 240px; }
+.adm-me:hover { background: #f6f7f9; }
+.adm-me span { display: grid; line-height: 1.2; text-align: left; min-width: 0; }
+.adm-me b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-me small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) { .adm-me span { display: none; } .adm-me { padding: 3px; } }

@@ -251,7 +251,7 @@ export function bearer(request) {
 }
 
 const USER_COLUMNS =
-  'u.id, u.email, u.name, u.phone, u.role, u.status, u.ref_code, u.is_affiliate, u.tier, u.commission_rate, u.social, u.created_at';
+  'u.id, u.email, u.name, u.phone, u.role, u.status, u.ref_code, u.is_affiliate, u.tier, u.commission_rate, u.social, u.avatar_url, u.created_at';
 
 /**
  * Người dùng của request (dòng app_users + session_id, audience), hoặc null.

@@ -876,6 +876,11 @@ const EXTRA_MIGRATIONS = [
       );
       ${newModuleSeedSql('cong-no')}`,
   },
+  {
+    id: 64,
+    // v64 — Ảnh đại diện tài khoản: link nội bộ /api/media/avatars/<uuid>.<ext> (ảnh đã cắt vuông ở trình duyệt).
+    sql: `ALTER TABLE app_users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

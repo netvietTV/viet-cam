@@ -26,6 +26,7 @@ export function publicUser(user, access) {
     refCode: user.ref_code || '',
     tier: user.tier,
     commissionRate: user.commission_rate,
+    avatarUrl: user.avatar_url || '',
   };
 }
 

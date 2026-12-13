@@ -5,7 +5,8 @@ import { getSession, logout, subscribeSession } from '../features/auth/store.ts'
 import { cartCount, subscribeCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { api } from '../lib/api.ts';
-import { initials, navigate, refreshApp } from '../lib/format.ts';
+import { navigate, refreshApp } from '../lib/format.ts';
+import { UserAvatar } from './avatar.tsx';
 import { money } from '../lib/money.ts';
 import { BRAND } from '../lib/brand.ts';
 import { BrandLockup } from './brand-logo.tsx';
@@ -21,43 +22,84 @@ function navKey(path: string): string {
   return '';
 }
 
-function TopbarAuth() {
+/** Menu tài khoản trên header (cạnh giỏ hàng): avatar + tên, mở danh sách lối tắt. Chưa đăng nhập → nút Đăng nhập. */
+function AccountMenu({ path }: { path: string }) {
   const session = useStore(subscribeSession, getSession);
   const user = session.user;
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => setOpen(false), [path]);
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
-  const onLogout = (event: any) => {
-    event.preventDefault();
+  if (!user) {
+    return (
+      <a className="acct-btn" id="acct-login" href="/dang-nhap">
+        <span className="acct-ico"><Icon name="user" size={18} /></span>
+        <span className="acct-text"><small>Đăng nhập</small><b>Tài khoản</b></span>
+      </a>
+    );
+  }
+
+  const onLogout = () => {
+    setOpen(false);
     logout();
     toast('Đã đăng xuất', '');
     navigate('/');
   };
+  const first = (user.name || '').trim().split(/\s+/).pop() || user.name;
+  const links: { href: string; label: string; icon: string }[] = [
+    { href: '/tai-khoan', label: 'Tài khoản của tôi', icon: 'user-round' },
+    { href: '/don-hang', label: 'Đơn hàng của tôi', icon: 'package' },
+    { href: '/bao-gia', label: 'Báo giá của tôi', icon: 'file-text' },
+    { href: '/dang-ky-cong-no', label: 'Mua hàng công nợ', icon: 'wallet' },
+  ];
+  if (session.isAdmin || session.isStaff) links.push({ href: '/admin', label: 'Trang quản trị', icon: 'layout-dashboard' });
 
   return (
-    <div id="topbar-auth" className="topbar-user">
-      {user ? (
-        <>
-          <span className="avatar">{initials(user.name)}</span>
-          <a className="topbar-name" href="/tai-khoan" title={user.name}>{user.name}</a>
-          <span className="topbar-divider tb-opt"></span>
-          <a className="tb-opt" href="/don-hang">Đơn hàng</a>
-          {session.isAdmin || session.isStaff ? (
-            <>
-              <span className="topbar-divider tb-opt"></span>
-              <a className="tb-opt" href="/admin">Quản trị</a>
-            </>
-          ) : null}
-          <span className="topbar-divider"></span>
-          <a href="/" onClick={onLogout}>
-            Đăng xuất
+    <div className="acct" ref={ref} id="topbar-auth">
+      <button
+        type="button"
+        className="acct-btn"
+        id="acct-btn"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls="acct-menu"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <UserAvatar user={user} size={34} className="acct-av" />
+        <span className="acct-text"><small>Xin chào,</small><b title={user.name}>{first}</b></span>
+        <Icon name="chevron-down" size={15} className={'acct-caret' + (open ? ' up' : '')} />
+      </button>
+      <div className="acct-menu" id="acct-menu" hidden={!open}>
+        <a className="acct-head" href="/tai-khoan">
+          <UserAvatar user={user} size={42} />
+          <span><b>{user.name}</b><small>{user.email}</small></span>
+        </a>
+        {links.map((link) => (
+          <a key={link.href} href={link.href}>
+            <Icon name={link.icon} size={16} />
+            {link.label}
           </a>
-        </>
-      ) : (
-        <>
-          <a href="/dang-nhap">Đăng nhập</a>
-          <span className="topbar-divider"></span>
-          <a href="/dang-nhap">Đăng ký</a>
-        </>
-      )}
+        ))}
+        <button type="button" className="acct-out" id="acct-logout" onClick={onLogout}>
+          <Icon name="log-out" size={16} />
+          Đăng xuất
+        </button>
+      </div>
     </div>
   );
 }
@@ -420,41 +462,29 @@ export function Header({ path }: { path: string }) {
     <>
       <div className="topbar">
         <div className="container">
-          <ul className="topbar-links">
-            <li>
-              <a href="/yeu-cau-bao-gia">Mua sỉ – Báo giá</a>
-            </li>
-            <li>
-              <a href="/dang-ky-dai-ly">Đăng ký đại lý</a>
-            </li>
-            <li>
-              <a href="/affiliate">Kênh KOC &amp; Cộng tác viên</a>
-            </li>
-            <li>
-              <a href="/trang/ve-chung-toi">Về Việt Cam</a>
-            </li>
-            <li>
-              <a href="/trang/tro-giup">Trung tâm trợ giúp</a>
-            </li>
-            <li>
-              <a href="/trang/van-chuyen">Vận chuyển</a>
-            </li>
-          </ul>
-          <div className="topbar-right">
+          <div className="topbar-left">
             {BRAND.hotline ? (
               <a className="topbar-hot" href={'tel:' + BRAND.hotline.replace(/\s/g, '')}>
                 <Icon name="phone-call" size={13} />
-                <span className="text">{BRAND.hotline}</span>
+                <span>{'Hotline ' + BRAND.hotline}</span>
               </a>
             ) : (
               <a className="topbar-hot" href="/trang/lien-he">
                 <Icon name="mail" size={13} />
-                <span className="text">Liên hệ 8h–17h30</span>
+                <span>Liên hệ</span>
               </a>
             )}
-            <span className="topbar-divider"></span>
-            <TopbarAuth />
+            <a className="topbar-help" href="/trang/tro-giup">
+              <Icon name="circle-help" size={13} />
+              <span>Trợ giúp</span>
+            </a>
           </div>
+          <ul className="topbar-links">
+            <li><a href="/yeu-cau-bao-gia">Mua sỉ – Báo giá</a></li>
+            <li><a href="/dang-ky-dai-ly">Đăng ký đại lý</a></li>
+            <li className="tb-md"><a href="/affiliate">KOC &amp; Cộng tác viên</a></li>
+            <li className="tb-md"><a href="/trang/ve-chung-toi">Về Việt Cam</a></li>
+          </ul>
         </div>
       </div>
 
@@ -467,9 +497,7 @@ export function Header({ path }: { path: string }) {
           <SearchBox />
 
           <div className="header-actions">
-            <a className="icon-btn" href="/tai-khoan" aria-label="Tài khoản của tôi">
-              <Icon name="user" size={18} />
-            </a>
+            <AccountMenu path={path} />
             <CartButton />
           </div>
         </div>

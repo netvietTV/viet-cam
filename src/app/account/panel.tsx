@@ -10,6 +10,7 @@ import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate, initials, navigate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
+import { AvatarEditor, UserAvatar } from '../../components/avatar.tsx';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { PROVINCES } from '../../constants/index.ts';
 import {
@@ -639,6 +640,7 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
   const [tab, setTab] = React.useState<Tab>(readTab(initialTab));
   const { data, error, loading, reload } = useLoad<ProfileResponse>(() => fetchProfile(), []);
   const [local, setLocal] = React.useState<ProfileResponse | null>(null);
+  const [editAvatar, setEditAvatar] = React.useState(false);
   React.useEffect(() => { if (data) setLocal(data); }, [data]);
 
   const go = (next: Tab) => {
@@ -660,7 +662,10 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
       <div className="acc-layout">
         <aside className="acc-side">
           <div className="acc-user card pad">
-            <span className="review-avatar" style={{ width: 48, height: 48, fontSize: 17 }}>{initials(user.name)}</span>
+            <button type="button" className="acc-avatar-btn" id="acc-avatar" onClick={() => setEditAvatar(true)} aria-label="Đổi ảnh đại diện">
+              <UserAvatar user={user} size={52} />
+              <span className="acc-avatar-cam"><Icon name="camera" size={12} /></span>
+            </button>
             <div>
               <h1>{user.name}</h1>
               <p className="tiny muted">{user.email}</p>
@@ -703,6 +708,7 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
           ) : null}
         </main>
       </div>
+      {editAvatar ? <AvatarEditor user={user} onClose={() => setEditAvatar(false)} /> : null}
     </div>
   );
 }

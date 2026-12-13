@@ -4,6 +4,7 @@
 
 import { Icon } from '../components/icon.tsx';
 import { BrandMark } from '../components/brand-logo.tsx';
+import { AvatarEditor, UserAvatar } from '../components/avatar.tsx';
 import { logout } from '../features/auth/store.ts';
 import { BRAND } from '../lib/brand.ts';
 import { navigate } from '../lib/router.ts';
@@ -105,6 +106,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
   const currentKey = current.key;
   const readOnly = allowed && permissionOf(currentKey) === 'r';
   const roleLabel = getSession().roleLabel || '';
+  const [editAvatar, setEditAvatar] = React.useState(false);
 
   const onLogout = () => {
     logout();
@@ -169,6 +171,12 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
             <a className="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">
               <Icon name="external-link" size={14} /> Cửa hàng
             </a>
+            {user ? (
+              <button type="button" className="adm-me" id="adm-me" onClick={() => setEditAvatar(true)} title="Đổi ảnh đại diện">
+                <UserAvatar user={user} size={34} />
+                <span><b>{user.name}</b><small>{roleLabel || 'Quản trị'}</small></span>
+              </button>
+            ) : null}
           </div>
         </header>
 
@@ -189,6 +197,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           )}
         </div>
       </div>
+      {editAvatar && user ? <AvatarEditor user={user} onClose={() => setEditAvatar(false)} /> : null}
     </div>
   );
 }

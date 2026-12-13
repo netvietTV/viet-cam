@@ -128,6 +128,8 @@ export interface PublicUser {
   refCode: string;
   tier: string;
   commissionRate: number;
+  /** Ảnh đại diện (/api/media/avatars/…); rỗng = hiện chữ cái đầu tên. */
+  avatarUrl?: string;
 }
 
 /** Quyền theo phân hệ quản trị: 'r' = chỉ xem, 'w' = xem + thao tác. */
