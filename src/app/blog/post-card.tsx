@@ -9,13 +9,49 @@ export function postDate(seconds: number | null): string {
   return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+/**
+ * Ảnh bìa tự chọn cách hiển thị theo tỉ lệ thật của ảnh:
+ * - Ảnh chụp thật (đồng lúa, bữa cơm…) → phủ kín khung.
+ * - Ảnh sản phẩm nền trắng (túi gạo) → hiện trọn túi trên nền kem thương hiệu, nền trắng hoà vào nền.
+ */
+/** Ảnh sản phẩm chụp nền trắng: 4 góc ảnh gần như trắng. Ảnh chụp thật (đồng lúa, bữa cơm…) thì không. */
+function hasWhiteBackdrop(img: HTMLImageElement): boolean {
+  try {
+    const size = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, size, size);
+    const corners = [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]];
+    return corners.every(([x, y]) => {
+      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+      return r > 235 && g > 235 && b > 235;
+    });
+  } catch (error) {
+    return false; // ảnh khác tên miền không đọc được điểm ảnh → coi như ảnh chụp, phủ kín khung
+  }
+}
+
+export function CoverFrame({ src, alt, className, eager = false }: { src: string; alt: string; className: string; eager?: boolean }) {
+  const [mode, setMode] = React.useState<'' | 'photo' | 'product'>('');
+  const onLoad = (event: any) => {
+    const img = event.currentTarget as HTMLImageElement;
+    setMode(hasWhiteBackdrop(img) ? 'product' : 'photo');
+  };
+  return (
+    <div className={className + (mode ? ' is-' + mode : '')}>
+      <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} onLoad={onLoad} />
+    </div>
+  );
+}
+
 /** Ảnh đại diện; bài chưa có ảnh → khung màu thương hiệu kèm biểu tượng (không để ô trống). */
 export function PostCover({ post, eager = false }: { post: PostCard; eager?: boolean }) {
   if (post.cover) {
     return (
-      <div className="post-cover">
-        <img src={post.cover} alt={post.coverAlt || post.title} loading={eager ? 'eager' : 'lazy'} />
-      </div>
+      <CoverFrame className="post-cover" src={post.cover} alt={post.coverAlt || post.title} eager={eager} />
     );
   }
   return (

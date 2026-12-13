@@ -12,7 +12,7 @@ import { useSeo } from '../../lib/seo.ts';
 import { fetchPost } from '../../services/posts.ts';
 import { toast } from '../../features/toast/store.ts';
 import type { PageProps } from '../../types/index.ts';
-import { PostCardView, postDate } from './post-card.tsx';
+import { PostCardView, postDate, CoverFrame } from './post-card.tsx';
 
 function ShareBar({ title }: { title: string }) {
   const url = location.origin + location.pathname;
@@ -148,8 +148,8 @@ export default function BlogPostPage({ params }: PageProps) {
         </header>
 
         {post.cover ? (
-          <figure className="post-hero">
-            <img src={post.cover} alt={post.coverAlt || post.title} />
+          <figure className="post-hero-wrap">
+            <CoverFrame className="post-hero" src={post.cover} alt={post.coverAlt || post.title} eager />
           </figure>
         ) : null}
 

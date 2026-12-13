@@ -576,8 +576,19 @@ table.tbl tr:last-child td { border-bottom: 0; }
 .blog-cat:hover { color: var(--red); }
 .blog-meta { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
 
-.post-cover { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--bg); }
-.post-cover img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
+/* Ảnh bìa (xem CoverFrame): ảnh chụp thật phủ kín khung; ảnh sản phẩm nền trắng (túi gạo) hiện trọn
+   trên nền kem thương hiệu — mix-blend multiply để nền trắng của ảnh hoà vào nền. */
+.post-cover, .post-hero { position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(226, 35, 26, 0.07), transparent 38%),
+    radial-gradient(circle at 88% 85%, rgba(201, 151, 47, 0.16), transparent 42%),
+    linear-gradient(160deg, #fffaf0 0%, #f6ead3 100%);
+}
+.post-cover { aspect-ratio: 16 / 9; }
+.post-cover img, .post-hero img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
+.post-cover.is-product img, .post-hero.is-product img { object-fit: contain; mix-blend-mode: multiply; }
+.post-cover.is-product img { padding: 3% 0; transform: scale(1.08); }
+.post-card:hover .post-cover.is-product img, .blog-featured:hover .post-cover.is-product img { transform: scale(1.12); }
 .post-cover-empty {
   display: grid; place-items: center; color: rgba(255, 255, 255, 0.9);
   background: radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(135deg, #e2231a, #9e130e);
@@ -622,8 +633,16 @@ table.tbl tr:last-child td { border-bottom: 0; }
 .post-byline > * { display: inline-flex; align-items: center; gap: 6px; }
 .post-author { font-weight: 600; color: var(--ink); }
 .post-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
-.post-hero { max-width: 1040px; margin: 0 auto 28px; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); background: var(--bg); }
-.post-hero img { width: 100%; max-height: 560px; object-fit: cover; display: block; }
+.post-hero-wrap { max-width: 1040px; margin: 0 auto 28px; }
+.post-hero { aspect-ratio: 16 / 7; border-radius: 18px; box-shadow: var(--shadow); }
+.post-hero.is-product img { padding: 22px 0; }
+/* Dải hoa văn lúa nhẹ hai bên túi gạo cho khung bớt trống */
+.post-hero.is-product::before, .post-hero.is-product::after {
+  content: ''; position: absolute; top: 50%; width: 34%; aspect-ratio: 1; transform: translateY(-50%); z-index: -1; border-radius: 50%;
+  border: 1px dashed rgba(201, 151, 47, 0.35); box-shadow: 0 0 0 22px rgba(255, 255, 255, 0.35), 0 0 0 23px rgba(201, 151, 47, 0.18);
+}
+.post-hero.is-product::before { left: -9%; }
+.post-hero.is-product::after { right: -9%; }
 
 .post-share { display: inline-flex; align-items: center; gap: 6px; }
 .post-share span { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
@@ -710,7 +729,9 @@ table.tbl tr:last-child td { border-bottom: 0; }
   .blog-hero h1 { font-size: 24px; }
   .blog-grid { grid-template-columns: 1fr; gap: 16px; }
   .blog-search { width: 100%; }
-  .post-hero { border-radius: 12px; }
+  .post-hero { border-radius: 12px; aspect-ratio: 16 / 10; }
+  .post-hero.is-product { aspect-ratio: 4 / 3; }
+  .post-hero.is-product img { padding: 14px 0; }
 }
 
 /* ================================================================ trang thông tin (/trang/*) */
