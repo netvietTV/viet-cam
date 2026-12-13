@@ -80,6 +80,7 @@ export default function InsurancePosterPage() {
   const bagText = bags.map((kg) => kg + 'kg').join(' hoặc ');
   const all = program.benefitMode === 'all';
   const quality = program.qualityItems.length > 0;
+  const double = all && program.benefits.length >= 2;
 
   const downloadQr = () => {
     if (!qr) return;
@@ -125,14 +126,10 @@ export default function InsurancePosterPage() {
         <header className="bp-head">
           <h1 className="bp-title">
             <span className="bp-title-top">Mua gạo Việt Cam</span>
-            <span className="bp-ribbon">Tặng bảo hiểm</span>
+            <span className="bp-ribbon">{double ? 'Tặng bảo hiểm kép' : 'Tặng bảo hiểm'}</span>
           </h1>
           {quality ? (
-            <div className="bp-shield" aria-label={program.qualityTitle || 'Bảo hiểm chất lượng gạo'}>
-              <Icon name="wheat" size={22} />
-              <b>{program.qualityTitle || 'Bảo hiểm chất lượng gạo'}</b>
-              <Icon name="check" size={20} />
-            </div>
+            <QualityShield title={program.qualityTitle || 'Bảo hiểm chất lượng gạo'} />
           ) : null}
         </header>
 
@@ -154,7 +151,7 @@ export default function InsurancePosterPage() {
           {quality ? (
             <ul className="bp-quality">
               {program.qualityItems.map((item) => (
-                <li key={item}><span className="bp-check"><Icon name="check" size={14} /></span>{item}</li>
+                <li key={item}><span className="bp-check"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" /></svg></span><span>{item}</span></li>
               ))}
             </ul>
           ) : null}
@@ -248,6 +245,62 @@ export default function InsurancePosterPage() {
           <a href="/the-le-bao-hiem">Xem thể lệ đầy đủ <Icon name="arrow-right" size={14} /></a>
         </section>
       ) : null}
+    </div>
+  );
+}
+
+/** Huy hiệu khiên vàng "Bảo hiểm chất lượng gạo" — vẽ bằng SVG để in sắc nét. */
+function QualityShield({ title }: { title: string }) {
+  const leaves = (side: 1 | -1) =>
+    [0, 1, 2, 3, 4, 5].map((i) => {
+      const t = i / 5;
+      const x = 100 + side * (54 - t * 30);
+      const y = 150 + t * 46;
+      const rot = side * (-25 - t * 40);
+      return <ellipse key={side + '-' + i} cx={x} cy={y} rx="4.4" ry="9" transform={'rotate(' + rot + ' ' + x + ' ' + y + ')'} />;
+    });
+  const ear = (rot: number) => (
+    <g transform={'rotate(' + rot + ' 100 64)'}>
+      <path d="M100 64 V30" stroke="#8a5a00" strokeWidth="2" fill="none" />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <ellipse cx="95.5" cy={36 + i * 7} rx="3.2" ry="5.6" transform={'rotate(-28 95.5 ' + (36 + i * 7) + ')'} />
+          <ellipse cx="104.5" cy={36 + i * 7} rx="3.2" ry="5.6" transform={'rotate(28 104.5 ' + (36 + i * 7) + ')'} />
+        </g>
+      ))}
+      <ellipse cx="100" cy="28" rx="3" ry="5.4" />
+    </g>
+  );
+  return (
+    <div className="bp-shield" role="img" aria-label={title}>
+      <svg viewBox="0 0 200 240" aria-hidden="true">
+        <defs>
+          <linearGradient id="bps-rim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#fff3b0" />
+            <stop offset=".35" stopColor="#f5c542" />
+            <stop offset=".6" stopColor="#c8860d" />
+            <stop offset="1" stopColor="#ffe08a" />
+          </linearGradient>
+          <linearGradient id="bps-face" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fffbe8" />
+            <stop offset=".55" stopColor="#ffe9a6" />
+            <stop offset="1" stopColor="#f6c94c" />
+          </linearGradient>
+          <linearGradient id="bps-gold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#f7d36a" />
+            <stop offset="1" stopColor="#b97a06" />
+          </linearGradient>
+        </defs>
+        <path d="M100 4 L188 32 Q192 34 192 39 L192 118 Q192 188 100 236 Q8 188 8 118 L8 39 Q8 34 12 32 Z" fill="url(#bps-rim)" />
+        <path d="M100 18 L178 42 L178 118 Q178 178 100 220 Q22 178 22 118 L22 42 Z" fill="#b01217" />
+        <path d="M100 25 L171 47 L171 118 Q171 173 100 212 Q29 173 29 118 L29 47 Z" fill="url(#bps-face)" />
+        <path d="M100 25 L171 47 L171 80 Q100 100 29 80 L29 47 Z" fill="#fff" opacity=".35" />
+        <g fill="url(#bps-gold)">{leaves(1)}{leaves(-1)}</g>
+        <g fill="url(#bps-gold)">{ear(-24)}{ear(0)}{ear(24)}</g>
+        <circle cx="100" cy="190" r="14" fill="#b01217" />
+        <path d="M92.5 190 l5.5 5.5 l10 -11" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <b>{title}</b>
     </div>
   );
 }
