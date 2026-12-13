@@ -455,8 +455,6 @@ export interface InsuranceProgram {
   minBagKg: number;
   /** Các gói/quyền lợi hiển thị trên poster /bao-hiem. */
   benefits: ProgramBenefit[];
-  /** Mã chung in trên mọi bao bì (kích hoạt tại /kich-hoat?code=…). '' = chưa bật. */
-  activationCode: string;
   /** 'all' = mỗi suất hưởng tất cả quyền lợi (bảo hiểm kép); 'choose' = chọn 1. */
   benefitMode: 'all' | 'choose';
   qualityTitle: string;
@@ -672,13 +670,12 @@ export interface PublicProgram {
   qualityItems: string[];
   terms: string;
   endsAt: number | null;
+  /** Ảnh bao bì thật (sản phẩm đang bán, mỗi cỡ túi một ảnh) — chỉ có ở /insurance/program. */
+  bags?: { kg: number; name: string; image: string; href: string }[];
 }
 
-/** Tra mã: mã suất riêng (mode 'policy') hoặc mã chung in trên bao bì (mode 'packaging'). */
 export interface PublicPolicyResponse {
-  mode: 'policy' | 'packaging';
-  policy?: PublicPolicy;
-  program?: PublicProgram;
+  policy: PublicPolicy;
 }
 
 export interface MyPolicy {

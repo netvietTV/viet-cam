@@ -1,10 +1,9 @@
 // /kich-hoat — kích hoạt quyền lợi bảo hiểm.
 //
-// Hai loại mã:
-//  - Mã CHUNG in trên mọi bao bì (mode 'packaging'): bắt buộc đăng nhập; thông tin lấy từ tài khoản,
+//  - Không có ?code (khách mua ngoài, quét QR trên bao bì): bắt buộc đăng nhập; thông tin lấy từ tài khoản,
 //    khách bổ sung CCCD. Người được bảo hiểm là chủ tài khoản hoặc người thân. Mỗi CCCD tối đa
 //    1 suất đang hiệu lực (server kiểm tra).
-//  - Mã suất RIÊNG cấp theo đơn hàng web (mode 'policy'): như cũ, không cần đăng nhập.
+//  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -13,9 +12,8 @@ import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { activatePackaging, activatePolicy, fetchMyPolicies, lookupPolicy } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
-import { errorMessage } from '../../lib/api.ts';
+import { errorMessage, get } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { navigate } from '../../lib/router.ts';
 import { money } from '../../lib/money.ts';
 import type { PageProps } from '../../types/index.ts';
 import type { MyPolicy, PublicPolicy, PublicProgram } from '../../types/admin.ts';
@@ -80,8 +78,8 @@ function MyPolicyList({ policies }: { policies: MyPolicy[] }) {
   );
 }
 
-/** Mã chung trên bao bì: đăng nhập + CCCD. */
-function PackagingActivate({ code, program }: { code: string; program: PublicProgram }) {
+/** Mua ngoài: đăng nhập + CCCD. */
+function PackagingActivate({ program }: { program: PublicProgram }) {
   const session = useStore(subscribeSession, getSession);
   const user = session.user;
   const [mine, setMine] = React.useState<MyPolicy[]>([]);
@@ -132,7 +130,7 @@ function PackagingActivate({ code, program }: { code: string; program: PublicPro
     setBusy(true);
     try {
       const result = await activatePackaging({
-        code, relation, name: form.name.trim(), idNumber: digits, dob: form.dob, phone: form.phone.trim(), consent: true,
+        relation, name: form.name.trim(), idNumber: digits, dob: form.dob, phone: form.phone.trim(), consent: true,
       });
       setDone(result.policy);
       toast('Kích hoạt bảo hiểm thành công', 'ok');
@@ -146,14 +144,13 @@ function PackagingActivate({ code, program }: { code: string; program: PublicPro
     }
   };
 
-  const next = '/kich-hoat?code=' + encodeURIComponent(code);
+  const next = '/kich-hoat';
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <section className="card pad" style={{ display: 'grid', gap: 12 }}>
         <div>
-          <span className="chip chip-green"><Icon name="badge-check" size={13} /> Mã bao bì hợp lệ</span>
-          <h2 style={{ fontSize: 18, marginTop: 8 }}>{program.name}</h2>
+          <h2 style={{ fontSize: 18 }}>{program.name}</h2>
         </div>
         <BenefitList program={program} />
       </section>
@@ -312,23 +309,15 @@ function PolicyActivate({ token, initial }: { token: string; initial: PublicPoli
 
 export default function ActivatePage({ query }: PageProps) {
   const code = (query.code || '').trim();
-  const [input, setInput] = React.useState(code);
 
   React.useEffect(() => {
     document.title = 'Kích hoạt bảo hiểm — Việt Cam';
   }, []);
 
+  // Có ?code → mã suất riêng (QR cũ theo đơn web); không có → khai báo khi mua ngoài.
   const lookup = useLoad(async () => (code ? lookupPolicy({ token: code }) : null), [code]);
+  const program = useLoad(async () => (code ? null : get<{ program: PublicProgram | null }>('/insurance/program')), [code]);
 
-  const search = (event: any) => {
-    event.preventDefault();
-    const value = input.trim();
-    if (!value) return;
-    // Đổi URL để tra cứu lại (giữ được khi tải lại trang hoặc sau khi đăng nhập quay về).
-    navigate('/kich-hoat?code=' + encodeURIComponent(value));
-  };
-
-  const result = lookup.data;
   return (
     <div className="container page" style={{ maxWidth: 720 }}>
       <nav className="breadcrumb">
@@ -338,24 +327,28 @@ export default function ActivatePage({ query }: PageProps) {
         <div>
           <h1 style={{ fontSize: 22 }}>Kích hoạt bảo hiểm</h1>
           <p className="tiny muted" style={{ marginTop: 4 }}>
-            Quét mã QR trên bao bì gạo Việt Cam, hoặc nhập mã in trên bao bì để khai báo người được bảo hiểm.
+            {code
+              ? 'Tra cứu và khai báo người được bảo hiểm cho suất của bạn.'
+              : 'Dành cho khách mua gạo Việt Cam tại cửa hàng, đại lý. Mua trên website thì bảo hiểm tự có hiệu lực khi đơn được xác nhận — xem tại trang đơn hàng.'}
           </p>
         </div>
 
-        {!result || result.mode !== 'packaging' ? (
-          <form className="card pad" onSubmit={search} style={{ display: 'grid', gap: 8 }} id="ka-search">
-            <label htmlFor="activate-code" style={{ fontWeight: 600 }}>Mã kích hoạt in trên bao bì</label>
-            <div className="row" style={{ gap: 8 }}>
-              <input className="input" id="activate-code" value={input} placeholder="Nhập mã in trên bao bì" autoCapitalize="characters" onChange={(e: any) => setInput(e.target.value)} />
-              <button className="btn" type="submit" id="activate-search"><Icon name="search" size={15} /> Tiếp tục</button>
-            </div>
-          </form>
-        ) : null}
-
-        {code && lookup.loading && !result ? <LoadingRow text="Đang kiểm tra mã…" /> : null}
-        {code && lookup.error ? <div className="form-error" id="activate-error">{lookup.error}</div> : null}
-        {result && result.mode === 'packaging' && result.program ? <PackagingActivate code={code} program={result.program} /> : null}
-        {result && result.mode !== 'packaging' && result.policy ? <PolicyActivate key={code} token={code} initial={result.policy} /> : null}
+        {code ? (
+          <>
+            {lookup.loading && !lookup.data ? <LoadingRow text="Đang tra cứu suất bảo hiểm…" /> : null}
+            {lookup.error ? <div className="form-error" id="activate-error">{lookup.error}</div> : null}
+            {lookup.data ? <PolicyActivate key={code} token={code} initial={lookup.data.policy} /> : null}
+          </>
+        ) : (
+          <>
+            {program.loading && !program.data ? <LoadingRow text="Đang tải chương trình…" /> : null}
+            {program.error ? <div className="form-error">{program.error}</div> : null}
+            {program.data && !program.data.program ? (
+              <div className="notice" id="ka-paused">Chương trình tặng bảo hiểm hiện đang tạm dừng. Vui lòng quay lại sau.</div>
+            ) : null}
+            {program.data && program.data.program ? <PackagingActivate program={program.data.program} /> : null}
+          </>
+        )}
       </div>
     </div>
   );

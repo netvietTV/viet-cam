@@ -1,10 +1,10 @@
-// /bao-hiem — Trang giới thiệu chương trình "Mua gạo Việt Cam tặng bảo hiểm kép".
+// /bao-hiem — Trang giới thiệu chương trình "Mua gạo Việt Cam tặng bảo hiểm", hiển thị TOÀN MÀN HÌNH
+// (layout.tsx bỏ header/footer cho đường dẫn này).
 //
-// Dựng hoàn toàn bằng HTML/CSS (không dùng ảnh): túi gạo, hoa giấy, ruy băng là CSS; biểu tượng là
-// SVG vector (lucide); mã QR sinh bằng code (qrcode-generator) trỏ về chính trang này. Nội dung
-// (quyền lợi MIC/Bảo Minh, bảo hiểm chất lượng gạo, thời hạn, điều kiện kg) đọc từ chương trình đang chạy —
-// sửa ở /admin/chuong-trinh. Kích hoạt: /kich-hoat (mã in trên bao bì + đăng nhập + CCCD).
-// In được khổ A4 (nút "In poster") để dán tại cửa hàng / đại lý.
+// Ảnh bao bì là ảnh THẬT của sản phẩm đang bán (API /insurance/program → bags, mỗi cỡ túi một ảnh);
+// chưa có ảnh thì dùng túi vẽ bằng CSS. Nội dung (quyền lợi MIC/Bảo Minh, bảo hiểm chất lượng gạo, thời hạn,
+// điều kiện kg) đọc từ chương trình đang chạy — sửa ở /admin/chuong-trinh. Kích hoạt: /kich-hoat
+// (đăng nhập + CCCD). Mã QR (chỉ hiện khi in) trỏ về trang này. In được khổ A4 để dán tại cửa hàng / đại lý.
 
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -50,7 +50,7 @@ export default function InsurancePosterPage() {
   const pageUrl = location.origin + '/bao-hiem';
 
   React.useEffect(() => {
-    document.title = 'Mua gạo Việt Cam tặng bảo hiểm kép — ' + BRAND.name;
+    document.title = 'Mua gạo Việt Cam tặng bảo hiểm — ' + BRAND.name;
     let alive = true;
     loadQrLib()
       .then(() => {
@@ -75,10 +75,10 @@ export default function InsurancePosterPage() {
     );
   }
 
-  const bags = BAG_SIZES.filter((kg) => kg >= (program.minBagKg || 0));
+  const photos = program.bags || [];
+  const bags = photos.length ? photos.map((b) => b.kg) : BAG_SIZES.filter((kg) => kg >= (program.minBagKg || 0));
   const bagText = bags.map((kg) => kg + 'kg').join(' hoặc ');
   const all = program.benefitMode === 'all';
-  const double = all && program.benefits.length === 2;
   const quality = program.qualityItems.length > 0;
 
   const downloadQr = () => {
@@ -104,25 +104,20 @@ export default function InsurancePosterPage() {
   };
 
   return (
-    <div className="container page bp-page">
-      <div className="ip-toolbar no-print">
-        <a className="btn btn-sm" href="/kich-hoat" id="bp-activate-top">
-          <Icon name="badge-check" size={15} /> Kích hoạt bảo hiểm
+    <div className="bp-page">
+      <nav className="bp-top no-print" aria-label="Việt Cam">
+        <a className="bp-home" href="/" aria-label="Về trang chủ Việt Cam">
+          <img src="/images/logo.png" alt="" width={32} height={32} />
+          <b>VIỆT CAM</b>
         </a>
-        <a className="btn btn-ghost btn-sm" href="/the-le-bao-hiem">
-          <Icon name="file-text" size={15} /> Thể lệ đầy đủ
-        </a>
-        <span className="ip-toolbar-gap" />
-        <button className="btn btn-ghost btn-sm" type="button" onClick={copyLink}>
-          <Icon name="link" size={15} /> Chép link
-        </button>
-        <button className="btn btn-ghost btn-sm" type="button" id="ip-download-qr" disabled={!qr} onClick={downloadQr}>
-          <Icon name="qr-code" size={15} /> Tải mã QR
-        </button>
-        <button className="btn btn-ghost btn-sm" type="button" id="ip-print" onClick={() => window.print()}>
-          <Icon name="printer" size={15} /> In poster
-        </button>
-      </div>
+        <div className="bp-tools">
+          <a className="bp-tool strong" href="/kich-hoat" id="bp-activate-top"><Icon name="badge-check" size={15} /> <span>Kích hoạt</span></a>
+          <a className="bp-tool" href="/the-le-bao-hiem"><Icon name="file-text" size={15} /> <span>Thể lệ</span></a>
+          <button className="bp-tool" type="button" onClick={copyLink} aria-label="Chép link"><Icon name="link" size={15} /></button>
+          <button className="bp-tool" type="button" id="ip-download-qr" disabled={!qr} onClick={downloadQr} aria-label="Tải mã QR"><Icon name="qr-code" size={15} /></button>
+          <button className="bp-tool" type="button" id="ip-print" onClick={() => window.print()} aria-label="In poster"><Icon name="printer" size={15} /></button>
+        </div>
+      </nav>
 
       <article className="bp-poster" id="ip-poster">
         <span className="bp-rays" aria-hidden="true" />
@@ -130,7 +125,7 @@ export default function InsurancePosterPage() {
         <header className="bp-head">
           <h1 className="bp-title">
             <span className="bp-title-top">Mua gạo Việt Cam</span>
-            <span className="bp-ribbon">{double ? 'Tặng bảo hiểm kép' : 'Tặng bảo hiểm'}</span>
+            <span className="bp-ribbon">Tặng bảo hiểm</span>
           </h1>
           {quality ? (
             <div className="bp-shield" aria-label={program.qualityTitle || 'Bảo hiểm chất lượng gạo'}>
@@ -142,9 +137,20 @@ export default function InsurancePosterPage() {
         </header>
 
         <section className={'bp-intro' + (quality ? '' : ' solo')}>
-          <div className="bp-bags">
-            {bags.map((kg, index) => <RiceBag key={kg} kg={kg} big={index === bags.length - 1} />)}
-          </div>
+          {photos.length ? (
+            <div className="bp-photos">
+              {photos.map((bag, index) => (
+                <a key={bag.kg} className={'bp-photo' + (index === photos.length - 1 ? ' big' : '')} href={bag.href}>
+                  <img src={bag.image} alt={bag.name} loading={index ? 'lazy' : 'eager'} />
+                  <span className="bp-photo-kg">{bag.kg}kg</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div className="bp-bags">
+              {bags.map((kg, index) => <RiceBag key={kg} kg={kg} big={index === bags.length - 1} />)}
+            </div>
+          )}
           {quality ? (
             <ul className="bp-quality">
               {program.qualityItems.map((item) => (
@@ -210,7 +216,7 @@ export default function InsurancePosterPage() {
             <div className="bp-way">
               <span className="bp-way-tag"><Icon name="store" size={16} /> Mua tại cửa hàng, đại lý</span>
               <ol className="bp-steps">
-                <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc nhập mã tại <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
+                <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc vào <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
                 <li><span>2</span><div>Đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
                 <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
               </ol>

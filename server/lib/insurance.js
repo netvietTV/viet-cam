@@ -176,15 +176,10 @@ export function maskName(name) {
     .join(' ');
 }
 
-// ------------------------------------------------------------ mã kích hoạt chung trên bao bì
+// ------------------------------------------------------------ tự kích hoạt khi mua ngoài (cửa hàng / đại lý)
 
 /** Phiên bản nội dung đồng ý chia sẻ thông tin — đổi khi sửa câu chữ đồng ý trên trang kích hoạt. */
 export const CONSENT_VERSION = 'bh-2026-12';
-
-/** Mã in trên bao bì: chữ + số, 4–24 ký tự, không phân biệt hoa thường. */
-export function normalizeActivationCode(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
-}
 
 /** Số CCCD / mã định danh cá nhân: đúng 12 chữ số (bỏ khoảng trắng, dấu chấm). Sai → ''. */
 export function normalizeCccd(value) {
@@ -202,15 +197,6 @@ export async function cccdHash(digits) {
 export function maskCccd(value) {
   const v = String(value || '');
   return v.length >= 8 ? v.slice(0, 4) + '****' + v.slice(-4) : v ? '****' : '';
-}
-
-/** Chương trình ĐANG CHẠY có mã kích hoạt khớp mã khách nhập (null nếu không khớp). */
-export async function programByActivationCode(env, code) {
-  const key = normalizeActivationCode(code);
-  if (key.length < 4) return null;
-  return env.DB.prepare(
-    "SELECT * FROM insurance_programs WHERE UPPER(activation_code) = ? AND status = 'active' LIMIT 1",
-  ).bind(key).first();
 }
 
 /** Danh sách cam kết của bảo hiểm chất lượng gạo (JSON mảng chuỗi) → tối đa 6 dòng đã làm sạch. */

@@ -1009,20 +1009,16 @@ const EXTRA_MIGRATIONS = [
   },
   {
     id: 67,
-    // v67 — Bảo hiểm kép + mã kích hoạt chung in trên bao bì.
-    //  - insurance_programs.activation_code: MỘT mã in trên mọi bao bì (mua ở cửa hàng/đại lý vẫn kích hoạt được).
+    // v67 — Bảo hiểm kép + kích hoạt khi mua ngoài (cửa hàng/đại lý): QR trên bao bì → /kich-hoat → đăng nhập + CCCD.
     //  - benefit_mode: 'all' = mỗi suất hưởng TẤT CẢ quyền lợi (MIC + Bảo Minh); 'choose' = chọn 1.
     //  - quality_title / quality_items: bảo hiểm chất lượng gạo (tự động theo lô, khách không kích hoạt).
-    //  - insurance_policies.source: 'order' (cấp theo đơn web, mỗi túi 1 suất) | 'packaging' (kích hoạt bằng mã chung).
-    //  - id_hash: SHA-256 của số CCCD đã chuẩn hoá — để giới hạn MỖI CCCD TỐI ĐA 1 SUẤT ĐANG HIỆU LỰC khi dùng mã chung.
+    //  - insurance_policies.source: 'order' (cấp theo đơn web, mỗi túi 1 suất) | 'packaging' (tự kích hoạt khi mua ngoài).
+    //  - id_hash: SHA-256 của số CCCD đã chuẩn hoá — để giới hạn MỖI CCCD TỐI ĐA 1 SUẤT ĐANG HIỆU LỰC khi tự kích hoạt.
     //    Chỉ mục duy nhất một phần chặn hai lần kích hoạt đồng thời cho cùng một CCCD.
     //  - consent_*: bằng chứng khách đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.
-    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS activation_code TEXT;
-      ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS benefit_mode TEXT NOT NULL DEFAULT 'all';
+    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS benefit_mode TEXT NOT NULL DEFAULT 'all';
       ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS quality_title TEXT;
       ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS quality_items TEXT;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_programs_activation_code ON insurance_programs (UPPER(activation_code))
-        WHERE activation_code IS NOT NULL AND activation_code <> '';
       ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'order';
       ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS user_id TEXT;
       ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS beneficiary_relation TEXT;

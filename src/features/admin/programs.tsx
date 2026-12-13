@@ -93,7 +93,6 @@ function ProgramForm({
     minBags: program ? String(program.minBags) : '1',
     minBagKg: program ? String(program.minBagKg || 0) : '0',
     terms: program ? program.terms : '',
-    activationCode: program ? program.activationCode || '' : '',
     benefitMode: program ? program.benefitMode || 'all' : 'all',
     qualityTitle: program ? program.qualityTitle || '' : 'Bảo hiểm chất lượng gạo',
     qualityItems: program ? (program.qualityItems || []).join('\n') : '',
@@ -125,7 +124,6 @@ function ProgramForm({
       minBags: Number(form.minBags),
       minBagKg: Number(form.minBagKg) || 0,
       terms: form.terms.trim(),
-      activationCode: form.activationCode.trim().toUpperCase(),
       benefitMode: form.benefitMode,
       qualityTitle: form.qualityTitle.trim(),
       qualityItems: form.qualityItems.split('\n').map((line) => line.trim()).filter(Boolean),
@@ -230,14 +228,6 @@ function ProgramForm({
         </select>
       </div>
       <BenefitsEditor rows={benefits} onChange={setBenefits} />
-      <div className="field">
-        <label htmlFor="pg-actcode">Mã kích hoạt in trên bao bì</label>
-        <input className="input" id="pg-actcode" placeholder="VD: VIETCAM2026" maxLength={24} {...field('activationCode')} />
-        <div className="tiny muted">
-          Một mã chung in trên mọi bao bì (4–24 ký tự: chữ, số, dấu -). Khách quét QR trên bao bì hoặc nhập mã tại
-          /kich-hoat, đăng nhập và khai CCCD. Mỗi CCCD tối đa 1 suất đang hiệu lực. Để trống = tắt kích hoạt bằng mã bao bì.
-        </div>
-      </div>
       <div className="grid-2">
         <div className="field">
           <label htmlFor="pg-qtitle">Bảo hiểm chất lượng gạo — tiêu đề</label>
@@ -260,26 +250,23 @@ function ProgramForm({
   );
 }
 
-/** Mã chung in trên bao bì: link + QR để gửi nhà in. */
+/** QR in trên bao bì: trỏ /kich-hoat (khách mua ngoài đăng nhập + khai CCCD). Link + QR để gửi nhà in. */
 function PackagingCode({ program }: { program: InsuranceProgram }) {
   const [svg, setSvg] = React.useState('');
-  const link = location.origin + '/kich-hoat?code=' + encodeURIComponent(program.activationCode);
+  const link = location.origin + '/kich-hoat';
   React.useEffect(() => {
-    if (!program.activationCode) return;
     let alive = true;
     loadQrLib().then(() => { if (alive) setSvg(qrSvg(link, 6, 2)); }).catch(() => null);
     return () => { alive = false; };
-  }, [link, program.activationCode]);
-  if (!program.activationCode) {
-    return <div className="adm-note">Chưa có mã kích hoạt in trên bao bì — bấm "Sửa" để đặt mã.</div>;
-  }
+  }, [link]);
+  if (program.status !== 'active') return null;
   const download = () => {
     if (!svg) return;
     const blob = new Blob([svg.includes('xmlns=') ? svg : svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')], { type: 'image/svg+xml' });
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = href;
-    a.download = 'qr-bao-bi-' + program.activationCode + '.svg';
+    a.download = 'qr-bao-bi-kich-hoat-bao-hiem.svg';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -289,7 +276,7 @@ function PackagingCode({ program }: { program: InsuranceProgram }) {
     <div className="pg-pack">
       {svg ? <div className="pg-pack-qr" dangerouslySetInnerHTML={{ __html: svg }} /> : null}
       <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-        <b>{'Mã in trên bao bì: ' + program.activationCode}</b>
+        <b>QR in trên bao bì (khách mua ngoài kích hoạt)</b>
         <span className="tiny muted" style={{ wordBreak: 'break-all' }}>{link}</span>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
           <button className="btn btn-ghost btn-sm" type="button" disabled={!svg} onClick={download}>

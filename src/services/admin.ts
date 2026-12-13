@@ -456,16 +456,15 @@ export const activatePolicy = (body: {
   phone?: string;
 }): Promise<ActivateResponse> => post<ActivateResponse>('/insurance/activate', body);
 
-/** Kích hoạt bằng mã chung in trên bao bì (cần đăng nhập). */
+/** Tự kích hoạt khi mua ngoài — quét QR trên bao bì (cần đăng nhập). */
 export const activatePackaging = (body: {
-  code: string;
   relation: 'self' | 'relative';
   name: string;
   idNumber: string;
   dob: string;
   phone: string;
   consent: boolean;
-}): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', body);
+}): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', { ...body, mode: 'packaging' });
 
 export const fetchMyPolicies = (): Promise<MyPoliciesResponse> => get<MyPoliciesResponse>('/insurance/mine');
 

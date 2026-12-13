@@ -3,7 +3,7 @@
 
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import {
-  maskName, activeProgram, parseBenefits, parseQualityItems, programByActivationCode, normalizeCccd, cccdHash,
+  maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
@@ -40,12 +40,9 @@ function publicView(row) {
 async function lookup(request, env, url) {
   const key = identifier(url);
   if (!key) return bad('Thiếu mã suất bảo hiểm');
-  // Mã chung in trên bao bì → khách khai báo người được bảo hiểm (cần đăng nhập).
-  const program = await programByActivationCode(env, key);
-  if (program) return json({ mode: 'packaging', program: programView(program) });
   const row = await env.DB.prepare(FIND_POLICY).bind(key, key.toUpperCase()).first();
   if (!row) return bad('Không tìm thấy suất bảo hiểm này', 404);
-  return json({ mode: 'policy', policy: publicView(row) });
+  return json({ policy: publicView(row) });
 }
 
 async function activate(request, env) {
@@ -56,10 +53,14 @@ async function activate(request, env) {
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
 
+  // Mua ngoài (quét QR trên bao bì): không có mã suất → khai người được bảo hiểm cho chương trình đang chạy.
+  if (body.mode === 'packaging') {
+    const program = await activeProgram(env);
+    if (!program) return bad('Chương trình tặng bảo hiểm đang tạm dừng', 409);
+    return activatePackaging(request, env, program, body);
+  }
   const key = cleanText(body.token, 80) || cleanText(body.code, 40).toUpperCase();
   if (!key) return bad('Thiếu mã suất bảo hiểm');
-  const program = await programByActivationCode(env, key);
-  if (program) return activatePackaging(request, env, program, body);
   const name = cleanText(body.name, 120);
   if (name.length < 2) return bad('Vui lòng nhập họ tên người được bảo hiểm');
 
@@ -94,7 +95,7 @@ async function activate(request, env) {
   return json({ ok: true, alreadyActivated: false, policy: publicView(updated) });
 }
 
-/** Thông tin công khai của chương trình. KHÔNG trả mã kích hoạt in trên bao bì (chỉ người có bao bì mới biết). */
+/** Thông tin công khai của chương trình (không có hạn mức, ngân sách, phí). */
 function programView(program) {
   const benefits = parseBenefits(program.benefits);
   return {
@@ -115,10 +116,33 @@ function programView(program) {
   };
 }
 
+/**
+ * Ảnh bao bì thật cho trang /bao-hiem: mỗi cỡ túi đạt điều kiện kg lấy 1 sản phẩm đang bán có ảnh
+ * (bán chạy nhất). Đổi ảnh sản phẩm trong Admin → poster đổi theo, không ghi cứng ảnh trong code.
+ */
+async function programBags(env, minBagKg) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, name, weight_kg, thumb FROM products
+     WHERE active = 1 AND weight_kg > 0 AND weight_kg >= ? AND thumb IS NOT NULL AND thumb <> ''
+     ORDER BY weight_kg ASC, sold DESC LIMIT 60`,
+  ).bind(Number(minBagKg) || 0).all();
+  const seen = new Set();
+  const bags = [];
+  for (const row of results || []) {
+    const kg = Number(row.weight_kg);
+    if (seen.has(kg)) continue;
+    seen.add(kg);
+    bags.push({ kg, name: row.name, image: row.thumb, href: '/san-pham/' + row.id });
+    if (bags.length >= 3) break;
+  }
+  return bags;
+}
+
 async function publicProgram(env) {
   const program = await activeProgram(env);
   if (!program) return json({ program: null });
-  return json({ program: programView(program) });
+  const bags = await programBags(env, program.min_bag_kg).catch(() => []);
+  return json({ program: { ...programView(program), bags } });
 }
 
 function vnDate(seconds) {
@@ -141,7 +165,7 @@ function mineView(row) {
 }
 
 /**
- * Kích hoạt bằng MÃ CHUNG in trên bao bì.
+ * Tự kích hoạt khi mua ngoài (cửa hàng / đại lý): quét QR trên bao bì → /kich-hoat.
  * Bắt buộc đăng nhập; người được bảo hiểm là chủ tài khoản hoặc người thân (khai CCCD 12 số).
  * Giới hạn: mỗi CCCD tối đa 1 suất đang hiệu lực — kiểm tra trước, và chỉ mục duy nhất một phần
  * (idx_policies_pkg_active) chặn hai lần kích hoạt đồng thời. Hạn mức / ngân sách chương trình được
