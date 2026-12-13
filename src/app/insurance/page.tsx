@@ -196,22 +196,31 @@ export default function InsurancePosterPage() {
         </section>
 
         <section className="bp-activate">
-          <h2 className="bp-pill">Khai báo &amp; kích hoạt</h2>
-          <p className="bp-activate-sub">Nhập thông tin người được bảo hiểm</p>
-          <div className="bp-activate-body">
-            <div className="bp-qr">
-              {qr ? <div className="bp-qr-svg" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="ip-qr-wait">Đang tạo mã QR…</div>}
-              <span>Quét mã để xem chi tiết &amp; thể lệ</span>
+          <h2 className="bp-pill">Cách nhận bảo hiểm</h2>
+          <div className="bp-ways">
+            <div className="bp-way">
+              <span className="bp-way-tag"><Icon name="globe" size={16} /> Mua trên website</span>
+              <ol className="bp-steps">
+                <li><span>1</span><div>Đặt mua gạo tại <b>{location.host}</b></div></li>
+                <li><span>2</span><div>Bảo hiểm <b>tự có hiệu lực</b> khi Việt Cam xác nhận đơn</div></li>
+                <li><span>3</span><div>Bổ sung <b>CCCD</b> người được bảo hiểm tại trang đơn hàng</div></li>
+              </ol>
+              <a className="bp-cta no-print" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
             </div>
-            <ol className="bp-steps">
-              <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc truy cập <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
-              <li><span>2</span><div>Đăng nhập, nhập thông tin và <b>CCCD</b> người được bảo hiểm</div></li>
-              <li><span>3</span><div>Xác nhận để <b>kích hoạt</b> bảo hiểm</div></li>
-            </ol>
+            <div className="bp-way">
+              <span className="bp-way-tag"><Icon name="store" size={16} /> Mua tại cửa hàng, đại lý</span>
+              <ol className="bp-steps">
+                <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc nhập mã tại <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
+                <li><span>2</span><div>Đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
+                <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
+              </ol>
+              <a className="bp-cta alt no-print" href="/kich-hoat">Kích hoạt bảo hiểm</a>
+            </div>
           </div>
-          <div className="bp-ctas">
-            <a className="bp-cta" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
-            <a className="bp-cta alt no-print" href="/kich-hoat">Kích hoạt bảo hiểm</a>
+          {/* Mã QR chỉ có ích trên poster in dán tại cửa hàng (dẫn về trang này); xem trên web thì ẩn. */}
+          <div className="bp-print-qr">
+            {qr ? <div className="bp-qr-svg" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
+            <span>Quét mã để xem chi tiết &amp; thể lệ chương trình</span>
           </div>
         </section>
 
