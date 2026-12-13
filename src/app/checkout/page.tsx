@@ -6,6 +6,7 @@ import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { getRef } from '../../features/affiliate/ref.ts';
 import { toast } from '../../features/toast/store.ts';
 import { checkVoucher, createOrder } from '../../services/orders.ts';
+import { useQuote } from '../../features/pricing/hooks.ts';
 import { errorMessage } from '../../lib/api.ts';
 import {
   EXPRESS_SHIPPING_FEE,
@@ -29,6 +30,13 @@ export default function CheckoutPage() {
   // Snapshot the cart once: placing the order clears the store, and re-reading it on every
   // render would flash the empty-cart screen before navigation happens.
   const [items] = React.useState(() => getCart());
+  // Giá hiển thị lấy từ server (giá sỉ / giá riêng cho khách đối tác); khi đặt hàng server tính lại.
+  const quote = useQuote(items);
+  const unitOf = (id: string, fallback: number) => {
+    const line = quote ? quote.lines.find((l) => l.id === id) : undefined;
+    return line ? line.unitPrice : fallback;
+  };
+  const partnerOrder = !!(quote && quote.hasPartnerPrice);
   React.useEffect(() => {
     trackBeginCheckout(items.map((item) => ({ item_id: item.id, item_name: item.name, price: item.price, quantity: item.qty })));
   }, []);
@@ -125,9 +133,9 @@ export default function CheckoutPage() {
     );
   }
 
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const subtotal = items.reduce((sum, item) => sum + unitOf(item.id, item.price) * item.qty, 0);
   const shippingFee = shipping === 'express' ? EXPRESS_SHIPPING_FEE : subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-  const total = Math.max(0, subtotal + shippingFee - discount);
+  const total = Math.max(0, subtotal + shippingFee - (partnerOrder ? 0 : discount));
 
   const field = (key: keyof typeof form) => ({
     value: form[key],
@@ -191,7 +199,7 @@ export default function CheckoutPage() {
         note: form.note.trim(),
         shipping,
         payment,
-        voucher: voucherCode,
+        voucher: partnerOrder ? '' : voucherCode,
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
       });
@@ -371,13 +379,18 @@ export default function CheckoutPage() {
                 <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
                 <div>
                   <div className="nm">{item.name}</div>
-                  <div className="tiny muted">{'SL: ' + item.qty}</div>
+                  <div className="tiny muted">{'SL: ' + item.qty + ' · ' + money(unitOf(item.id, item.price)) + '/túi'}</div>
                 </div>
-                <div className="bold">{money(item.price * item.qty)}</div>
+                <div className="bold">{money(unitOf(item.id, item.price) * item.qty)}</div>
               </div>
             ))}
           </div>
 
+          {partnerOrder ? (
+            <p className="tiny muted" id="partner-price-note">
+              Đơn hàng áp dụng giá sỉ / giá riêng của tài khoản — không dùng kèm mã giảm giá.
+            </p>
+          ) : (
           <div className="field">
             <label htmlFor="ck-voucher">Mã giảm giá</label>
             <div className="row" style={{ gap: 8 }}>
@@ -397,6 +410,7 @@ export default function CheckoutPage() {
               {voucherMessage}
             </div>
           </div>
+          )}
 
           <div className="summary-row">
             <span>Tạm tính</span>
@@ -406,7 +420,7 @@ export default function CheckoutPage() {
             <span>Phí vận chuyển</span>
             <b id="sum-ship">{shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
           </div>
-          <div className="summary-row" id="discount-row" style={{ display: discount ? 'flex' : 'none', color: '#0c7a37' }}>
+          <div className="summary-row" id="discount-row" style={{ display: discount && !partnerOrder ? 'flex' : 'none', color: '#0c7a37' }}>
             <span>Giảm giá</span>
             <b id="sum-discount">{'-' + money(discount)}</b>
           </div>

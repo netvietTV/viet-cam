@@ -1,14 +1,18 @@
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { useStore } from '../../hooks/use-store.ts';
-import { getCart, removeItem, setQty, subscribeCart } from '../../features/cart/store.ts';
+import { getCart, getCartMaxQty, removeItem, setQty, subscribeCart } from '../../features/cart/store.ts';
+import { useQuote } from '../../features/pricing/hooks.ts';
+import type { QuoteLine } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
 import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import type { CartItem } from '../../types/index.ts';
 
-function CartRow({ item }: { item: CartItem }) {
+function CartRow({ item, line }: { item: CartItem; line?: QuoteLine }) {
+  const unit = line ? line.unitPrice : item.price;
+  const partnerPrice = line && (line.source === 'price_list' || line.source === 'customer');
   const href = '/san-pham/' + encodeURIComponent(item.id);
   return (
     <div className="cart-row" data-id={item.id}>
@@ -21,9 +25,10 @@ function CartRow({ item }: { item: CartItem }) {
         </a>
         <div className="row" style={{ marginTop: 6, gap: 10 }}>
           <span className="price" style={{ fontSize: 15 }}>
-            {money(item.price)}
+            {money(unit)}
           </span>
-          <span className="chip chip-green">Chính hãng</span>
+          {partnerPrice && line && line.retailPrice > unit ? <span className="price-old">{money(line.retailPrice)}</span> : null}
+          {partnerPrice && line ? <span className="cart-src">{line.sourceLabel}</span> : <span className="chip chip-green">Chính hãng</span>}
         </div>
       </div>
       <div className="cart-line-right" style={{ display: 'grid', gap: 8, justifyItems: 'end' }}>
@@ -45,7 +50,7 @@ function CartRow({ item }: { item: CartItem }) {
           <input
             type="number"
             min={1}
-            max={99}
+            max={getCartMaxQty()}
             value={item.qty}
             data-qty-input
             aria-label="Số lượng"
@@ -55,7 +60,7 @@ function CartRow({ item }: { item: CartItem }) {
             +
           </button>
         </div>
-        <div className="bold line-total">{money(item.price * item.qty)}</div>
+        <div className="bold line-total">{money(unit * item.qty)}</div>
       </div>
     </div>
   );
@@ -63,6 +68,8 @@ function CartRow({ item }: { item: CartItem }) {
 
 export default function CartPage() {
   const items = useStore(subscribeCart, getCart);
+  const quote = useQuote(items);
+  const lineOf = (id: string) => (quote ? quote.lines.find((l) => l.id === id) : undefined);
 
   if (!items.length) {
     return (
@@ -83,7 +90,7 @@ export default function CartPage() {
     );
   }
 
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const subtotal = items.reduce((sum, item) => sum + (lineOf(item.id) ? (lineOf(item.id) as QuoteLine).unitPrice : item.price) * item.qty, 0);
   const shipping = subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
   const missing = Math.max(0, FREE_SHIP_THRESHOLD - subtotal);
   const progress = Math.min(100, Math.round((subtotal / FREE_SHIP_THRESHOLD) * 100));
@@ -100,7 +107,7 @@ export default function CartPage() {
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)', fontWeight: 700, fontSize: 14 }}>Sản phẩm</div>
           <div id="cart-rows">
             {items.map((item) => (
-              <CartRow key={item.id} item={item} />
+              <CartRow key={item.id} item={item} line={lineOf(item.id)} />
             ))}
           </div>
           <div className="cart-foot">

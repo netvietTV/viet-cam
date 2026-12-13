@@ -33,6 +33,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'tao-qr': 'Tạo mã QR',
   'dai-ly': 'Đại lý & KOC',
   'doi-tac': 'Duyệt hồ sơ đối tác',
+  'bang-gia': 'Bảng giá sỉ',
   'chuong-trinh': 'Chương trình bảo hiểm',
   qr: 'QR & suất bảo hiểm',
   'phi-bao-hiem': 'Phí bảo hiểm',

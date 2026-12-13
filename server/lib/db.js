@@ -673,6 +673,59 @@ const EXTRA_MIGRATIONS = [
       ALTER TABLE agents ADD COLUMN IF NOT EXISTS application_id TEXT;
       ${newModuleSeedSql('doi-tac')}`,
   },
+  {
+    id: 61,
+    // v61 — Chính sách giá sỉ (GĐ4 mục 2). Mọi mức giá / ngưỡng số lượng do admin nhập, không hardcode.
+    //  - price_lists: bảng giá (thời gian áp dụng, bật/tắt), gán cho nhóm khách qua price_list_groups
+    //    (role_key: wholesale / agent / distributor — chỉ tài khoản đã được duyệt mới có các vai trò này).
+    //  - price_list_items: giá theo bậc số lượng — mỗi dòng là đơn giá MỘT TÚI khi dòng hàng đạt từ min_kg trở lên.
+    //  - customer_prices: giá thoả thuận riêng cho từng khách (ưu tiên cao nhất).
+    //  - order_items.price_source / retail_price: lưu nguồn giá và giá lẻ tại thời điểm đặt (đối soát).
+    sql: `CREATE TABLE IF NOT EXISTS price_lists (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        status TEXT NOT NULL DEFAULT 'inactive' CHECK (status IN ('active', 'inactive')),
+        starts_at INTEGER,
+        ends_at INTEGER,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
+      );
+      CREATE TABLE IF NOT EXISTS price_list_groups (
+        price_list_id TEXT NOT NULL REFERENCES price_lists(id) ON DELETE CASCADE,
+        role_key TEXT NOT NULL CHECK (role_key IN ('wholesale', 'agent', 'distributor')),
+        PRIMARY KEY (price_list_id, role_key)
+      );
+      CREATE TABLE IF NOT EXISTS price_list_items (
+        id TEXT PRIMARY KEY,
+        price_list_id TEXT NOT NULL REFERENCES price_lists(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        min_kg REAL NOT NULL DEFAULT 0 CHECK (min_kg >= 0),
+        unit_price INTEGER NOT NULL CHECK (unit_price > 0),
+        UNIQUE (price_list_id, product_id, min_kg)
+      );
+      CREATE INDEX IF NOT EXISTS idx_price_items_product ON price_list_items(product_id);
+      CREATE TABLE IF NOT EXISTS customer_prices (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        unit_price INTEGER NOT NULL CHECK (unit_price > 0),
+        starts_at INTEGER,
+        ends_at INTEGER,
+        note TEXT,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (user_id, product_id),
+        CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
+      );
+      ALTER TABLE order_items ADD COLUMN IF NOT EXISTS price_source TEXT;
+      ALTER TABLE order_items ADD COLUMN IF NOT EXISTS retail_price INTEGER;
+      ${newModuleSeedSql('bang-gia')}`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

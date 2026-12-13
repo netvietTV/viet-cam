@@ -9,6 +9,8 @@ import { useStore } from '../../hooks/use-store.ts';
 import { submitReview as submitReviewApi, fetchProduct } from '../../services/catalog.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { addToCart } from '../../features/cart/store.ts';
+import { PARTNER_MAX_QTY, partnerUnitPrice, usePartnerPrices } from '../../features/pricing/hooks.ts';
+import type { PartnerProductPrice } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
@@ -17,10 +19,56 @@ import { money } from '../../lib/money.ts';
 import { BrandMark } from '../../components/brand-logo.tsx';
 import type { PageProps, Product, Review } from '../../types/index.ts';
 
+const GROUP_LABELS: Record<string, string> = { wholesale: 'khách mua sỉ', agent: 'đại lý', distributor: 'nhà phân phối' };
+
+/** Bảng giá dành riêng cho tài khoản đối tác: giá riêng hoặc các bậc giá sỉ theo khối lượng. */
+function PartnerPriceBox({ price, qty, groups }: { price: PartnerProductPrice; qty: number; groups: string[] }) {
+  const applied = partnerUnitPrice(price, qty);
+  const kg = price.weightKg ? price.weightKg * qty : 0;
+  const who = groups.map((g) => GROUP_LABELS[g]).filter(Boolean).join(', ');
+  return (
+    <section className="pd-partner" aria-label="Giá dành cho đối tác">
+      <header>
+        <Icon name="badge-check" size={16} />
+        <b>{price.customerPrice ? 'Giá thoả thuận riêng của bạn' : 'Bảng giá ' + (who || 'đối tác')}</b>
+      </header>
+      {price.customerPrice ? (
+        <p>
+          <b className="pd-partner-price">{money(price.customerPrice)}</b> / túi{price.weightKg ? ' ' + kgLabel(price.weightKg) : ''}
+          {price.customerPriceEndsAt ? <span className="tiny muted">{' · áp dụng đến ' + formatDate(price.customerPriceEndsAt)}</span> : null}
+        </p>
+      ) : (
+        <table className="pd-partner-tiers">
+          <thead><tr><th>Khối lượng mỗi lần đặt</th><th>Đơn giá / túi</th></tr></thead>
+          <tbody>
+            {price.tiers.map((t) => {
+              const bags = price.weightKg ? Math.ceil(t.minKg / price.weightKg) : 0;
+              const on = applied && applied.unitPrice === t.unitPrice && t.minKg <= kg;
+              return (
+                <tr key={t.minKg} className={on ? 'on' : ''}>
+                  <td>{t.minKg > 0 ? 'Từ ' + t.minKg.toLocaleString('vi-VN') + ' kg' + (bags > 1 ? ' (' + bags + ' túi)' : '') : 'Mọi số lượng'}</td>
+                  <td><b>{money(t.unitPrice)}</b>{price.weightKg ? <span className="tiny muted">{' · ' + money(Math.round(t.unitPrice / price.weightKg)) + '/kg'}</span> : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="tiny">
+        {applied
+          ? <>Đặt <b>{qty}</b> túi{kg ? ' (' + kg.toLocaleString('vi-VN') + ' kg)' : ''}: <b>{money(applied.unitPrice)}</b>/túi · tạm tính <b>{money(applied.unitPrice * qty)}</b></>
+          : <>Đặt {qty} túi{kg ? ' (' + kg.toLocaleString('vi-VN') + ' kg)' : ''}: đang tính giá lẻ — tăng số lượng để đạt bậc giá sỉ.</>}
+      </p>
+      <p className="tiny muted">Giá cuối cùng được xác nhận khi đặt hàng. Không áp dụng cùng Flash Sale và mã giảm giá.</p>
+    </section>
+  );
+}
+
 export default function ProductPage({ params }: PageProps) {
   const id = params.id || '';
   const { data, error, loading, reload } = useLoad(() => fetchProduct(id), [id]);
   const session = useStore(subscribeSession, getSession);
+  const partnerPrices = usePartnerPrices(id ? [id] : []);
 
   const [imageIndex, setImageIndex] = React.useState(0);
   const [qty, setQty] = React.useState(1);
@@ -69,13 +117,19 @@ export default function ProductPage({ params }: PageProps) {
   // Đang Flash Sale: không cho chọn quá số suất còn lại / giới hạn mỗi đơn (server cũng kiểm tra lại).
   const flash = product.flash || null;
   const flashCap = flash ? Math.min(flash.remaining, flash.perOrderLimit || 99) : 99;
-  const maxQty = Math.max(1, Math.min(99, stock, flashCap));
+  // Khách sỉ / đại lý / NPP đã duyệt: đặt số lượng lớn; giá theo bậc do server tính lại khi đặt hàng.
+  const partnerPrice: PartnerProductPrice | undefined = partnerPrices ? partnerPrices.products[product.id] : undefined;
+  const isPartner = !!(partnerPrices && partnerPrices.partner);
+  const maxQty = partnerPrice
+    ? Math.max(1, Math.min(PARTNER_MAX_QTY, stock))
+    : Math.max(1, Math.min(isPartner ? PARTNER_MAX_QTY : 99, stock, flashCap));
+  const applied = partnerUnitPrice(partnerPrice, qty);
   const user = session.user;
 
   const stepQty = (delta: number) => setQty((value) => Math.min(maxQty, Math.max(1, value + delta)));
 
   const add = (thenCheckout: boolean) => {
-    addToCart(product, qty);
+    addToCart(applied ? { ...product, finalPrice: applied.unitPrice } : product, qty);
     if (thenCheckout) {
       navigate('/thanh-toan');
       return;
@@ -206,6 +260,8 @@ export default function ProductPage({ params }: PageProps) {
               </span>
             </div>
           </div>
+
+          {partnerPrice ? <PartnerPriceBox price={partnerPrice} qty={qty} groups={partnerPrices ? partnerPrices.groups : []} /> : null}
 
           {flash ? <FlashStrip flash={flash} /> : null}
 

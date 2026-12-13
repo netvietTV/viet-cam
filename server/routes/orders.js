@@ -3,6 +3,7 @@ import { can } from '../lib/roles.js';
 import { loadAccess } from '../lib/rbac.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser, currentUser } from '../lib/auth.js';
+import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
 
 const FREE_SHIP_THRESHOLD = 500000;
 const SHIPPING_OPTIONS = {
@@ -111,12 +112,16 @@ async function createOrder(request, env) {
   const rawItems = Array.isArray(body.items) ? body.items.slice(0, 40) : [];
   if (!rawItems.length) return bad('Giỏ hàng đang trống');
 
+  // Khách đối tác (sỉ / đại lý / NPP đã duyệt) được đặt số lượng lớn; khách lẻ giữ giới hạn cũ.
+  const access = await loadAccess(env, user.id);
+  const isPartner = partnerRolesOf(access.roleKeys).length > 0;
+  const maxQty = isPartner ? PARTNER_MAX_QTY : RETAIL_MAX_QTY;
   const wanted = new Map();
   for (const item of rawItems) {
     const id = cleanText(item && item.id, 80);
-    const qty = clampInt(item && item.qty, 1, 99, 1);
+    const qty = clampInt(item && item.qty, 1, maxQty, 1);
     if (!id) continue;
-    wanted.set(id, Math.min(99, (wanted.get(id) || 0) + qty));
+    wanted.set(id, Math.min(maxQty, (wanted.get(id) || 0) + qty));
   }
   if (!wanted.size) return bad('Giỏ hàng đang trống');
 
@@ -141,11 +146,12 @@ async function createOrder(request, env) {
   const ids = [...wanted.keys()];
   const placeholders = ids.map(() => '?').join(',');
   const { results: rows } = await env.DB.prepare(
-    `SELECT p.id, p.name, p.thumb, p.price, p.stock, p.active, lf.fl_item_id, lf.fl_price, lf.fl_quota, lf.fl_sold, lf.fl_limit
+    `SELECT p.id, p.name, p.thumb, p.price, p.stock, p.active, p.weight_kg, lf.fl_item_id, lf.fl_price, lf.fl_quota, lf.fl_sold, lf.fl_limit
      FROM products p LEFT JOIN ${LIVE_FLASH} lf ON lf.fl_product_id = p.id WHERE p.id IN (${placeholders})`,
   ).bind(...ids).all();
 
   const byId = new Map((rows || []).map((r) => [r.id, r]));
+  const pricing = await loadPartnerPricing(env, user.id, access.roleKeys, ids);
   const lines = [];
   let subtotal = 0;
 
@@ -155,11 +161,13 @@ async function createOrder(request, env) {
     if (Number(product.stock) < qty) {
       return bad('Sản phẩm "' + product.name + '" chỉ còn ' + product.stock + ' sản phẩm', 409);
     }
-    // Giá Flash Sale chỉ áp khi chương trình đang chạy và còn suất; giới hạn mỗi đơn + số suất còn lại
-    // được kiểm tra ở đây, còn ràng buộc flash_item_cap trong DB chặn trường hợp nhiều khách mua cùng lúc.
-    let price = Number(product.price);
+    // Giá do server tính (server/lib/pricing.js): giá riêng > giá sỉ theo số lượng > giá lẻ / Flash Sale.
+    const quote = priceLine(product, qty, pricing);
+    let price = quote.unitPrice;
     let flashItemId = null;
-    if (product.fl_price) {
+    // Giá Flash Sale chỉ áp cho dòng tính giá lẻ, khi chương trình đang chạy và còn suất; giới hạn mỗi đơn +
+    // số suất còn lại kiểm tra ở đây, ràng buộc flash_item_cap trong DB chặn nhiều khách mua cùng lúc.
+    if (quote.flash) {
       const remaining = Number(product.fl_quota) - Number(product.fl_sold);
       const limit = Number(product.fl_limit) || 0;
       if (limit > 0 && qty > limit) {
@@ -172,7 +180,13 @@ async function createOrder(request, env) {
       flashItemId = product.fl_item_id;
     }
     subtotal += price * qty;
-    lines.push({ id: product.id, name: product.name, thumb: product.thumb, price, qty, flashItemId });
+    lines.push({ id: product.id, name: product.name, thumb: product.thumb, price, qty, flashItemId, source: quote.source, retailPrice: quote.retailPrice });
+  }
+
+  // Mã giảm giá chỉ dành cho đơn giá lẻ — không cộng dồn với giá sỉ / giá riêng.
+  const hasPartnerPrice = lines.some((l) => l.source === 'price_list' || l.source === 'customer');
+  if (hasPartnerPrice && cleanText(body.voucher, 30)) {
+    return bad('Mã giảm giá chỉ áp dụng cho đơn hàng giá lẻ, không dùng chung với giá sỉ / giá riêng.', 422);
   }
 
   const shippingFee = shippingFeeFor(shippingMethod, subtotal);
@@ -218,8 +232,8 @@ async function createOrder(request, env) {
     ),
     ...lines.map((line) =>
       env.DB.prepare(
-        'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty, flash_item_id) VALUES (?,?,?,?,?,?,?,?)',
-      ).bind(crypto.randomUUID(), id, line.id, line.name, line.thumb, line.price, line.qty, line.flashItemId),
+        'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty, flash_item_id, price_source, retail_price) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      ).bind(crypto.randomUUID(), id, line.id, line.name, line.thumb, line.price, line.qty, line.flashItemId, line.source, line.retailPrice),
     ),
     // Đếm suất Flash Sale đã bán trong CÙNG giao dịch (ràng buộc flash_item_cap: sold <= quota).
     ...lines.filter((line) => line.flashItemId).map((line) =>

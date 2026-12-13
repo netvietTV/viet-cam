@@ -716,3 +716,13 @@
 .pa-adm-pre { white-space: pre-wrap; }
 .pa-adm-actions { display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: #fafbfc; border: 1px dashed var(--line); }
 @media (max-width: 640px) { .pa-adm-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Bảng giá sỉ */
+.pl-editor { display: grid; gap: 14px; }
+.pl-items { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfc; }
+.pl-product { display: grid; gap: 8px; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.pl-product-head { display: flex; gap: 10px; align-items: center; }
+.pl-product-head img { border-radius: 6px; object-fit: cover; }
+.pl-tiers td { vertical-align: top; }
+.pl-tiers .input { min-width: 90px; }
+.pl-cp-form { display: grid; gap: 12px; }

@@ -532,6 +532,80 @@ try {
   const audit = await sql`SELECT action FROM audit_logs WHERE target = ${app2.application.id} AND action IN ('Duyệt hồ sơ đối tác', 'Thu hồi quyền đối tác')`;
   check('duyệt / thu hồi được ghi nhật ký', audit.length >= 2, audit.length + ' dòng');
 
+  // ---------- bảng giá sỉ & giá riêng (GĐ4 mục 2) ----------
+  token = adminToken;
+  const siProductId = 'smoke-' + run + '-si';
+  await call('tạo sản phẩm cho bảng giá', 'POST', '/admin/products', {
+    id: siProductId, name: 'Gạo Sỉ Smoke ' + run, categorySlug: 'gao-dac-san', price: 200000, stock: 1000, weightKg: 5, short: 'Túi 5kg', description: 'Kiểm thử giá sỉ', thumb: (upload && upload.url) || '/images/logo.png',
+  });
+  const orderBody = (items, extra = {}) => ({
+    items, name: 'Si Smoke', phone: '0900000006', province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi',
+    shipping: 'standard', payment: 'cod', ...extra,
+  });
+  const siEmail = 'smoke-' + run + '-si@test.local';
+  const siUser = await call('tạo khách sỉ', 'POST', '/auth/signup', { email: siEmail, password: 'smokepass123', name: 'Khach Si Smoke', phone: '0900000006' }, { auth: false });
+  const [{ id: siUserId }] = await sql`SELECT id FROM app_users WHERE email = ${siEmail}`;
+  const retEmail = 'smoke-' + run + '-le@test.local';
+  const retUser = await call('tạo khách lẻ', 'POST', '/auth/signup', { email: retEmail, password: 'smokepass123', name: 'Khach Le Smoke', phone: '0900000007' }, { auth: false });
+
+  await call('bảng giá bật nhưng chưa chọn nhóm → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, status: 'active', items: [{ productId: siProductId, minKg: 0, unitPrice: 190000 }] }, { expect: [400] });
+  await call('bảng giá trùng ngưỡng → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, groups: ['wholesale'], items: [{ productId: siProductId, minKg: 0, unitPrice: 190000 }, { productId: siProductId, minKg: 0, unitPrice: 180000 }] }, { expect: [400] });
+  await call('bảng giá đơn giá 0 → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, groups: ['wholesale'], items: [{ productId: siProductId, minKg: 0, unitPrice: 0 }] }, { expect: [400] });
+  await call('bảng giá sản phẩm không tồn tại → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, groups: ['wholesale'], items: [{ productId: 'khong-co', minKg: 0, unitPrice: 1000 }] }, { expect: [400] });
+  const plBody = {
+    name: 'Smoke bảng giá ' + run, groups: ['wholesale'], status: 'active',
+    items: [{ productId: siProductId, minKg: 0, unitPrice: 190000 }, { productId: siProductId, minKg: 50, unitPrice: 175000 }],
+  };
+  const pl = await call('admin tạo bảng giá sỉ 2 bậc', 'POST', '/admin/price-lists', plBody);
+  const plId = pl.priceList && pl.priceList.id;
+  check('bảng giá đang áp dụng, 2 mức', pl.priceList && pl.priceList.effective === 'live' && pl.items.length === 2);
+  token = staffLogin.token;
+  await call('nhân viên kho không xem được bảng giá → 403', 'GET', '/admin/price-lists', undefined, { expect: [401, 403] });
+
+  token = siUser.accessToken;
+  const beforeRole = await call('khách chưa được duyệt: xem giá', 'GET', '/pricing/products?ids=' + siProductId);
+  check('chưa thuộc nhóm khách sỉ thì không thấy bảng giá', beforeRole.partner === false && !beforeRole.products[siProductId]);
+  await sql`INSERT INTO user_roles (user_id, role_key, granted_at) VALUES (${siUserId}, 'wholesale', 0) ON CONFLICT DO NOTHING`;
+  const siPrices = await call('khách sỉ xem bậc giá', 'GET', '/pricing/products?ids=' + siProductId);
+  check('khách sỉ thấy 2 bậc giá', siPrices.partner === true && siPrices.products[siProductId] && siPrices.products[siProductId].tiers.length === 2);
+  const q1 = await call('báo giá 2 túi (10kg)', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 2 }] });
+  check('10kg → bậc 0kg 190.000', q1.lines[0].unitPrice === 190000 && q1.lines[0].source === 'price_list');
+  const q2 = await call('báo giá 10 túi (50kg)', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 10 }] });
+  check('50kg → bậc 50kg 175.000', q2.lines[0].unitPrice === 175000 && q2.subtotal === 1750000);
+  const q3 = await call('khách sỉ đặt được trên 99 túi', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 150 }] });
+  check('khách sỉ: giới hạn 9999 túi, 150 túi giữ nguyên', q3.maxQty === 9999 && q3.lines[0].qty === 150);
+  await call('đơn giá sỉ kèm mã giảm giá → 422', 'POST', '/orders', orderBody([{ id: siProductId, qty: 10 }], { voucher: 'VC10' }), { expect: [422] });
+  const price50 = 'smoke-' + run + '-o-si';
+  const siOrder = await call('khách sỉ đặt 10 túi', 'POST', '/orders', orderBody([{ id: siProductId, qty: 10, price: 1 }], { idempotencyKey: price50 }));
+  const [siItem] = await sql`SELECT i.price, i.price_source, i.retail_price, o.subtotal FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.code = ${siOrder.order.code}`;
+  check('đơn lưu giá sỉ do server tính (bỏ qua giá client gửi)', Number(siItem.price) === 175000 && siItem.price_source === 'price_list' && Number(siItem.retail_price) === 200000 && Number(siItem.subtotal) === 1750000, JSON.stringify(siItem));
+
+  token = retUser.accessToken;
+  const rq = await call('khách lẻ báo giá cùng sản phẩm', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 150 }] });
+  check('khách lẻ: giá lẻ, tối đa 99 túi', rq.lines[0].unitPrice === 200000 && rq.lines[0].source === 'retail' && rq.lines[0].qty === 99 && rq.maxQty === 99);
+
+  token = adminToken;
+  await call('giá riêng cho tài khoản nhân viên bị chặn', 'POST', '/admin/customer-prices', { email: staffEmail, productId: siProductId, unitPrice: 160000 }, { expect: [409] });
+  const cp = await call('admin đặt giá riêng cho khách sỉ', 'POST', '/admin/customer-prices', { email: siEmail, productId: siProductId, unitPrice: 165000, note: 'HĐ smoke' }, { expect: [201] });
+  token = siUser.accessToken;
+  const q4 = await call('báo giá có giá riêng', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 2 }] });
+  check('giá riêng được ưu tiên hơn bảng giá', q4.lines[0].unitPrice === 165000 && q4.lines[0].source === 'customer');
+  token = adminToken;
+  await call('admin kết thúc giá riêng', 'POST', '/admin/customer-prices/' + cp.customerPrice.id + '/end', {});
+  await call('kết thúc lần 2 → 404', 'POST', '/admin/customer-prices/' + cp.customerPrice.id + '/end', {}, { expect: [404] });
+  await call('admin tắt bảng giá', 'PUT', '/admin/price-lists/' + plId, { ...plBody, status: 'inactive' });
+  token = siUser.accessToken;
+  const q5 = await call('báo giá sau khi tắt bảng giá', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 10 }] });
+  check('hết giá riêng + bảng giá tắt → về giá lẻ', q5.lines[0].unitPrice === 200000 && q5.lines[0].source === 'retail');
+  token = adminToken;
+  await call('admin hẹn giờ bảng giá (tương lai)', 'PUT', '/admin/price-lists/' + plId, { ...plBody, startsAt: Math.floor(Date.now() / 1000) + 86400 });
+  token = siUser.accessToken;
+  const q6 = await call('báo giá khi bảng giá chưa tới ngày', 'POST', '/pricing/quote', { items: [{ id: siProductId, qty: 10 }] });
+  check('bảng giá chưa tới ngày áp dụng thì chưa tính', q6.lines[0].source === 'retail');
+  token = adminToken;
+  const audit2 = await sql`SELECT action FROM audit_logs WHERE module = 'price-lists' AND target = ${plId}`;
+  check('sửa bảng giá được ghi nhật ký', audit2.length >= 2, audit2.length + ' dòng');
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {
@@ -565,6 +639,9 @@ try {
     await sql`DELETE FROM inventory_movements WHERE product_id = ${'smoke-' + run}`;
     await sql`DELETE FROM flash_sales WHERE name LIKE ${'Smoke flash%' + run}`;
     await sql`DELETE FROM products WHERE id = ${'smoke-' + run}`;
+    await sql`DELETE FROM inventory_movements WHERE product_id = ${'smoke-' + run + '-si'}`;
+    await sql`DELETE FROM products WHERE id = ${'smoke-' + run + '-si'}`;
+    await sql`DELETE FROM price_lists WHERE name = ${'Smoke bảng giá ' + run}`;
     if (ids.length) await sql`DELETE FROM agents WHERE user_id IN ${sql(ids)}`;
     if (ids.length) await sql`DELETE FROM partner_applications WHERE user_id IN ${sql(ids)}`;
     await sql`DELETE FROM agents WHERE name IN ('Đại lý Smoke', 'Đại lý Smoke Web')`;

@@ -8,6 +8,14 @@ import { trackAddToCart } from '../../lib/analytics.ts';
 
 const listeners = new Set<() => void>();
 
+/** Số túi tối đa mỗi dòng: khách lẻ 99; khách sỉ / đại lý / NPP đã duyệt được nâng lên (server báo qua /api/pricing). */
+const STORED_MAX = 9999;
+let maxQty = 99;
+export function setCartMaxQty(value: number): void {
+  maxQty = Math.max(1, Math.min(STORED_MAX, Math.floor(value) || 99));
+}
+export const getCartMaxQty = (): number => maxQty;
+
 function read(): CartItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.cart);
@@ -20,7 +28,7 @@ function read(): CartItem[] {
         name: String(item.name || ''),
         thumb: String(item.thumb || ''),
         price: Number(item.price) || 0,
-        qty: Math.min(99, Math.max(1, parseInt(item.qty, 10) || 1)),
+        qty: Math.min(STORED_MAX, Math.max(1, parseInt(item.qty, 10) || 1)),
         stock: Number(item.stock) || 999,
       }));
   } catch (_) {
@@ -72,7 +80,7 @@ export interface CartProductInput {
 
 export function addToCart(product: CartProductInput, qty = 1): void {
   const id = String(product.id);
-  const limit = Number(product.stock) || 99;
+  const limit = Number(product.stock) || maxQty;
   const price = Number(product.finalPrice || product.price) || 0;
   trackAddToCart({ item_id: id, item_name: product.name || id, price, quantity: qty });
   const existing = items.find((item) => item.id === id);
@@ -83,7 +91,7 @@ export function addToCart(product: CartProductInput, qty = 1): void {
         item.id === id
           ? {
               ...item,
-              qty: Math.min(99, item.qty + qty, limit || 99),
+              qty: Math.min(maxQty, item.qty + qty, limit || maxQty),
               price: price || item.price,
               name: product.name || item.name,
               thumb: product.thumb || item.thumb,
@@ -101,14 +109,14 @@ export function addToCart(product: CartProductInput, qty = 1): void {
       name: String(product.name || ''),
       thumb: String(product.thumb || ''),
       price,
-      qty: Math.min(99, Math.max(1, qty)),
+      qty: Math.min(maxQty, Math.max(1, qty)),
       stock: limit || 999,
     },
   ]);
 }
 
 export function setQty(id: string, qty: number): void {
-  const next = Math.min(99, Math.max(1, parseInt(String(qty), 10) || 1));
+  const next = Math.min(maxQty, Math.max(1, parseInt(String(qty), 10) || 1));
   commit(items.map((item) => (item.id === id ? { ...item, qty: next } : item)));
 }
 
