@@ -162,9 +162,9 @@ async function updateOrderStatus(request, env, code, guard) {
         env.DB.prepare("UPDATE receivables SET status = 'cancelled', updated_at = ? WHERE order_id = ? AND status = 'open' AND paid_amount = 0").bind(nowSeconds(), order.id),
       );
     }
-    // Suất bảo hiểm của đơn huỷ mà khách CHƯA kích hoạt → huỷ theo (suất đã kích hoạt giữ nguyên để xử lý tay).
     statements.push(
-      env.DB.prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE order_code = ? AND status = 'issued'").bind(code),
+      // Suất theo đơn web có hiệu lực từ khi xác nhận đơn → huỷ đơn thì huỷ luôn các suất của đơn.
+      env.DB.prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE order_code = ? AND status IN ('issued', 'activated')").bind(code),
     );
     try {
       const results = await env.DB.batch(statements);

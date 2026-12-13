@@ -1558,3 +1558,13 @@ button.cr-file-name:hover { text-decoration: underline; }
   .bp-poster { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bp-cta.alt { display: none !important; }
 }
+
+/* Bảo hiểm của đơn (trang chi tiết đơn) */
+.od-ins { display: grid; gap: 8px; border: 1px solid #bfe3cb; }
+.od-ins ul { margin: 0; padding: 0; list-style: none; display: grid; }
+.od-ins li { padding: 10px 0; border-top: 1px dashed var(--line, #e3e8ef); display: grid; gap: 10px; }
+.od-ins-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.od-ins-row > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.od-ins-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.od-ins-form { display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: #f6f8fb; }
+.chip-amber { background: #fff4d6; color: #8a5a00; }

@@ -61,6 +61,8 @@ export async function programStats(env, programId) {
 
 /**
  * Cấp đủ số suất còn thiếu cho các đơn đủ điều kiện (đã xác nhận / đang giao / hoàn thành).
+ * Suất của đơn web CÓ HIỆU LỰC NGAY khi cấp (= khi Việt Cam xác nhận đơn), người được bảo hiểm mặc định là
+ * người mua; khách bổ sung CCCD hoặc chuyển suất cho người thân tại trang đơn hàng (declareOrderPolicy).
  * Trả về số suất vừa tạo + hạn mức và ngân sách còn lại để UI báo ngay.
  */
 export async function issueForProgram(env, programId) {
@@ -82,7 +84,7 @@ export async function issueForProgram(env, programId) {
     env.DB.prepare(
       // Chỉ đếm túi đạt khối lượng tối thiểu của chương trình (min_bag_kg). Sản phẩm chưa khai báo
       // khối lượng KHÔNG được tính khi chương trình có điều kiện kg — thà thiếu suất còn hơn cấp sai.
-      `SELECT o.code AS order_code, o.id AS order_id, o.name, o.phone, o.email, o.ref_code,
+      `SELECT o.code AS order_code, o.id AS order_id, o.user_id, o.name, o.phone, o.email, o.ref_code,
               COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags,
               MIN(i.name) AS product_name
        FROM orders o JOIN order_items i ON i.order_id = o.id
@@ -104,6 +106,7 @@ export async function issueForProgram(env, programId) {
   const premiumFee = Number(program.premium_fee || 0);
   const benefit = Number(program.benefit_amount || 0);
   const minBags = Math.max(1, Number(program.min_bags || 1));
+  const expiresAt = now + Math.max(1, Number(program.duration_days || 30)) * 86400;
 
   let quotaLeft = quotaTotal - used;
   let budgetLeft = budgetTotal - premiumTotal;
@@ -131,13 +134,15 @@ export async function issueForProgram(env, programId) {
         env.DB.prepare(
           `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
              customer_name, customer_phone, customer_email, status, premium_fee, premium_status,
-             benefit_amount, qr_token, agent_code, issued_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,?,?)`,
+             benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
+             source, user_id, beneficiary_name, beneficiary_relation)
+           VALUES (?,?,?,?,?,?,?,?,?,?,'activated',?,'pending',?,?,?,?,?,?,'order',?,?,'self')`,
         ).bind(
           crypto.randomUUID(), newPolicyCode(now) + '-' + seq, program.id, order.order_code, order.order_id,
           seq, order.product_name || '', order.name, order.phone || '', order.email || '',
           premiumFee, benefit, newToken(),
-          agentCodes.has(order.ref_code) ? order.ref_code : null, now,
+          agentCodes.has(order.ref_code) ? order.ref_code : null, now, now, expiresAt,
+          order.user_id || null, order.name || '',
         ),
       );
       created += 1;
@@ -226,4 +231,32 @@ export function normalizeDob(value) {
   if (date > now) return '';
   if (now.getUTCFullYear() - date.getUTCFullYear() > 120) return '';
   return v;
+}
+
+// ------------------------------------------------------------ suất theo đơn web (trang đơn hàng)
+
+/** Suất của một đơn — dạng hiển thị cho chủ đơn (CCCD đã che). */
+export async function orderPolicies(env, orderCode) {
+  const { results } = await env.DB.prepare(
+    `SELECT i.*, p.name AS program_name FROM insurance_policies i
+     LEFT JOIN insurance_programs p ON p.id = i.program_id
+     WHERE i.order_code = ? ORDER BY i.seq ASC`,
+  ).bind(orderCode).all();
+  const now = Math.floor(Date.now() / 1000);
+  return (results || []).map((row) => {
+    let status = row.status;
+    if (status === 'activated' && row.expires_at && Number(row.expires_at) <= now) status = 'expired';
+    return {
+      code: row.code,
+      seq: Number(row.seq || 1),
+      programName: row.program_name || '',
+      status,
+      relation: row.beneficiary_relation || 'self',
+      beneficiaryName: row.beneficiary_name || '',
+      beneficiaryId: maskCccd(row.beneficiary_id),
+      needsInfo: status === 'activated' && !row.beneficiary_id,
+      activatedAt: Number(row.activated_at || 0),
+      expiresAt: Number(row.expires_at || 0),
+    };
+  });
 }

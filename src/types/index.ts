@@ -200,6 +200,8 @@ export interface Order {
   paidAt?: string | null;
   /** Chỉ có ở trang chi tiết, với đơn chuyển khoản chưa thanh toán: tài khoản nhận + QR VietQR do server tạo. */
   bankTransfer?: BankTransfer | null;
+  /** Suất bảo hiểm của đơn (có hiệu lực từ khi Việt Cam xác nhận đơn). */
+  insurance?: OrderPolicy[];
   status: string;
   voucherCode: string;
   commission: number;
@@ -350,4 +352,18 @@ export interface PostCategory {
   name: string;
   description: string;
   count: number;
+}
+
+/** Suất bảo hiểm của một đơn web — CCCD đã che; needsInfo = chưa khai CCCD người được bảo hiểm. */
+export interface OrderPolicy {
+  code: string;
+  seq: number;
+  programName: string;
+  status: string;
+  relation: string;
+  beneficiaryName: string;
+  beneficiaryId: string;
+  needsInfo: boolean;
+  activatedAt: number;
+  expiresAt: number;
 }

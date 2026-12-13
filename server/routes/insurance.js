@@ -231,6 +231,60 @@ async function activatePackaging(request, env, program, body) {
   return json({ ok: true, policy: mineView(row) }, 201);
 }
 
+/**
+ * Chủ đơn khai người được bảo hiểm cho một suất của đơn web (suất đã có hiệu lực từ khi xác nhận đơn).
+ * Chỉ khai MỘT lần (khi suất chưa có CCCD) — sửa sau đó qua CSKH để dữ liệu gửi đơn vị bảo hiểm không bị đổi tuỳ ý.
+ */
+async function declare(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-declare:' + user.id, 20, 60))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi một phút', 429);
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const row = await env.DB.prepare(
+    `SELECT i.*, o.user_id AS order_user FROM insurance_policies i
+     LEFT JOIN orders o ON o.id = i.order_id WHERE i.code = ?`,
+  ).bind(cleanText(code, 40).toUpperCase()).first();
+  // Không phải chủ đơn → trả 404 như không tồn tại (không lộ mã suất của người khác).
+  if (!row || row.source === 'packaging' || (row.order_user !== user.id && row.user_id !== user.id)) {
+    return bad('Không tìm thấy suất bảo hiểm này', 404);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (row.status !== 'activated' || (row.expires_at && Number(row.expires_at) <= now)) {
+    return bad('Suất bảo hiểm này không còn hiệu lực', 409);
+  }
+  if (row.beneficiary_id) {
+    return bad('Suất này đã khai báo người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', 409);
+  }
+  const relation = body.relation === 'relative' ? 'relative' : 'self';
+  const name = cleanText(body.name, 120) || (relation === 'self' ? cleanText(row.beneficiary_name || user.name, 120) : '');
+  if (name.length < 2) return json({ error: 'Vui lòng nhập họ tên người được bảo hiểm', field: 'name' }, 400);
+  const cccd = normalizeCccd(body.idNumber);
+  if (!cccd) return json({ error: 'Số CCCD phải gồm đúng 12 chữ số', field: 'idNumber' }, 400);
+  const dobRaw = cleanText(body.dob, 20);
+  const dob = normalizeDob(dobRaw);
+  if (relation === 'relative' && !dob) return json({ error: 'Vui lòng nhập ngày sinh hợp lệ của người thân', field: 'dob' }, 400);
+  if (dobRaw && !dob) return json({ error: 'Ngày sinh không hợp lệ', field: 'dob' }, 400);
+  if (body.consent !== true) {
+    return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
+  }
+  const result = await env.DB.prepare(
+    `UPDATE insurance_policies SET beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, beneficiary_relation = ?,
+       id_hash = ?, user_id = COALESCE(user_id, ?), consent_at = ?, consent_version = ?, consent_ip = ?, consent_ua = ?
+     WHERE code = ? AND (beneficiary_id IS NULL OR beneficiary_id = '')`,
+  ).bind(
+    name, cccd, dob || null, relation, await cccdHash(cccd), user.id, now, CONSENT_VERSION, clientIp(request),
+    cleanText(request.headers.get('user-agent'), 300), row.code,
+  ).run();
+  if (!result.meta || !result.meta.changes) {
+    return bad('Suất này đã khai báo người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', 409);
+  }
+  const updated = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(row.code).first();
+  return json({ ok: true, policy: mineView(updated) });
+}
+
 /** Suất bảo hiểm khách đã kích hoạt bằng tài khoản của mình. */
 async function mine(request, env) {
   const { user, response } = await requireUser(request, env);
@@ -256,6 +310,9 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'lookup' && request.method === 'GET') return lookup(request, env, url);
   if (segments[1] === 'activate' && request.method === 'POST') return activate(request, env);
   if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
+  if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {
+    return declare(request, env, segments[2]);
+  }
 
   return null;
 }

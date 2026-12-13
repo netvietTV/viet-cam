@@ -1086,6 +1086,45 @@ try {
     check('BH: danh sách có 4 suất (1 hết hạn), không lộ đủ CCCD', mine && mine.policies.length === 4 && mine.policies.filter((p) => p.status === 'expired').length === 1 && !JSON.stringify(mine).includes(cA), JSON.stringify(mine && mine.policies.map((p) => p.status)));
     const [consent] = await sql`SELECT consent_at, consent_version, source, user_id, id_hash FROM insurance_policies WHERE code = ${ok2.policy.code}`;
     check('BH: lưu bằng chứng đồng ý + nguồn bao bì, CCCD băm', consent && consent.consent_at > 0 && consent.consent_version && consent.source === 'packaging' && /^[0-9a-f]{64}$/.test(consent.id_hash || ''));
+    // --- Đơn web: xác nhận đơn → suất có hiệu lực ngay cho người mua; khách khai CCCD tại trang đơn ---
+    const bhToken = token;
+    const wo = await call('BH đơn web: đặt 3 túi', 'POST', '/orders', {
+      items: [{ id: siProductId, qty: 3 }], name: 'Khách Bảo Hiểm', phone: '0911000111', email: bhEmail,
+      province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi',
+      shipping: 'standard', payment: 'cod', idempotencyKey: 'smoke-bhw-' + run,
+    });
+    const woCode = (wo.order && wo.order.code) || wo.code;
+    const before = await call('BH đơn web: chi tiết trước khi xác nhận', 'GET', '/orders/' + woCode);
+    check('BH đơn web: chưa xác nhận thì chưa có suất', before.order && (before.order.insurance || []).length === 0);
+    token = adminToken;
+    const conf = await call('BH đơn web: admin xác nhận đơn', 'PATCH', '/admin/orders/' + woCode, { status: 'confirmed' });
+    check('BH đơn web: xác nhận đơn cấp suất', conf && conf.issued >= 3, JSON.stringify(conf));
+    token = bhToken;
+    const after = await call('BH đơn web: chi tiết sau khi xác nhận', 'GET', '/orders/' + woCode);
+    const ins = (after.order && after.order.insurance) || [];
+    check('BH đơn web: 3 suất có hiệu lực ngay, người được BH là người mua, cần bổ sung CCCD',
+      ins.length === 3 && ins.every((p) => p.status === 'activated' && p.needsInfo && p.beneficiaryName === 'Khách Bảo Hiểm' && p.expiresAt > p.activatedAt),
+      JSON.stringify(ins).slice(0, 200));
+    const [dbp] = await sql`SELECT user_id, source, expires_at - activated_at AS span, duration_days FROM insurance_policies i JOIN insurance_programs p ON p.id = i.program_id WHERE i.code = ${ins[0].code}`;
+    check('BH đơn web: gắn tài khoản người mua, thời hạn theo chương trình', dbp && dbp.user_id && dbp.source === 'order' && Number(dbp.span) === Number(dbp.duration_days) * 86400, JSON.stringify(dbp));
+    const dec = (label, p, body, expect) => call(label, 'POST', '/insurance/policies/' + p.code + '/declare', { consent: true, relation: 'self', ...body }, { expect });
+    const other = await call('BH đơn web: khách khác đăng ký', 'POST', '/auth/signup', { email: 'smoke-' + run + '-bh2@test.local', password: 'smokepass123', name: 'Người Lạ', phone: '0911000222' });
+    token = other.accessToken;
+    await dec('BH đơn web: người khác khai suất → 404', ins[0], { idNumber: '083' + tail }, [404]);
+    token = bhToken;
+    await dec('BH đơn web: CCCD sai → 400', ins[0], { idNumber: '0831' }, [400]);
+    const d1 = await dec('BH đơn web: khai CCCD cho bản thân', ins[0], { idNumber: '083' + tail }, [200]);
+    check('BH đơn web: CCCD được che khi trả về', d1 && d1.policy && d1.policy.beneficiaryId.includes('****'));
+    await dec('BH đơn web: khai lại suất đã khai → 409', ins[0], { idNumber: '084' + tail }, [409]);
+    await dec('BH đơn web: chuyển cho người thân thiếu ngày sinh → 400', ins[1], { relation: 'relative', name: 'Bà Năm', idNumber: '085' + tail }, [400]);
+    await dec('BH đơn web: chuyển suất 2 cho người thân', ins[1], { relation: 'relative', name: 'Bà Năm', idNumber: '085' + tail, dob: '1955-05-05' }, [200]);
+    const after2 = await call('BH đơn web: chi tiết sau khi khai', 'GET', '/orders/' + woCode);
+    const ins2 = after2.order.insurance;
+    check('BH đơn web: còn 1 suất cần bổ sung, suất 2 là người thân', ins2.filter((p) => p.needsInfo).length === 1 && ins2[1].relation === 'relative' && ins2[1].beneficiaryName === 'Bà Năm', JSON.stringify(ins2.map((p) => [p.needsInfo, p.relation])));
+    token = adminToken;
+    await call('BH đơn web: admin huỷ đơn', 'PATCH', '/admin/orders/' + woCode, { status: 'cancelled' });
+    token = bhToken;
+    await dec('BH đơn web: đơn huỷ → không khai được nữa (409)', ins[2], { idNumber: '086' + tail }, [409]);
     token = adminToken;
     const adm = await call('BH: admin lọc suất từ mã bao bì', 'GET', '/admin/policies?source=packaging&q=' + encodeURIComponent('Bé Na'));
     check('BH: admin thấy suất bao bì kèm quan hệ', adm && adm.policies.some((p) => p.source === 'packaging' && p.relation === 'relative' && p.beneficiaryDob === '2015-06-01'));

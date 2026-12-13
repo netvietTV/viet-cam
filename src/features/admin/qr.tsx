@@ -320,7 +320,7 @@ export function QrModule() {
                     <div className="tiny muted">{policy.source === 'packaging' ? (policy.relation === 'relative' ? 'Khai cho người thân' : 'Khai cho bản thân') : policy.productName}</div>
                   </td>
                   <td>
-                    {policy.beneficiaryName || policy.customerName}
+                    {policy.beneficiaryName || policy.customerName}{policy.status === 'activated' && !policy.beneficiaryId ? <span className="chip chip-amber" style={{ marginLeft: 6 }}>Thiếu CCCD</span> : null}
                     <div className="tiny muted">{policy.customerPhone}</div>
                   </td>
                   <td>
