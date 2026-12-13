@@ -24,17 +24,19 @@ interface HomeBundle {
   flashOn: boolean;
   program: HomeProgram | null;
   posts: PostCard[];
+  hasDealers: boolean;
 }
 
 export default function HomePage() {
   const { data, error, loading } = useLoad<HomeBundle>(async () => {
     // Trang chủ chỉ chặn chờ /home; các khối phụ lỗi thì ẩn khối đó, không làm hỏng cả trang.
-    const [home, list, nav, prog, news] = await Promise.all([
+    const [home, list, nav, prog, news, dealers] = await Promise.all([
       fetchHome(),
       fetchProducts({ page: 1, pageSize: 12, sort: 'popular' }).catch(() => null),
       fetchNavInfo().catch(() => null),
       api<{ program: HomeProgram | null }>('/insurance/program').catch(() => null),
       fetchPosts({ page: 1, pageSize: 3 }).catch(() => null),
+      api<{ total: number }>('/dealers').catch(() => null),
     ]);
     return {
       home,
@@ -43,6 +45,7 @@ export default function HomePage() {
       flashOn: !!(nav && (nav.flash.live || nav.flash.upcoming)),
       program: (prog && prog.program) || null,
       posts: (news && news.posts) || [],
+      hasDealers: !!(dealers && Number(dealers.total) > 0),
     };
   }, []);
 
@@ -234,7 +237,7 @@ export default function HomePage() {
 
       <TrustDocs />
 
-      <PartnerBand />
+      <PartnerBand hasDealers={data.hasDealers} />
 
       {home.giftSets && home.giftSets.length ? (
         <section className="section">

@@ -5,6 +5,7 @@ import { Icon } from '../components/icon.tsx';
 import { ProductGrid } from '../components/product-card.tsx';
 import { EmptyState } from '../components/empty-state.tsx';
 import { INFO_PAGES, certImage, viDate } from '../constants/info-content.js';
+import { BRAND, HOTLINE_HREF } from '../lib/brand.ts';
 import type { Category, PostCard, Product } from '../types/index.ts';
 
 export interface HomeProgram {
@@ -169,22 +170,22 @@ export function TrustDocs() {
 const PARTNER_CARDS = [
   { icon: 'file-signature', title: 'Mua sỉ – Yêu cầu báo giá', text: 'Gửi sản phẩm, số lượng và nơi giao; Việt Cam lập báo giá riêng cho bạn.', href: '/yeu-cau-bao-gia', cta: 'Gửi yêu cầu' },
   { icon: 'store', title: 'Đăng ký đại lý, nhà phân phối', text: 'Hồ sơ được Việt Cam xét duyệt; tài khoản được duyệt mua theo bảng giá riêng.', href: '/dang-ky-dai-ly', cta: 'Đăng ký đại lý' },
-  { icon: 'hand-coins', title: 'Mua hàng công nợ', text: 'Dành cho đại lý, doanh nghiệp: hạn mức và thời hạn thanh toán do Việt Cam xét duyệt.', href: '/dang-ky-cong-no', cta: 'Đăng ký công nợ' },
 ];
+const DEALER_CARD = { icon: 'map-pin', title: 'Tìm đại lý gần bạn', text: 'Xem danh sách đại lý Việt Cam theo tỉnh, thành để mua gạo gần nhà hoặc nhập hàng.', href: '/dai-ly', cta: 'Xem hệ thống đại lý' };
+const HOTLINE_CARD = { icon: 'phone', title: 'Gọi hotline đặt sỉ', text: 'Trao đổi trực tiếp về số lượng, giá và lịch giao hàng (' + BRAND.workHours + ').', href: HOTLINE_HREF, cta: BRAND.hotline };
 
-export function PartnerBand() {
+/** hasDealers: đã có đại lý công khai thì dẫn tới danh sách đại lý, chưa có thì hiện hotline (tránh trang trống). */
+export function PartnerBand({ hasDealers }: { hasDealers: boolean }) {
+  const cards = [...PARTNER_CARDS, hasDealers ? DEALER_CARD : HOTLINE_CARD];
   return (
     <section className="section hm-b2b" id="home-b2b">
       <div className="hm-b2b-intro">
         <span className="hm-kicker">Khách sỉ · Đại lý · Doanh nghiệp</span>
         <h2>Nhập gạo Việt Cam số lượng lớn</h2>
-        <p>Nhà hàng, bếp ăn, cửa hàng và đại lý có quy trình mua riêng: báo giá theo số lượng, bảng giá đại lý, mua hàng công nợ.</p>
-        <a className="link" href="/dai-ly">
-          Xem hệ thống đại lý <Icon name="chevron-right" size={14} />
-        </a>
+        <p>Nhà hàng, bếp ăn, cửa hàng và đại lý có quy trình mua riêng: báo giá theo số lượng, bảng giá đại lý.</p>
       </div>
       <div className="hm-b2b-cards">
-        {PARTNER_CARDS.map((c) => (
+        {cards.map((c) => (
           <a className="hm-b2b-card" href={c.href} key={c.href}>
             <span className="hm-b2b-ico">
               <Icon name={c.icon} size={22} />
