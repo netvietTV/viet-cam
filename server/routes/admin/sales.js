@@ -171,50 +171,6 @@ async function updateOrderStatus(request, env, code) {
   return json({ ok: true, status, issued, restocked, voidedPolicies });
 }
 
-async function listCustomers(request, env, url) {
-  const { page, pageSize, offset } = paging(url, 20);
-  const q = searchTerm(url);
-  const filter = q ? 'AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)' : '';
-  const binds = q ? ['%' + q + '%', '%' + q + '%', '%' + q + '%'] : [];
-
-  const [rows, totalRow, sumRow] = await Promise.all([
-    env.DB.prepare(
-      `SELECT u.id, u.name, u.email, u.phone, u.role, u.is_affiliate, u.tier, u.ref_code, u.created_at,
-              COUNT(o.id) AS orders,
-              COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.total ELSE 0 END),0) AS spend,
-              MAX(o.created_at) AS last_order
-       FROM app_users u LEFT JOIN orders o ON o.user_id = u.id
-       WHERE 1 = 1 ${filter}
-       GROUP BY u.id
-       ORDER BY u.created_at DESC
-       LIMIT ? OFFSET ?`,
-    ).bind(...binds, pageSize, offset).all(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM app_users u WHERE 1 = 1 ${filter}`).bind(...binds).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS customers,
-              COALESCE(SUM(CASE WHEN is_affiliate = 1 THEN 1 ELSE 0 END),0) AS affiliates
-       FROM app_users`,
-    ).first(),
-  ]);
-
-  const total = Number((totalRow && totalRow.n) || 0);
-  return json({
-    customers: (rows.results || []).map((c) => ({
-      id: c.id, name: c.name, email: c.email, phone: c.phone || '', role: c.role,
-      isAffiliate: c.is_affiliate === 1, tier: c.tier, refCode: c.ref_code || '',
-      orders: Number(c.orders || 0), spend: Number(c.spend || 0),
-      lastOrder: Number(c.last_order || 0), createdAt: c.created_at,
-    })),
-    summary: {
-      customers: Number((sumRow && sumRow.customers) || 0),
-      affiliates: Number((sumRow && sumRow.affiliates) || 0),
-    },
-    total,
-    page,
-    hasMore: offset + (rows.results || []).length < total,
-  });
-}
-
 async function listShipments(request, env, url) {
   const { page, pageSize, offset } = paging(url, 20);
   const status = cleanText(url.searchParams.get('status'), 20);
@@ -333,10 +289,6 @@ export async function handle(request, env, segments, url, guard) {
       return updatePayment(request, env, segments[1], guard);
     }
     if (segments[1] && !segments[2] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1]);
-  }
-
-  if (segments[0] === 'customers' && !segments[1] && request.method === 'GET') {
-    return listCustomers(request, env, url);
   }
 
   if (segments[0] === 'shipments') {

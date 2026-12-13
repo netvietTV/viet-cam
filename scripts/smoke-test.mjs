@@ -401,6 +401,76 @@ try {
   await call('xoá vai trò tự đặt', 'DELETE', '/admin/roles/' + custom.key);
   await call('không xoá được vai trò hệ thống', 'DELETE', '/admin/roles/sales', undefined, { expect: [409] });
 
+  // ---------- hồ sơ khách hàng & sổ địa chỉ (GĐ2) ----------
+  const c3Email = 'smoke-' + run + '-hoso@test.local';
+  const c3 = await call('tạo khách hồ sơ', 'POST', '/auth/signup', { email: c3Email, password: 'smokepass123', name: 'Ho So Smoke', phone: '0900000004' }, { auth: false });
+  token = c3.accessToken;
+  const prof = await call('xem hồ sơ của tôi', 'GET', '/account/profile');
+  check('khách mới mặc định là cá nhân, chưa có địa chỉ', prof.profile && prof.profile.type === 'individual' && prof.addresses.length === 0);
+  await call('doanh nghiệp thiếu tên DN → 400', 'PUT', '/account/profile', { name: 'Ho So Smoke', customerType: 'business' }, { expect: [400] });
+  await call('MST sai định dạng → 400', 'PUT', '/account/profile', { name: 'Ho So Smoke', taxCode: '12345' }, { expect: [400] });
+  await call('SĐT sai → 400', 'PUT', '/account/profile', { name: 'Ho So Smoke', phone: '12345' }, { expect: [400] });
+  await call('khách tự đặt mình là đại lý bị bỏ qua', 'PUT', '/account/profile', { name: 'Ho So Smoke', customerType: 'agent', companyName: 'x' });
+  const [{ customer_type: selfType }] = await sql`SELECT customer_type FROM app_users WHERE email = ${c3Email}`;
+  const [{ n: agentRoles }] = await sql`SELECT COUNT(*)::int AS n FROM user_roles ur JOIN app_users u ON u.id = ur.user_id WHERE u.email = ${c3Email} AND ur.role_key = 'agent'`;
+  check('không thể tự nâng thành đại lý', selfType === 'individual' && agentRoles === 0, selfType + ' / ' + agentRoles);
+  const biz = await call('khai báo doanh nghiệp + MST', 'PUT', '/account/profile', { name: 'Ho So Smoke', phone: '0912 345 678', customerType: 'business', companyName: 'Cty Smoke', taxCode: '0311243171-001' });
+  check('lưu loại khách doanh nghiệp + MST chi nhánh + chuẩn hoá SĐT', biz.profile && biz.profile.type === 'business' && biz.profile.taxCode === '0311243171-001' && biz.profile.phone === '0912345678');
+
+  const addrIn = { recipient: 'Nguyen Van A', phone: '0901234567', province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi' };
+  const a1 = await call('thêm địa chỉ đầu tiên', 'POST', '/account/addresses', addrIn);
+  check('địa chỉ đầu tiên tự thành mặc định', a1.addresses && a1.addresses.length === 1 && a1.addresses[0].isDefault);
+  const a2 = await call('thêm địa chỉ thứ hai làm mặc định', 'POST', '/account/addresses', { ...addrIn, detail: '2 Nguyễn Huệ', label: 'Công ty', isDefault: true });
+  const defaults = (a2.addresses || []).filter((x) => x.isDefault);
+  check('chỉ 1 địa chỉ mặc định', defaults.length === 1 && defaults[0].detail === '2 Nguyễn Huệ');
+  await call('địa chỉ thiếu phường → 400', 'POST', '/account/addresses', { ...addrIn, ward: '' }, { expect: [400] });
+  const second = defaults[0];
+  const afterDel = await call('xoá địa chỉ mặc định', 'DELETE', '/account/addresses/' + second.id);
+  check('xoá mặc định → địa chỉ còn lại thành mặc định', afterDel.addresses && afterDel.addresses.length === 1 && afterDel.addresses[0].isDefault);
+  const keepId = afterDel.addresses[0].id;
+  token = adminToken;
+  await call('khách khác không sửa được địa chỉ người khác → 404', 'PUT', '/account/addresses/' + keepId, addrIn, { expect: [404] });
+  token = c3.accessToken;
+
+  await call('đổi mật khẩu sai mật khẩu cũ → 400', 'POST', '/account/password', { currentPassword: 'khongphai1', newPassword: 'matkhaumoi123' }, { expect: [400] });
+  const otherDevice = await rawAuth('/auth/login', { body: { email: c3Email, password: 'smokepass123' } });
+  const pw = await call('đổi mật khẩu', 'POST', '/account/password', { currentPassword: 'smokepass123', newPassword: 'matkhaumoi123' });
+  check('đổi mật khẩu đăng xuất thiết bị khác', pw.revokedSessions >= 1);
+  const otherRefresh = await rawAuth('/auth/refresh', { cookie: otherDevice.cookie });
+  check('thiết bị khác hết phiên sau đổi mật khẩu', otherRefresh.status === 401, 'status ' + otherRefresh.status);
+  await call('phiên hiện tại vẫn dùng được', 'GET', '/account/profile');
+  await call('mật khẩu cũ không còn đăng nhập được', 'POST', '/auth/login', { email: c3Email, password: 'smokepass123' }, { expect: [401], auth: false });
+
+  // admin
+  token = adminToken;
+  const bizList = await call('admin lọc khách doanh nghiệp', 'GET', '/admin/customers?type=business&q=' + encodeURIComponent(c3Email));
+  check('lọc doanh nghiệp thấy khách vừa khai', (bizList.customers || []).some((x) => x.email === c3Email && x.type === 'business' && x.taxCode === '0311243171-001'));
+  const indList = await call('admin lọc khách cá nhân', 'GET', '/admin/customers?type=individual&q=' + encodeURIComponent(c3Email));
+  check('khách doanh nghiệp không lẫn vào lọc cá nhân', !(indList.customers || []).some((x) => x.email === c3Email));
+  const c3Id = (bizList.customers || [])[0] && bizList.customers[0].id;
+  const detail = await call('admin xem hồ sơ chi tiết', 'GET', '/admin/customers/' + c3Id);
+  check('hồ sơ chi tiết có sổ địa chỉ + lịch sử đơn', detail.customer && detail.addresses.length === 1 && Array.isArray(detail.orders));
+  await call('admin ghi chú nội bộ', 'PATCH', '/admin/customers/' + c3Id, { adminNote: 'Khách VIP smoke' });
+  const c3Login = await call('khách đăng nhập mật khẩu mới', 'POST', '/auth/login', { email: c3Email, password: 'matkhaumoi123' }, { auth: false });
+  token = c3Login.accessToken;
+  const c3View = await call('khách xem lại hồ sơ', 'GET', '/account/profile');
+  check('khách không thấy ghi chú nội bộ', !JSON.stringify(c3View).includes('VIP smoke'));
+  token = adminToken;
+  const locked = await call('admin khoá tài khoản khách', 'PATCH', '/admin/customers/' + c3Id, { status: 'locked' });
+  check('khoá khách → thu hồi phiên', locked.revokedSessions >= 1 && locked.customer.status === 'locked');
+  token = c3Login.accessToken;
+  await call('khách bị khoá: token cũ hết hiệu lực', 'GET', '/account/profile', undefined, { expect: [401] });
+  await call('khách bị khoá không đăng nhập được', 'POST', '/auth/login', { email: c3Email, password: 'matkhaumoi123' }, { expect: [403], auth: false });
+  token = adminToken;
+  await call('admin mở khoá khách', 'PATCH', '/admin/customers/' + c3Id, { status: 'active' });
+  await call('khách được mở khoá đăng nhập lại được', 'POST', '/auth/login', { email: c3Email, password: 'matkhaumoi123' }, { auth: false });
+  const lockedList = await call('admin lọc đã khoá', 'GET', '/admin/customers?status=locked&q=' + encodeURIComponent(c3Email));
+  check('lọc trạng thái đã khoá không còn khách vừa mở', !(lockedList.customers || []).length);
+  await call('khoá nhân viên qua mục Khách hàng bị chặn', 'PATCH', '/admin/customers/' + staffId, { status: 'active' }, { expect: [409] });
+  token = staffLogin.token;
+  await call('nhân viên không có quyền sửa khách → 401/403', 'PATCH', '/admin/customers/' + c3Id, { adminNote: 'x' }, { expect: [401, 403] });
+  token = adminToken;
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {

@@ -38,6 +38,7 @@ import type {
   StaffMember,
   StaffResponse,
   RolesResponse,
+  AdminCustomerDetail,
   VouchersResponse,
   VoucherPayload,
   AdminPost,
@@ -213,8 +214,16 @@ export const setOrderStatus = (code: string, status: string): Promise<{ ok: bool
 
 // -------------------------------------------------------------- khách hàng
 
-export const fetchCustomers = (page = 1, q = ''): Promise<AdminCustomersResponse> =>
-  get<AdminCustomersResponse>('/admin/customers' + qs({ page, q }));
+export const fetchCustomers = (page = 1, q = '', type = '', status = ''): Promise<AdminCustomersResponse> =>
+  get<AdminCustomersResponse>('/admin/customers' + qs({ page, q, type, status }));
+
+export const fetchCustomer = (id: string): Promise<AdminCustomerDetail> =>
+  get<AdminCustomerDetail>('/admin/customers/' + encodeURIComponent(id));
+
+export const updateCustomer = (
+  id: string,
+  payload: Partial<{ name: string; phone: string; customerType: string; companyName: string; taxCode: string; adminNote: string; status: string }>,
+) => patch<AdminCustomerDetail & { revokedSessions: number }>('/admin/customers/' + encodeURIComponent(id), payload);
 
 // ------------------------------------------------------------- vận chuyển
 

@@ -19,6 +19,8 @@ import {
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
+import { addAddress, fetchAddresses } from '../../services/account.ts';
+import type { Address } from '../../services/account.ts';
 
 export default function CheckoutPage() {
   const session = useStore(subscribeSession, getSession);
@@ -41,6 +43,36 @@ export default function CheckoutPage() {
     detail: '',
     note: '',
   }));
+  // Sổ địa chỉ (GĐ2): điền sẵn địa chỉ mặc định, cho chọn địa chỉ đã lưu, lưu địa chỉ mới sau khi đặt.
+  const [addresses, setAddresses] = React.useState<Address[]>([]);
+  const [addressId, setAddressId] = React.useState('');
+  const [saveAddress, setSaveAddress] = React.useState(true);
+  const applyAddress = (address: Address | undefined) => {
+    setAddressId(address ? address.id : '');
+    if (!address) return;
+    setForm((current) => ({
+      ...current,
+      name: address.recipient,
+      phone: address.phone,
+      province: address.province,
+      district: address.district,
+      ward: address.ward,
+      detail: address.detail,
+    }));
+  };
+  React.useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    fetchAddresses()
+      .then((result) => {
+        if (!alive) return;
+        setAddresses(result.addresses);
+        applyAddress(result.addresses.find((a) => a.isDefault));
+      })
+      .catch(() => { /* không có sổ địa chỉ vẫn đặt hàng bình thường */ });
+    return () => { alive = false; };
+  }, [user && user.id]);
+
   const [shipping, setShipping] = React.useState('standard');
   const [payment, setPayment] = React.useState('cod');
   const [voucherCode, setVoucherCode] = React.useState('');
@@ -99,7 +131,11 @@ export default function CheckoutPage() {
 
   const field = (key: keyof typeof form) => ({
     value: form[key],
-    onChange: (event: any) => setForm((current) => ({ ...current, [key]: event.target.value })),
+    onChange: (event: any) => {
+      // Sửa địa chỉ đã chọn = giao tới địa chỉ khác (có thể lưu thành địa chỉ mới).
+      if (key === 'province' || key === 'district' || key === 'ward' || key === 'detail') setAddressId('');
+      setForm((current) => ({ ...current, [key]: event.target.value }));
+    },
   });
 
   const applyVoucher = async () => {
@@ -159,6 +195,12 @@ export default function CheckoutPage() {
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
       });
+      if (!addressId && saveAddress && addresses.length < 10) {
+        await addAddress({
+          label: '', recipient: form.name.trim(), phone: form.phone.trim(), province: form.province.trim(),
+          district: form.district.trim(), ward: form.ward.trim(), detail: form.detail.trim(), isDefault: !addresses.length,
+        }).catch(() => { /* đơn đã tạo thành công; lưu địa chỉ là phụ */ });
+      }
       trackPurchase(data.order, items.map((item) => ({ item_id: item.id, item_name: item.name, price: item.price, quantity: item.qty })));
       clearCart();
       toast('Đặt hàng thành công! Mã đơn ' + data.order.code, 'ok');
@@ -182,6 +224,32 @@ export default function CheckoutPage() {
             <b style={{ fontSize: 15 }}>
               <Icon name="map-pin" size={16} /> Thông tin nhận hàng
             </b>
+            {addresses.length ? (
+              <div className="field">
+                <label htmlFor="ck-saved">Địa chỉ đã lưu</label>
+                <select
+                  className="select"
+                  id="ck-saved"
+                  value={addressId}
+                  onChange={(event: any) => {
+                    const picked = addresses.find((a) => a.id === event.target.value);
+                    if (picked) applyAddress(picked);
+                    else {
+                      setAddressId('');
+                      setForm((current) => ({ ...current, province: '', district: '', ward: '', detail: '' }));
+                    }
+                  }}
+                >
+                  {addresses.map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {(address.label ? address.label + ' — ' : '') + address.recipient + ' · ' + address.fullText}
+                    </option>
+                  ))}
+                  <option value="">+ Giao tới địa chỉ khác</option>
+                </select>
+                <span className="hint"><a href="/tai-khoan?muc=dia-chi">Quản lý sổ địa chỉ</a></span>
+              </div>
+            ) : null}
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="ck-name">Họ tên người nhận</label>
@@ -219,6 +287,12 @@ export default function CheckoutPage() {
               <label htmlFor="ck-detail">Địa chỉ chi tiết</label>
               <input className="input" id="ck-detail" placeholder="Số nhà, đường, toà nhà…" {...field('detail')} />
             </div>
+            {user && !addressId && addresses.length < 10 ? (
+              <label className="acc-check" htmlFor="ck-save-address">
+                <input id="ck-save-address" type="checkbox" checked={saveAddress} onChange={(event: any) => setSaveAddress(event.target.checked)} />
+                Lưu địa chỉ này vào sổ địa chỉ để lần sau mua nhanh hơn
+              </label>
+            ) : null}
             <div className="field">
               <label htmlFor="ck-note">Ghi chú cho người bán</label>
               <textarea

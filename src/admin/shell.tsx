@@ -50,7 +50,7 @@ const MODULES: ModuleDef[] = [
     label: 'Đơn hàng',
     icon: 'shopping-cart',
     group: 'Bán hàng',
-    render: (query) => <OrdersModule initialStatus={query.status || ''} />,
+    render: (query) => <OrdersModule initialStatus={query.status || ''} initialQuery={(query.q || '').slice(0, 60)} />,
   },
   { key: 'khach-hang', label: 'Khách hàng', icon: 'users', group: 'Bán hàng', render: () => <CustomersModule /> },
   { key: 'van-chuyen', label: 'Vận chuyển', icon: 'truck', group: 'Bán hàng', render: () => <ShippingModule /> },

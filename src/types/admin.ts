@@ -265,18 +265,53 @@ export interface AdminCustomer {
   email: string;
   phone: string;
   role: string;
+  isStaff: boolean;
+  /** individual | business | wholesale | agent | distributor */
+  type: string;
+  typeLabel: string;
+  companyName: string;
+  taxCode: string;
+  status: 'active' | 'locked';
   isAffiliate: boolean;
   tier: string;
   refCode: string;
   orders: number;
   spend: number;
   lastOrder: number;
+  lastLoginAt: number | null;
   createdAt: number;
+}
+
+export interface AdminCustomerDetail {
+  customer: {
+    id: string;
+    email: string;
+    name: string;
+    phone: string;
+    customerType: 'individual' | 'business';
+    companyName: string;
+    taxCode: string;
+    type: string;
+    typeLabel: string;
+    status: 'active' | 'locked';
+    createdAt: number;
+    adminNote: string;
+    isStaff: boolean;
+    roles: string[];
+    isAffiliate: boolean;
+    refCode: string;
+    lastLoginAt: number | null;
+    activeSessions: number;
+  };
+  addresses: Array<{ id: string; label: string; recipient: string; phone: string; fullText: string; isDefault: boolean }>;
+  orders: Array<{ code: string; status: string; total: number; paymentMethod: string; paymentStatus: string; items: number; createdAt: number }>;
+  stats: { orders: number; spend: number; cancelled: number };
 }
 
 export interface AdminCustomersResponse {
   customers: AdminCustomer[];
-  summary: { customers: number; affiliates: number };
+  summary: { customers: number; affiliates: number; businesses: number; locked: number };
+  types: Array<{ key: string; label: string }>;
   total: number;
   page: number;
   hasMore: boolean;

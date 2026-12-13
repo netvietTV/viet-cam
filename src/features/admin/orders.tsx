@@ -168,11 +168,11 @@ const PAYMENT_FILTERS: [string, string][] = [
   ['refunded', 'Đã hoàn tiền'],
 ];
 
-export function OrdersModule({ initialStatus = '' }: { initialStatus?: string }) {
+export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initialStatus?: string; initialQuery?: string }) {
   const [status, setStatus] = React.useState(initialStatus);
   const [payment, setPayment] = React.useState('');
-  const [input, setInput] = React.useState('');
-  const [applied, setApplied] = React.useState('');
+  const [input, setInput] = React.useState(initialQuery);
+  const [applied, setApplied] = React.useState(initialQuery);
   const [page, setPage] = React.useState(1);
   const [rows, setRows] = React.useState<AdminOrder[]>([]);
   const [hasMore, setHasMore] = React.useState(false);

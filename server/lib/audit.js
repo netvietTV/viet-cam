@@ -38,6 +38,7 @@ export function sanitize(value, depth = 0) {
 
 /** Câu mô tả riêng cho các thao tác hay gặp: "<module> <METHOD> <có id?>". */
 const SPECIFIC = {
+  'customers PATCH id': 'Sửa hồ sơ khách hàng',
   'products POST': 'Thêm sản phẩm',
   'products PATCH id': 'Sửa sản phẩm',
   'upload POST': 'Tải ảnh lên',

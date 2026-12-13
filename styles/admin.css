@@ -690,3 +690,19 @@
 .seg-btn.on { background: var(--green-600, #2f7d32); color: #fff; }
 .seg-btn:disabled { cursor: not-allowed; opacity: .6; }
 @media (max-width: 560px) { .role-perm-row { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- Khách hàng (GĐ2) ---------- */
+.cust-filters { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+.cust-row { cursor: pointer; }
+.cust-row:hover td { background: #fafbf9; }
+.cust-name { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; font-size: 12.5px; color: var(--ink, #1d2521); cursor: pointer; text-align: left; }
+.cust-name:hover { color: var(--brand); text-decoration: underline; }
+.cust-head { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.cust-stats { display: flex; gap: 8px; }
+.cust-stats div { border: 1px solid var(--line, #e5e7e3); border-radius: 10px; padding: 6px 12px; display: grid; min-width: 86px; }
+.cust-stats span { font-size: 11.5px; color: var(--muted, #667069); }
+.cust-stats b { font-size: 14.5px; }
+.cust-form { display: grid; gap: 12px; }
+.cust-addresses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.cust-addresses li { border: 1px solid var(--line, #e5e7e3); border-radius: 10px; padding: 10px 12px; }
+@media (max-width: 640px) { .cust-stats { width: 100%; } .cust-stats div { flex: 1; min-width: 0; } }

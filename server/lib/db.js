@@ -606,6 +606,33 @@ const EXTRA_MIGRATIONS = [
     //    sang user_roles, và cấp thêm 'super_admin' cho các tài khoản đang là 'admin'.
     sql: rbacSeedSql(),
   },
+  {
+    id: 59,
+    // v59 — Hồ sơ khách hàng (GĐ2): loại khách cá nhân / doanh nghiệp do KHÁCH tự khai (sỉ / đại lý /
+    // NPP KHÔNG lưu ở đây — chỉ có khi được duyệt, qua user_roles), tên doanh nghiệp, mã số thuế,
+    // ghi chú nội bộ; sổ địa chỉ giao hàng (tối đa 1 địa chỉ mặc định mỗi khách, ràng buộc ở DB).
+    sql: `ALTER TABLE app_users ADD COLUMN IF NOT EXISTS customer_type TEXT NOT NULL DEFAULT 'individual';
+      ALTER TABLE app_users ADD COLUMN IF NOT EXISTS company_name TEXT;
+      ALTER TABLE app_users ADD COLUMN IF NOT EXISTS tax_code TEXT;
+      ALTER TABLE app_users ADD COLUMN IF NOT EXISTS admin_note TEXT;
+      ALTER TABLE app_users ADD COLUMN IF NOT EXISTS updated_at INTEGER;
+      CREATE TABLE IF NOT EXISTS customer_addresses (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        label TEXT,
+        recipient TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        province TEXT NOT NULL,
+        district TEXT NOT NULL,
+        ward TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_addresses_user ON customer_addresses(user_id, is_default DESC, updated_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_addresses_one_default ON customer_addresses(user_id) WHERE is_default = 1;`,
+  },
 ];
 
 function sqlText(value) {

@@ -6,7 +6,8 @@ import { errorMessage } from '../../lib/api.ts';
 import { initials, navigate, refreshApp } from '../../lib/format.ts';
 import { BrandFull } from '../../components/brand-logo.tsx';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
-import type { PageProps, PublicUser } from '../../types/index.ts';
+import { AccountPanel } from './panel.tsx';
+import type { PageProps } from '../../types/index.ts';
 
 /** Sau khi đăng nhập/đăng ký: chuyển trang một lần (cùng trang → navigate() tự tải lại nội dung). */
 function afterAuth(next: string): void {
@@ -228,118 +229,10 @@ function AuthCard({ initialTab, next }: { initialTab: string; next: string }) {
   );
 }
 
-function AccountPanel({ user }: { user: PublicUser }) {
-  const onLogout = () => {
-    logout();
-    toast('Đã đăng xuất', '');
-    navigate('/');
-  };
-
-  return (
-    <div className="container page">
-      <nav className="breadcrumb">
-        <a href="/">Trang chủ</a> <span>/</span> <span>Tài khoản</span>
-      </nav>
-      <div className="checkout-grid">
-        <div style={{ display: 'grid', gap: 14 }}>
-          <section className="card pad" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="review-avatar" style={{ width: 54, height: 54, fontSize: 19 }}>
-              {initials(user.name)}
-            </span>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <h1 style={{ fontSize: 19 }}>{user.name}</h1>
-              <p className="tiny muted">{user.email + (user.phone ? ' · ' + user.phone : '')}</p>
-            </div>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={onLogout}>
-              Đăng xuất
-            </button>
-          </section>
-
-          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
-            <b style={{ fontSize: 15 }}>Mua sắm của tôi</b>
-            <div className="grid-3">
-              <a className="cat-tile" href="/don-hang">
-                <span className="ico" style={{ background: '#fde9e7', color: 'var(--red)' }}>
-                  <Icon name="package" size={20} />
-                </span>
-                <span>Đơn hàng</span>
-              </a>
-              <a className="cat-tile" href="/gio-hang">
-                <span className="ico" style={{ background: 'var(--blue-50)', color: 'var(--blue)' }}>
-                  <Icon name="shopping-cart" size={20} />
-                </span>
-                <span>Giỏ hàng</span>
-              </a>
-              <a className="cat-tile" href="/affiliate">
-                <span className="ico" style={{ background: 'var(--green-50)', color: 'var(--green)' }}>
-                  <Icon name="trending-up" size={20} />
-                </span>
-                <span>KOC / Affiliate</span>
-              </a>
-            </div>
-          </section>
-
-          <section className="card pad" style={{ display: 'grid', gap: 8 }}>
-            <b style={{ fontSize: 15 }}>Hỗ trợ</b>
-            <p className="tiny muted">
-              Hotline <a href={HOTLINE_HREF}>{BRAND.hotline}</a> · Email <a href={'mailto:' + BRAND.email}>{BRAND.email}</a> · Hỗ trợ{' '}
-              {BRAND.workHours}
-            </p>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <a className="btn btn-ghost btn-sm" href="/trang/tro-giup">
-                Trung tâm trợ giúp
-              </a>
-              <a className="btn btn-ghost btn-sm" href="/trang/doi-tra">
-                Chính sách đổi trả
-              </a>
-            </div>
-          </section>
-        </div>
-
-        <aside style={{ display: 'grid', gap: 14 }}>
-          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
-            <b style={{ fontSize: 15 }}>Chương trình KOC</b>
-            {user.isAffiliate ? (
-              <>
-                <p className="tiny muted">Mã giới thiệu của bạn</p>
-                <div className="refbox">
-                  <code>{user.refCode}</code>
-                  <a className="btn btn-sm" href="/affiliate">
-                    Dashboard
-                  </a>
-                </div>
-                <p className="tiny muted">
-                  Hoa hồng hiện tại: <b style={{ color: 'var(--red)' }}>{user.commissionRate + '%'}</b> mỗi đơn hàng.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="tiny muted">Chia sẻ link sản phẩm và nhận hoa hồng tới 12% mỗi đơn hàng thành công.</p>
-                <a className="btn btn-block" href="/affiliate">
-                  Đăng ký ngay
-                </a>
-              </>
-            )}
-          </section>
-
-          <section className="card pad" style={{ display: 'grid', gap: 8 }}>
-            <b style={{ fontSize: 15 }}>Ưu đãi thành viên</b>
-            <ul className="tiny muted" style={{ display: 'grid', gap: 6, lineHeight: 1.6 }}>
-              <li>• Freeship cho đơn từ 500.000₫</li>
-              <li>• Đổi trả miễn phí trong 30 ngày</li>
-              <li>• Ưu tiên xử lý đơn trong Flash Sale</li>
-            </ul>
-          </section>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
 export default function AccountPage({ params, query }: PageProps) {
   const session = useStore(subscribeSession, getSession);
 
-  if (session.user) return <AccountPanel user={session.user} />;
+  if (session.user) return <AccountPanel user={session.user} initialTab={query.muc} />;
 
   const tab = params.tab === 'signup' ? 'signup' : 'login';
   return <AuthCard initialTab={tab} next={query.next || ''} />;
