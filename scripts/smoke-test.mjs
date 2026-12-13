@@ -6,6 +6,20 @@
 import postgres from 'postgres';
 
 const BASE = (process.env.BASE_URL || 'http://localhost:3333').replace(/\/+$/, '');
+// Chốt an toàn: bộ kiểm thử tạo rồi xoá dữ liệu — chỉ chạy trên DB máy cục bộ (Docker).
+// Muốn chạy trên DB khác (staging) phải đặt rõ SMOKE_ALLOW_REMOTE=1.
+{
+  let dbHost = '';
+  try { dbHost = new URL(process.env.DATABASE_URL || '').hostname; } catch (_) { dbHost = ''; }
+  const LOCAL = /^(localhost|127\.0\.0\.1|::1|host\.docker\.internal)$/;
+  let baseHost = '';
+  try { baseHost = new URL(BASE).hostname; } catch (_) { baseHost = ''; }
+  const local = LOCAL.test(dbHost) && LOCAL.test(baseHost);
+  if (!local && process.env.SMOKE_ALLOW_REMOTE !== '1') {
+    console.error('[smoke] DỪNG: DB (' + (dbHost || 'chưa đặt') + ') hoặc BASE_URL (' + (baseHost || '?') + ') không phải máy cục bộ. Bộ kiểm thử ghi và xoá dữ liệu — không chạy trên DB thật.');
+    process.exit(2);
+  }
+}
 const sql = postgres(process.env.DATABASE_URL, { prepare: false, onnotice: () => {} });
 const run = Date.now().toString(36);
 const results = [];
@@ -63,6 +77,36 @@ try {
   await call('me', 'GET', '/auth/me');
   await call('tài khoản khách đăng nhập khu quản trị → 403', 'POST', '/auth/login', { email, password: 'smokepass123', audience: 'admin' }, { expect: [403], auth: false });
   await call('token mua hàng không vào được API quản trị → 401', 'GET', '/admin/overview', undefined, { expect: [401] });
+  // GĐ11 — quét toàn bộ API quản trị: chưa đăng nhập → 401; token khách → 401 (không phải phiên quản trị).
+  const ADMIN_HEADS = ['agents', 'audit', 'bank-accounts', 'bank-transactions', 'banners', 'campaigns', 'content', 'credit-accounts',
+    'credit-applications', 'credit-profiles', 'customer-prices', 'customers', 'export', 'flash-sales', 'inventory', 'orders', 'overview',
+    'partner-applications', 'policies', 'post-categories', 'posts', 'premiums', 'price-lists', 'products', 'programs', 'receivables',
+    'reconciliations', 'reports', 'roles', 'shipments', 'staff', 'upload', 'users', 'vouchers'];
+  const sweep = { anonGet: [], anonPost: [], customerGet: [], customerPost: [] };
+  for (const head of ADMIN_HEADS) {
+    const probe = async (method, bearer) => {
+      const headers = { 'Content-Type': 'application/json' };
+      if (bearer) headers.Authorization = 'Bearer ' + bearer;
+      const res = await fetch(BASE + '/api/admin/' + head, { method, headers, body: method === 'GET' ? undefined : '{}' });
+      return res.status;
+    };
+    const [a, b, c, d] = await Promise.all([probe('GET'), probe('POST'), probe('GET', token), probe('POST', token)]);
+    if (a !== 401) sweep.anonGet.push(head + ':' + a);
+    if (b !== 401) sweep.anonPost.push(head + ':' + b);
+    if (c !== 401 && c !== 403) sweep.customerGet.push(head + ':' + c);
+    if (d !== 401 && d !== 403) sweep.customerPost.push(head + ':' + d);
+  }
+  check('bảo mật: ' + ADMIN_HEADS.length + ' API quản trị — chưa đăng nhập GET → 401', !sweep.anonGet.length, sweep.anonGet.join(','));
+  check('bảo mật: ' + ADMIN_HEADS.length + ' API quản trị — chưa đăng nhập POST → 401', !sweep.anonPost.length, sweep.anonPost.join(','));
+  check('bảo mật: ' + ADMIN_HEADS.length + ' API quản trị — token khách GET bị chặn', !sweep.customerGet.length, sweep.customerGet.join(','));
+  check('bảo mật: ' + ADMIN_HEADS.length + ' API quản trị — token khách POST bị chặn', !sweep.customerPost.length, sweep.customerPost.join(','));
+  const anonMe = await call('bảo mật: /auth/me khi chưa đăng nhập', 'GET', '/auth/me', undefined, { auth: false });
+  check('bảo mật: chưa đăng nhập → không có người dùng, không phải quản trị', anonMe && anonMe.user === null && anonMe.isAdmin === false, JSON.stringify(anonMe));
+  {
+    const forged = token.split('.').slice(0, 2).join('.') + '.chuky-gia';
+    const res = await fetch(BASE + '/api/admin/overview', { headers: { Authorization: 'Bearer ' + forged } });
+    check('bảo mật: token sửa chữ ký → 401', res.status === 401, String(res.status));
+  }
   const [{ id: adminUserId }] = await sql`SELECT id FROM app_users WHERE email = ${email}`;
   await sql`INSERT INTO user_roles (user_id, role_key, granted_at) VALUES (${adminUserId}, 'super_admin', ${Math.floor(Date.now() / 1000)}) ON CONFLICT DO NOTHING`;
   await sql`UPDATE app_users SET role = 'super_admin' WHERE id = ${adminUserId}`;
@@ -104,6 +148,21 @@ try {
   });
   const orderCode = (order.order && order.order.code) || order.code;
   check('đơn hàng có mã', Boolean(orderCode), JSON.stringify(order).slice(0, 140));
+  {
+    const fake = await call('bảo mật: khách gửi kèm trạng thái đã thanh toán', 'POST', '/orders', {
+      items: [{ id: productId, qty: 1, price: 1 }], name: 'Smoke Test', phone: '0900000000', email,
+      province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi',
+      shipping: 'standard', payment: 'cod', paymentStatus: 'paid', payment_status: 'paid', status: 'completed', total: 1, subtotal: 1,
+      idempotencyKey: 'smoke-fake-' + run,
+    });
+    const fakeCode = (fake.order && fake.order.code) || fake.code;
+    const [fo] = fakeCode ? await sql`SELECT payment_status, status, subtotal FROM orders WHERE code = ${fakeCode}` : [{}];
+    check('bảo mật: bỏ qua trạng thái thanh toán / giá / tổng tiền do client gửi', fo.payment_status !== 'paid' && fo.status === 'pending' && Number(fo.subtotal) > 1, JSON.stringify(fo));
+    if (fakeCode) await call('huỷ đơn thử trạng thái giả', 'POST', '/orders/' + fakeCode + '/cancel', {}, { expect: [200, 201, 404, 405, 409] });
+  }
+  for (const q of ["' OR 1=1 --", '"; DROP TABLE orders; --', '<script>alert(1)</script>', '%_%\\']) {
+    await call('bảo mật: tìm kiếm chuỗi lạ không lỗi server (' + q.slice(0, 12) + ')', 'GET', '/products?q=' + encodeURIComponent(q));
+  }
   const again = await call('đặt lại cùng idempotencyKey', 'POST', '/orders', {
     items: [{ id: productId, qty: 2 }], name: 'Smoke Test', phone: '0900000000', email,
     province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi',
