@@ -152,7 +152,7 @@ function About({ page }: { page: AnyPage }) {
           <RiceIcon name="shield" size={56} />
           <div>
             <h2>Mua gạo – nhận quyền lợi bảo hiểm</h2>
-            <p>Túi 2kg hoặc 5kg · hiệu lực 01 tháng · MIC 50 triệu hoặc Bảo Minh 80 triệu.</p>
+            <p>Túi 2kg hoặc 5kg · hiệu lực 01 tháng · MIC 30 triệu và Bảo Minh 80 triệu.</p>
             <span className="ip-more">Xem chương trình <Icon name="arrow-right" size={14} /></span>
           </div>
         </a>

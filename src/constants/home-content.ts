@@ -42,7 +42,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     image: '/images/hero-3.jpg',
     eyebrow: 'Mua gạo, thêm an tâm',
     title: 'Mua túi gạo 2kg, 5kg — tặng bảo hiểm 1 tháng',
-    sub: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm 01 tháng: MIC 50 triệu hoặc Bảo Minh 80 triệu đồng.',
+    sub: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm 01 tháng: MIC 30 triệu và Bảo Minh 80 triệu đồng.',
     cta: [
       { label: 'Xem quyền lợi', href: '/bao-hiem', cls: 'btn' },
       { label: 'Trở thành KOC', href: '/affiliate', cls: 'btn btn-ghost' },
