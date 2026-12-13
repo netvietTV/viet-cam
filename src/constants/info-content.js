@@ -1,4 +1,4 @@
-// Nội dung các trang thông tin (/trang/:slug) — MỘT nguồn dùng chung cho:
+// Nội dung các trang thông tin (URL gọn ở INFO_PATHS) — MỘT nguồn dùng chung cho:
 //   - giao diện (src/app/info/page.tsx — mỗi trang một bố cục riêng)
 //   - máy chủ (server/seo.js — tiêu đề, mô tả, H1, nội dung dựng sẵn, dữ liệu có cấu trúc cho Google)
 // File JS thuần (không TypeScript) để server đọc trực tiếp. Thông tin doanh nghiệp lấy từ brand-data.js.
@@ -9,6 +9,39 @@
 import { BRAND_DATA as BRAND } from '../lib/brand-data.js';
 
 const tel = BRAND.hotline.replace(/\s/g, '');
+
+/**
+ * URL công khai của từng trang (khoá nội bộ → đường dẫn). Trước đây là /trang/<khoá>; mọi URL cũ được
+ * chuyển hướng 301 sang URL mới (server/seo.js + vercel.json) — GIỮ VĨNH VIỄN vì link cũ có thể đã in trên
+ * mã QR bao bì, banner, bài viết. Đổi một đường dẫn ở đây = phải thêm chuyển hướng cho đường dẫn cũ.
+ */
+export const INFO_PATHS = {
+  've-chung-toi': '/gioi-thieu',
+  'chung-nhan': '/chung-nhan',
+  'chuong-trinh-bao-hiem': '/the-le-bao-hiem',
+  'tro-giup': '/tro-giup',
+  'van-chuyen': '/chinh-sach-van-chuyen',
+  'doi-tra': '/chinh-sach-doi-tra',
+  'bao-mat': '/chinh-sach-bao-mat',
+  'dieu-khoan': '/dieu-khoan-su-dung',
+  'lien-he': '/lien-he',
+};
+
+/** /trang/<tên cũ> → khoá trang (gồm cả tên từng được dùng trong nội dung: chinh-sach-doi-tra, chinh-sach-bao-mat). */
+export const LEGACY_INFO_SLUGS = {
+  ...Object.fromEntries(Object.keys(INFO_PATHS).map((k) => [k, k])),
+  'chinh-sach-doi-tra': 'doi-tra',
+  'chinh-sach-bao-mat': 'bao-mat',
+};
+
+export const infoPath = (slug) => INFO_PATHS[slug] || INFO_PATHS[LEGACY_INFO_SLUGS[slug]] || '/';
+
+/** Đường dẫn → khoá trang (null nếu không phải trang thông tin). */
+export function infoSlugOf(path) {
+  const clean = String(path || '').replace(/\/+$/, '');
+  for (const key of Object.keys(INFO_PATHS)) if (INFO_PATHS[key] === clean) return key;
+  return null;
+}
 
 export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chung-nhan', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'dieu-khoan', 'lien-he'];
 

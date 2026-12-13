@@ -30,26 +30,26 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
   {
     title: 'Hỗ trợ khách hàng',
     links: [
-      ['/trang/tro-giup', 'Trung tâm trợ giúp'],
+      ['/tro-giup', 'Trung tâm trợ giúp'],
       ['/don-hang', 'Tra cứu đơn hàng'],
       ['/yeu-cau-bao-gia', 'Mua sỉ – Yêu cầu báo giá'],
-      ['/trang/van-chuyen', 'Chính sách vận chuyển'],
-      ['/trang/doi-tra', 'Đổi trả & hoàn tiền'],
-      ['/trang/bao-mat', 'Bảo mật thông tin'],
-      ['/trang/lien-he', 'Liên hệ & địa chỉ'],
+      ['/chinh-sach-van-chuyen', 'Chính sách vận chuyển'],
+      ['/chinh-sach-doi-tra', 'Đổi trả & hoàn tiền'],
+      ['/chinh-sach-bao-mat', 'Bảo mật thông tin'],
+      ['/lien-he', 'Liên hệ & địa chỉ'],
     ],
   },
   {
     title: 'Về Việt Cam',
     links: [
-      ['/trang/ve-chung-toi', 'Giới thiệu'],
-      ['/trang/chung-nhan', 'Chứng nhận & đối tác'],
+      ['/gioi-thieu', 'Giới thiệu'],
+      ['/chung-nhan', 'Chứng nhận & đối tác'],
       ['/dai-ly', 'Hệ thống đại lý'],
       ['/dang-ky-dai-ly', 'Đăng ký đại lý, nhà phân phối'],
       ['/dang-ky-cong-no', 'Đăng ký mua hàng công nợ'],
       ['/tin-tuc', 'Tin tức & kiến thức gạo'],
       ['/bao-hiem', 'Mua gạo tặng bảo hiểm'],
-      ['/trang/chuong-trinh-bao-hiem', 'Thể lệ chương trình'],
+      ['/the-le-bao-hiem', 'Thể lệ chương trình'],
       ['/affiliate', 'Chương trình KOC'],
     ],
   },
@@ -168,9 +168,9 @@ export function Footer() {
             © {year} {BRAND.name} — {BRAND.slogan}. MST {BRAND.taxId}.
           </span>
           <span className="footer-legal">
-            <a href="/trang/dieu-khoan">Điều khoản sử dụng</a>
-            <a href="/trang/bao-mat">Chính sách bảo mật</a>
-            <a href="/trang/doi-tra">Đổi trả</a>
+            <a href="/dieu-khoan-su-dung">Điều khoản sử dụng</a>
+            <a href="/chinh-sach-bao-mat">Chính sách bảo mật</a>
+            <a href="/chinh-sach-doi-tra">Đổi trả</a>
           </span>
         </div>
       </div>

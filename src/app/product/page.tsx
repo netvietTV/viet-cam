@@ -337,7 +337,7 @@ export default function ProductPage({ params }: PageProps) {
                 <span>Chat 8h–22h</span>
               </div>
             </div>
-            <a className="btn btn-ghost btn-sm" href="/trang/tro-giup">
+            <a className="btn btn-ghost btn-sm" href="/tro-giup">
               Liên hệ
             </a>
           </div>

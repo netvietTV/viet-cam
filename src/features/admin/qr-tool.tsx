@@ -13,7 +13,7 @@ const PRESETS: [string, string][] = [
   ['Mua gạo tặng bảo hiểm', '/bao-hiem'],
   ['Tin tức', '/tin-tuc'],
   ['Gạo đặc sản', '/danh-muc/gao-dac-san'],
-  ['Liên hệ', '/trang/lien-he'],
+  ['Liên hệ', '/lien-he'],
 ];
 
 const SIZES = [512, 1024, 2048];

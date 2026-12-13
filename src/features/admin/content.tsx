@@ -1,5 +1,6 @@
 // Phân hệ 8 — Nội dung: trang thông tin / banner / FAQ và trạng thái xuất bản.
 
+import { infoPath } from '../../constants/info-content.js';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -100,7 +101,7 @@ export function ContentModule() {
           ]}
           rows={entries.map((entry) => ({
             title: entry.title,
-            slug: '/trang/' + entry.slug,
+            slug: infoPath(entry.slug),
             type: CONTENT_TYPE[entry.type] || entry.type,
             status: entry.status === 'published' ? 'Đang hiển thị' : 'Bản nháp',
             updatedAt: formatDate(entry.updatedAt, true),
@@ -138,7 +139,7 @@ export function ContentModule() {
                     </div>
                   </td>
                   <td className="tiny">
-                    <a href={'/trang/' + entry.slug} style={{ color: 'var(--blue)' }}>{'/trang/' + entry.slug}</a>
+                    <a href={infoPath(entry.slug)} style={{ color: 'var(--blue)' }}>{infoPath(entry.slug)}</a>
                   </td>
                   <td className="tiny">{CONTENT_TYPE[entry.type] || entry.type}</td>
                   <td>

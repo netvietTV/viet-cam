@@ -17,9 +17,11 @@ import { listPublicDealers } from './routes/dealers.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
-import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
+import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
+const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/,
+  // Trang thông tin ở URL gọn (/gioi-thieu, /lien-he…); /trang/<tên> cũ được chuyển hướng 301.
+  ...Object.values(INFO_PATHS).map((p) => new RegExp('^' + p + '/?$'))];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -199,7 +201,7 @@ async function sitemap(env, origin) {
   for (const c of postCats.results || []) add('/tin-tuc/chuyen-muc/' + c.category, { priority: '0.5', changefreq: 'weekly' });
   // 8 trang thông tin (nội dung trong src/constants/info-content.js). Trước đây sitemap lấy slug từ bảng
   // content_entries — các slug đó không có trang riêng nên Google thấy trùng nội dung trang Giới thiệu.
-  for (const slug of INFO_PAGE_ORDER) add('/trang/' + slug, { priority: slug === 've-chung-toi' || slug === 'lien-he' ? '0.6' : '0.4', changefreq: 'monthly', image: INFO_PAGES[slug].image, imageTitle: INFO_PAGES[slug].title });
+  for (const slug of INFO_PAGE_ORDER) add(infoPath(slug), { priority: slug === 've-chung-toi' || slug === 'lien-he' ? '0.6' : '0.4', changefreq: 'monthly', image: INFO_PAGES[slug].image, imageTitle: INFO_PAGES[slug].title });
 
   const xml =
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -488,8 +490,8 @@ function infoBodyHtml(slug, page) {
 function infoPage(origin, template, slug) {
   const page = INFO_PAGES[slug];
   if (!page) return null;
-  const canonical = origin + '/trang/' + slug;
-  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: page.title, path: '/trang/' + slug }];
+  const canonical = origin + infoPath(slug);
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: page.title, path: infoPath(slug) }];
   const ld = [jsonLd(breadcrumb(origin, crumbs))];
   if (slug === 'tro-giup') {
     ld.push(jsonLd({
@@ -524,7 +526,7 @@ function infoPage(origin, template, slug) {
     ld.push(jsonLd({ '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, url: canonical, description: page.description }));
   }
   const body = crumbsHtml(crumbs) + '<h1>' + escapeHtml(page.title) + '</h1><p>' + escapeHtml(page.lead) + '</p>' + infoBodyHtml(slug, page) +
-    '<nav><h2>Thông tin khác</h2><ul>' + INFO_PAGE_ORDER.filter((k) => k !== slug).map((k) => '<li><a href="/trang/' + k + '">' + escapeHtml(INFO_PAGES[k].title) + '</a></li>').join('') + '</ul></nav>';
+    '<nav><h2>Thông tin khác</h2><ul>' + INFO_PAGE_ORDER.filter((k) => k !== slug).map((k) => '<li><a href="' + infoPath(k) + '">' + escapeHtml(INFO_PAGES[k].title) + '</a></li>').join('') + '</ul></nav>';
   return htmlResponse(render(template, {
     title: page.seoTitle, description: page.description, canonical, image: absolute(origin, page.image),
     extraHead: ld.join('\n  '), body,
@@ -537,10 +539,19 @@ export async function handleSeo(request, env, url) {
   if (path === '/robots.txt') return robots(origin);
   if (path === '/sitemap.xml') return sitemap(env, origin);
 
+  // URL cũ /trang/<tên> → 301 sang URL gọn (giữ nguyên ?query, vd. tham số QR / utm).
+  const legacy = path.match(/^\/trang\/([^/]+)$/);
+  if (legacy) {
+    let key = '';
+    try { key = LEGACY_INFO_SLUGS[decodeURIComponent(legacy[1]).toLowerCase()] || ''; } catch (_) { key = ''; }
+    if (key) return new Response(null, { status: 301, headers: { Location: infoPath(key) + url.search, 'Cache-Control': 'public, max-age=86400' } });
+  }
+
   const template = await loadTemplate(url);
   try {
     let response = null;
     let m;
+    const infoKey = infoSlugOf(path);
     if (path === '/dai-ly') response = await dealersPage(env, origin, template);
     else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
     else if (path === '/yeu-cau-bao-gia') response = quoteRequestPage(origin, template);
@@ -551,7 +562,7 @@ export async function handleSeo(request, env, url) {
     else if ((m = path.match(/^\/tin-tuc\/([^/]+)$/))) response = await blogPostPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/san-pham\/([^/]+)$/))) response = await productPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/danh-muc\/([^/]+)$/))) response = await categoryPage(env, origin, template, decodeURIComponent(m[1]));
-    else if ((m = path.match(/^\/trang\/([^/]+)$/))) response = infoPage(origin, template, decodeURIComponent(m[1]));
+    else if (infoKey) response = infoPage(origin, template, infoKey);
     if (response) return response;
     // Không tìm thấy: trả mã 404 thật cho Google, giao diện React vẫn hiện trang "không tìm thấy".
     return htmlResponse(render(template, {

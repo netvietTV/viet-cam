@@ -144,7 +144,7 @@ export default function InsurancePosterPage() {
   return (
     <div className="container page ip-page">
       <div className="ip-toolbar no-print">
-        <a className="btn btn-ghost btn-sm" href="/trang/chuong-trinh-bao-hiem">
+        <a className="btn btn-ghost btn-sm" href="/the-le-bao-hiem">
           <Icon name="file-text" size={15} /> Thể lệ đầy đủ
         </a>
         <span className="ip-toolbar-gap" />

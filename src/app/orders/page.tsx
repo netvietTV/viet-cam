@@ -138,7 +138,7 @@ function OrderDetail({ order }: { order: Order }) {
               {order.paymentMethod === 'cod' ? 'Thanh toán khi nhận hàng.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
             </p>
           </section>
-          <a className="btn btn-ghost" href="/trang/tro-giup">
+          <a className="btn btn-ghost" href="/tro-giup">
             Cần hỗ trợ? Liên hệ Việt Cam
           </a>
         </aside>

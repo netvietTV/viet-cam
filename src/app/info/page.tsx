@@ -1,4 +1,4 @@
-// Trang thông tin (/trang/:slug) — mỗi trang một bố cục riêng, dùng chung khung đầu trang có ảnh
+// Trang thông tin (URL gọn: /gioi-thieu, /lien-he… — xem INFO_PATHS) — mỗi trang một bố cục riêng, dùng chung khung đầu trang có ảnh
 // và khối "Trang liên quan" cuối trang (thay cho thanh menu dọc cũ).
 // Nội dung: src/constants/info-content.js (dùng chung với server/seo.js để Google đọc được ngay).
 
@@ -9,6 +9,7 @@ import {
   INFO_PAGES,
   INFO_PAGE_ORDER,
   certImage,
+  infoPath,
   viDate,
   mapDirectionsUrl,
   mapEmbedUrl,
@@ -56,7 +57,7 @@ function Related({ slug }: { slug: string }) {
       <h2 id="ip-related-h">Thông tin khác từ Việt Cam</h2>
       <div className="ip-related-grid">
         {INFO_PAGE_ORDER.filter((key: string) => key !== slug).map((key: string) => (
-          <a key={key} href={'/trang/' + key} className="ip-related-card">
+          <a key={key} href={infoPath(key)} className="ip-related-card">
             <RiceIcon name={icons[key]} size={36} />
             <span>{INFO_PAGES[key].nav}</span>
             <Icon name="arrow-right" size={15} />
@@ -173,7 +174,7 @@ function About({ page }: { page: AnyPage }) {
           <div><dt>{BRAND.officeLabel}</dt><dd>{BRAND.address}</dd></div>
           <div><dt>Hotline</dt><dd><a href={HOTLINE_HREF}>{BRAND.hotline}</a> · {BRAND.workHours}</dd></div>
           <div><dt>Email</dt><dd><a href={'mailto:' + BRAND.email}>{BRAND.email}</a></dd></div>
-          <div><dt>Giấy tờ</dt><dd><a href="/trang/chung-nhan">Giấy chứng nhận đối tác &amp; kết quả kiểm nghiệm gạo →</a></dd></div>
+          <div><dt>Giấy tờ</dt><dd><a href="/chung-nhan">Giấy chứng nhận đối tác &amp; kết quả kiểm nghiệm gạo →</a></dd></div>
         </dl>
       </section>
     </>
@@ -550,7 +551,7 @@ export default function InfoPage({ params }: PageProps) {
   const Layout = LAYOUTS[slug];
 
   React.useEffect(() => {
-    setSeo({ title: page.seoTitle, description: page.description, image: page.image, path: '/trang/' + slug });
+    setSeo({ title: page.seoTitle, description: page.description, image: page.image, path: infoPath(slug) });
   }, [slug]);
 
   return (

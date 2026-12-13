@@ -12,7 +12,7 @@
 //   /tai-khoan             → app/account/page.tsx
 //   /dang-nhap, /dang-ky  → app/account/page.tsx
 //   /affiliate             → app/affiliate/page.tsx
-//   /trang/:slug           → app/info/page.tsx
+//   /gioi-thieu, /lien-he… → app/info/page.tsx (URL gọn ở INFO_PATHS; /trang/:slug cũ → chuyển sang URL gọn)
 //   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
 //   /dang-ky-dai-ly        → app/partner/page.tsx  (hồ sơ khách sỉ / đại lý / nhà phân phối)
 //   /dang-ky-cong-no       → app/credit/page.tsx   (hồ sơ đăng ký mua hàng công nợ)
@@ -41,7 +41,18 @@ import BlogPostPage from './blog/post.tsx';
 import NotFoundPage from './not-found.tsx';
 import type { RouteInfo } from '../lib/router.ts';
 import { DEFAULT_SEO, setSeo } from '../lib/seo.ts';
+import { navigate } from '../lib/router.ts';
+import { INFO_PATHS, LEGACY_INFO_SLUGS, infoPath } from '../constants/info-content.js';
 import type { PageProps, RouteParams } from '../types/index.ts';
+
+/** Link cũ /trang/<tên> bấm trong app → thay URL bằng URL gọn (server đã trả 301 khi mở trực tiếp). */
+function LegacyInfoRedirect({ params }: PageProps) {
+  const key = (LEGACY_INFO_SLUGS as Record<string, string>)[String(params.slug || '').toLowerCase()];
+  React.useEffect(() => { if (key) navigate(infoPath(key) + location.search, { replace: true }); }, [key]);
+  return key ? null : <NotFoundPage />;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 interface RouteDef {
   pattern: RegExp;
@@ -103,10 +114,15 @@ const ROUTES: RouteDef[] = [
     page: BlogPostPage,
     params: (match) => ({ slug: decodeURIComponent((match as RegExpMatchArray)[1]) }),
   },
+  ...Object.entries(INFO_PATHS as Record<string, string>).map(([slug, path]): RouteDef => ({
+    pattern: new RegExp('^' + escapeRe(path) + '\\/?$'),
+    page: InfoPage,
+    params: () => ({ slug }),
+  })),
   {
     pattern: /^\/trang\/([^/]+)$/,
-    page: InfoPage,
-    params: (match) => ({ slug: (match as RegExpMatchArray)[1] }),
+    page: LegacyInfoRedirect,
+    params: (match) => ({ slug: decodeURIComponent((match as RegExpMatchArray)[1]) }),
   },
 ];
 

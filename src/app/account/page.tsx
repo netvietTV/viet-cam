@@ -218,7 +218,7 @@ function AuthCard({ initialTab, next }: { initialTab: string; next: string }) {
           </a>
           <p className="tiny muted center">
             Bằng việc tiếp tục, bạn đồng ý với{' '}
-            <a href="/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
+            <a href="/dieu-khoan-su-dung" style={{ color: 'var(--blue)' }}>
               điều khoản sử dụng
             </a>{' '}
             của Việt Cam.

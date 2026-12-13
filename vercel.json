@@ -65,6 +65,42 @@
       "destination": "/api"
     },
     {
+      "source": "/gioi-thieu",
+      "destination": "/api"
+    },
+    {
+      "source": "/chung-nhan",
+      "destination": "/api"
+    },
+    {
+      "source": "/the-le-bao-hiem",
+      "destination": "/api"
+    },
+    {
+      "source": "/tro-giup",
+      "destination": "/api"
+    },
+    {
+      "source": "/chinh-sach-van-chuyen",
+      "destination": "/api"
+    },
+    {
+      "source": "/chinh-sach-doi-tra",
+      "destination": "/api"
+    },
+    {
+      "source": "/chinh-sach-bao-mat",
+      "destination": "/api"
+    },
+    {
+      "source": "/dieu-khoan-su-dung",
+      "destination": "/api"
+    },
+    {
+      "source": "/lien-he",
+      "destination": "/api"
+    },
+    {
       "source": "/:path*",
       "destination": "/index.html"
     }

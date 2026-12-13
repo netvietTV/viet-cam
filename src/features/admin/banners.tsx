@@ -226,7 +226,7 @@ function BannerModal({ banner, placement, sideSample, onClose, onSaved }: {
           </div>
           <div className="field">
             <label htmlFor="bn-c2h">Nút phụ — link</label>
-            <input className="input" id="bn-c2h" placeholder="/trang/chuong-trinh-bao-hiem" {...field('cta2Href')} />
+            <input className="input" id="bn-c2h" placeholder="/the-le-bao-hiem" {...field('cta2Href')} />
           </div>
         </div>
       ) : (

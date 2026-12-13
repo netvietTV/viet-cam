@@ -293,7 +293,7 @@ function ApplicationForm({ initial, initialFiles, resubmitId, onDone }: {
 
       <label className="acc-check cr-consent">
         <input type="checkbox" id="cr-consent" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
-        <span>Tôi xác nhận thông tin cung cấp là chính xác và đồng ý với <a href="/trang/bao-mat" target="_blank" rel="noopener">chính sách xử lý dữ liệu</a> của Việt Cam.</span>
+        <span>Tôi xác nhận thông tin cung cấp là chính xác và đồng ý với <a href="/chinh-sach-bao-mat" target="_blank" rel="noopener">chính sách xử lý dữ liệu</a> của Việt Cam.</span>
       </label>
       {error ? <p className="field-error" role="alert">{error}</p> : null}
       <div className="acc-form-foot">

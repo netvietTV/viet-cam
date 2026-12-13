@@ -435,7 +435,7 @@ export default function CheckoutPage() {
           </button>
           <p className="tiny muted center">
             Bằng việc đặt hàng, bạn đồng ý với{' '}
-            <a href="/trang/dieu-khoan" style={{ color: 'var(--blue)' }}>
+            <a href="/dieu-khoan-su-dung" style={{ color: 'var(--blue)' }}>
               điều khoản
             </a>{' '}
             của Việt Cam.

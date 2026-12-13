@@ -186,8 +186,8 @@ function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse;
             {BRAND.workHours}
           </p>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <a className="btn btn-ghost btn-sm" href="/trang/tro-giup">Trung tâm trợ giúp</a>
-            <a className="btn btn-ghost btn-sm" href="/trang/doi-tra">Chính sách đổi trả</a>
+            <a className="btn btn-ghost btn-sm" href="/tro-giup">Trung tâm trợ giúp</a>
+            <a className="btn btn-ghost btn-sm" href="/chinh-sach-doi-tra">Chính sách đổi trả</a>
           </div>
         </section>
       </div>

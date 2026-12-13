@@ -469,12 +469,12 @@ export function Header({ path }: { path: string }) {
                 <span>{'Hotline ' + BRAND.hotline}</span>
               </a>
             ) : (
-              <a className="topbar-hot" href="/trang/lien-he">
+              <a className="topbar-hot" href="/lien-he">
                 <Icon name="mail" size={13} />
                 <span>Liên hệ</span>
               </a>
             )}
-            <a className="topbar-help" href="/trang/tro-giup">
+            <a className="topbar-help" href="/tro-giup">
               <Icon name="circle-help" size={13} />
               <span>Trợ giúp</span>
             </a>
@@ -483,7 +483,7 @@ export function Header({ path }: { path: string }) {
             <li><a href="/yeu-cau-bao-gia">Mua sỉ – Báo giá</a></li>
             <li><a href="/dang-ky-dai-ly">Đăng ký đại lý</a></li>
             <li className="tb-md"><a href="/affiliate">KOC &amp; Cộng tác viên</a></li>
-            <li className="tb-md"><a href="/trang/ve-chung-toi">Về Việt Cam</a></li>
+            <li className="tb-md"><a href="/gioi-thieu">Về Việt Cam</a></li>
           </ul>
         </div>
       </div>
