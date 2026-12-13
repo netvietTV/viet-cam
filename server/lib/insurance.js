@@ -34,7 +34,14 @@ export function parseBenefits(raw) {
     title: String((item && item.title) || '').slice(0, 120),
     amount: Math.max(0, Math.round(Number(item && item.amount) || 0)),
     note: String((item && item.note) || '').slice(0, 160),
+    logo: safeLogo(item && item.logo),
   })).filter((item) => item.title);
+}
+
+/** Logo đơn vị bảo hiểm: chỉ nhận ảnh trong hệ thống (/api/media/… đã tải lên, hoặc /images/…). */
+function safeLogo(value) {
+  const url = String(value || '').trim();
+  return /^\/(api\/media|images)\/[A-Za-z0-9._\/-]{1,180}$/.test(url) && !url.includes('..') ? url : '';
 }
 
 export async function activeProgram(env) {

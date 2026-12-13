@@ -161,10 +161,14 @@ export default function InsurancePosterPage() {
           <div className={'bp-cards n' + Math.min(program.benefits.length, 3)}>
             {program.benefits.map((benefit, index) => (
               <div className="bp-card" key={benefit.title + index}>
-                <div className="bp-card-brand">
-                  <Icon name={benefit.icon || 'shield-check'} size={26} />
-                  <b>{benefit.title}</b>
-                </div>
+                {benefit.logo ? (
+                  <div className="bp-card-brand logo"><img src={benefit.logo} alt={benefit.title} /></div>
+                ) : (
+                  <div className="bp-card-brand">
+                    <Icon name={benefit.icon || 'shield-check'} size={26} />
+                    <b>{benefit.title}</b>
+                  </div>
+                )}
                 {benefit.note ? <span className="bp-card-sub">{benefit.note}</span> : null}
                 {benefit.amount > 0 ? (
                   <div className="bp-card-amount">

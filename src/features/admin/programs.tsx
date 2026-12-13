@@ -4,7 +4,7 @@ import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { createProgram, fetchPrograms, issuePolicies, updateProgram } from '../../services/admin.ts';
+import { createProgram, fetchPrograms, issuePolicies, updateProgram, uploadImage } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -29,6 +29,38 @@ interface BenefitRow {
   title: string;
   amount: string;
   note: string;
+  logo: string;
+}
+
+/** Logo đơn vị bảo hiểm cho một dòng quyền lợi: tải ảnh lên kho, xem trước, bỏ logo. */
+function BenefitLogo({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const [busy, setBusy] = React.useState(false);
+  const pick = async (event: any) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const result = await uploadImage(file);
+      onChange(result.url);
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="benefit-logo">
+      {value ? <img src={value} alt="Logo" /> : <span className="benefit-logo-empty">Chưa có logo</span>}
+      <label className="btn btn-ghost btn-sm">
+        <Icon name="upload" size={14} /> {busy ? 'Đang tải…' : value ? 'Đổi logo' : 'Tải logo'}
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy} onChange={pick} />
+      </label>
+      {value ? (
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => onChange('')}>Bỏ logo</button>
+      ) : null}
+    </div>
+  );
 }
 
 /** Danh sách gói/quyền lợi hiển thị trên poster /bao-hiem (tối đa 4). */
@@ -52,16 +84,17 @@ function BenefitsEditor({ rows, onChange }: { rows: BenefitRow[]; onChange: (row
             <button className="btn btn-ghost btn-sm" type="button" aria-label="Xoá dòng" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
               <Icon name="trash-2" size={15} />
             </button>
+            <BenefitLogo value={row.logo} onChange={(url) => set(index, 'logo', url)} />
           </div>
         ))}
       </div>
       {rows.length < 4 ? (
-        <button className="btn btn-ghost btn-sm" type="button" id="pg-benefit-add" onClick={() => onChange([...rows, { icon: 'shield-check', title: '', amount: '', note: '' }])}>
+        <button className="btn btn-ghost btn-sm" type="button" id="pg-benefit-add" onClick={() => onChange([...rows, { icon: 'shield-check', title: '', amount: '', note: '', logo: '' }])}>
           <Icon name="plus" size={15} /> Thêm gói quyền lợi
         </button>
       ) : null}
       <div className="tiny muted">
-        Từ 2 gói trở lên, poster hiển thị "Chọn 1 trong … gói" và chữ HOẶC giữa các gói. Xem poster tại{' '}
+        Có logo thì poster hiện logo đơn vị bảo hiểm (nên dùng PNG nền trong, cao từ 80px) thay cho biểu tượng + tên. Xem poster tại{' '}
         <a href="/bao-hiem" target="_blank" rel="noopener">/bao-hiem</a>.
       </div>
     </div>
@@ -98,7 +131,7 @@ function ProgramForm({
     qualityItems: program ? (program.qualityItems || []).join('\n') : '',
   });
   const [benefits, setBenefits] = React.useState<BenefitRow[]>(() =>
-    (program && program.benefits ? program.benefits : []).map((b: ProgramBenefit) => ({ icon: b.icon, title: b.title, amount: String(b.amount || ''), note: b.note || '' })),
+    (program && program.benefits ? program.benefits : []).map((b: ProgramBenefit) => ({ icon: b.icon, title: b.title, amount: String(b.amount || ''), note: b.note || '', logo: b.logo || '' })),
   );
   const [error, setError] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -129,7 +162,7 @@ function ProgramForm({
       qualityItems: form.qualityItems.split('\n').map((line) => line.trim()).filter(Boolean),
       benefits: benefits
         .filter((row) => row.title.trim())
-        .map((row) => ({ icon: row.icon, title: row.title.trim(), amount: Number(row.amount) || 0, note: row.note.trim() })),
+        .map((row) => ({ icon: row.icon, title: row.title.trim(), amount: Number(row.amount) || 0, note: row.note.trim(), logo: row.logo })),
     };
     try {
       if (isEdit && program) {

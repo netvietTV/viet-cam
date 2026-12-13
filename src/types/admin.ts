@@ -477,6 +477,8 @@ export interface ProgramBenefit {
   title: string;
   amount: number;
   note: string;
+  /** Logo đơn vị bảo hiểm (ảnh trong hệ thống); có logo thì poster hiện logo thay cho biểu tượng + tên. */
+  logo?: string;
 }
 
 export interface ProgramsResponse {
@@ -652,6 +654,7 @@ export interface PublicPolicy {
 export interface InsuranceBenefit {
   icon: string;
   title: string;
+  logo?: string;
   amount: number;
   note: string;
 }
