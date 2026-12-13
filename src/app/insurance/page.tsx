@@ -331,7 +331,7 @@ function cutoutImage(src: string): Promise<string> {
         const px = data.data;
         const light = (i: number) => {
           const r = px[i], g = px[i + 1], b = px[i + 2];
-          return Math.min(r, g, b) > 244 && Math.max(r, g, b) - Math.min(r, g, b) < 12;
+          return Math.min(r, g, b) > 246 && Math.max(r, g, b) - Math.min(r, g, b) < 10;
         };
         const bg = new Uint8Array(w * h);
         const stack: number[] = [];
@@ -349,6 +349,13 @@ function cutoutImage(src: string): Promise<string> {
           if (y > 0) seed(x, y - 1);
           if (y < h - 1) seed(x, y + 1);
         }
+        // Chống "tràn": túi màu trắng sát nền có thể bị tô lan vào thân túi → giữa ảnh bị xoá
+        // nhiều thì bỏ tách nền, dùng ảnh gốc trong khung sáng.
+        let leak = 0, area = 0;
+        for (let y = Math.floor(h * 0.3); y < Math.floor(h * 0.8); y++) {
+          for (let x = Math.floor(w * 0.35); x < Math.floor(w * 0.65); x++) { area++; if (bg[y * w + x]) leak++; }
+        }
+        if (area && leak / area > 0.08) throw new Error('leak');
         let minX = w, minY = h, maxX = -1, maxY = -1;
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
