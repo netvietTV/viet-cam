@@ -1,3 +1,5 @@
+import { fetchNavInfo } from '../services/catalog.ts';
+import type { NavInfo } from '../services/catalog.ts';
 import { Icon } from './icon.tsx';
 import { useStore } from '../hooks/use-store.ts';
 import { useLoad } from '../hooks/use-load.ts';
@@ -288,13 +290,17 @@ function PartnerMenu({ path, active }: { path: string; active: boolean }) {
 }
 
 function CatNav({ path }: { path: string }) {
-  const { data } = useLoad<Category[]>(() => api<{ categories: Category[] }>('/categories').then((result) => result.categories || []), []);
+  const { data: nav } = useLoad<NavInfo>(() => fetchNavInfo(), []);
+  const data = nav ? nav.categories || [] : null;
 
-  const categories = data || [];
   const active = navKey(path);
+  // Chỉ hiện danh mục đang có sản phẩm (vẫn giữ danh mục khách đang xem để không mất vệt "đang chọn").
+  const categories = (data || []).filter((c) => (c.productCount || 0) > 0 || active === 'cat:' + c.slug);
+  // Mục Flash Sale chỉ hiện khi có chương trình đang chạy hoặc sắp diễn ra (hoặc khách đang ở trang Flash Sale).
+  const showFlash = !!(nav && nav.flash && (nav.flash.live || nav.flash.upcoming)) || active === 'flash';
   const links: NavLink[] = [
     { href: '/', key: 'home', label: 'Trang chủ' },
-    { href: '/flash-sale', key: 'flash', label: 'Flash Sale', icon: 'zap', hot: true },
+    ...(showFlash ? [{ href: '/flash-sale', key: 'flash', label: 'Flash Sale', icon: 'zap', hot: true }] : []),
     ...categories.map((category) => ({
       href: '/danh-muc/' + category.slug,
       key: 'cat:' + category.slug,

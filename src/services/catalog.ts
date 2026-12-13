@@ -12,6 +12,25 @@ import type {
 
 export const fetchHome = (): Promise<HomeData> => api<HomeData>('/home');
 
+export interface NavInfo {
+  categories: Category[];
+  flash: { live: boolean; upcoming: boolean };
+}
+
+let navInfoPromise: Promise<NavInfo> | null = null;
+/** Danh mục (kèm số sản phẩm đang bán) + trạng thái Flash Sale cho menu và chân trang — gọi 1 lần mỗi lượt tải trang. */
+export function fetchNavInfo(): Promise<NavInfo> {
+  if (!navInfoPromise) {
+    navInfoPromise = api<{ categories: Category[]; flash?: { live: boolean; upcoming: boolean } }>('/categories')
+      .then((data) => ({ categories: data.categories || [], flash: data.flash || { live: false, upcoming: false } }))
+      .catch((error) => {
+        navInfoPromise = null;
+        throw error;
+      });
+  }
+  return navInfoPromise;
+}
+
 export async function fetchCategories(): Promise<Category[]> {
   const data = await api<{ categories: Category[] }>('/categories');
   return data.categories || [];

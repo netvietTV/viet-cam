@@ -7,6 +7,8 @@ export interface Category {
   name: string;
   icon: string;
   tint: string;
+  /** Số sản phẩm đang bán (API /categories). */
+  productCount?: number;
 }
 
 export interface Product {

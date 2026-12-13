@@ -225,7 +225,20 @@ async function postReview(request, env, productId) {
 
 export async function handle(request, env, segments, url) {
   if (segments[0] === 'categories' && request.method === 'GET') {
-    return json({ categories: await loadCategories(env) });
+    // Kèm số sản phẩm đang bán của từng danh mục + có Flash Sale (đang chạy / sắp diễn ra) hay không,
+    // để menu chính ẩn danh mục trống và ẩn mục Flash Sale khi không có chương trình. Không cache phần này
+    // để admin bật/tắt sản phẩm hay chương trình là menu đổi theo ngay.
+    const [list, countRes, liveRow, upcoming] = await Promise.all([
+      loadCategories(env),
+      env.DB.prepare('SELECT category_slug AS slug, COUNT(*) AS n FROM products WHERE active = 1 GROUP BY category_slug').all(),
+      env.DB.prepare(`SELECT 1 AS ok FROM ${LIVE_FLASH} lf LIMIT 1`).first(),
+      nextUpcomingSale(env),
+    ]);
+    const counts = new Map((countRes.results || []).map((r) => [r.slug, Number(r.n) || 0]));
+    return json({
+      categories: list.map((c) => ({ ...c, productCount: counts.get(c.slug) || 0 })),
+      flash: { live: !!liveRow, upcoming: !!upcoming },
+    });
   }
   if (segments[0] === 'home' && request.method === 'GET') {
     return handleHome(env);

@@ -1,6 +1,9 @@
 import { Icon } from './icon.tsx';
 import { BRAND, HOTLINE_HREF } from '../lib/brand.ts';
 import { BrandLockup } from './brand-logo.tsx';
+import { useLoad } from '../hooks/use-load.ts';
+import { fetchNavInfo } from '../services/catalog.ts';
+import type { NavInfo } from '../services/catalog.ts';
 
 // Footer cửa hàng: 3 tầng
 //  1. Dải cam kết (giao hàng · kiểm tra trước khi trả · bảo hiểm · hotline)
@@ -15,18 +18,19 @@ const PROMISES = [
   { icon: 'phone', title: BRAND.hotline, text: BRAND.workHours, href: HOTLINE_HREF },
 ];
 
+/** Cột "Mua gạo": danh mục đang có sản phẩm + Flash Sale khi có chương trình (giống menu chính). */
+function shopLinks(nav: NavInfo | null): [string, string][] {
+  if (!nav) return [['/tim-kiem', 'Tất cả sản phẩm']];
+  const links: [string, string][] = nav.categories
+    .filter((c) => (c.productCount || 0) > 0)
+    .slice(0, 6)
+    .map((c) => ['/danh-muc/' + c.slug, c.name] as [string, string]);
+  if (nav.flash.live || nav.flash.upcoming) links.push(['/flash-sale', 'Flash Sale hôm nay']);
+  links.push(['/tim-kiem', 'Tất cả sản phẩm']);
+  return links;
+}
+
 const COLUMNS: { title: string; links: [string, string][] }[] = [
-  {
-    title: 'Mua gạo',
-    links: [
-      ['/danh-muc/gao-dac-san', 'Gạo đặc sản'],
-      ['/danh-muc/gao-hang-ngay', 'Gạo hàng ngày'],
-      ['/danh-muc/gao-lut-gao-mam', 'Gạo lứt & Gạo mầm'],
-      ['/danh-muc/gao-nep', 'Gạo nếp'],
-      ['/danh-muc/combo-tiet-kiem', 'Combo tiết kiệm'],
-      ['/flash-sale', 'Flash Sale hôm nay'],
-    ],
-  },
   {
     title: 'Hỗ trợ khách hàng',
     links: [
@@ -57,6 +61,8 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
 
 export function Footer() {
   const year = new Date().getFullYear();
+  const { data: nav } = useLoad<NavInfo>(() => fetchNavInfo(), []);
+  const columns = [{ title: 'Mua gạo', links: shopLinks(nav) }, ...COLUMNS];
   return (
     <footer className="site-footer">
       <div className="footer-promises">
@@ -125,7 +131,7 @@ export function Footer() {
             </ul>
           </div>
 
-          {COLUMNS.map((col) => (
+          {columns.map((col) => (
             <nav className="footer-col" key={col.title} aria-label={col.title}>
               <h4>{col.title}</h4>
               <ul>
