@@ -494,6 +494,18 @@ export interface Agent {
   policies: number;
   activated: number;
   premium: number;
+  isPublic: boolean;
+  slug: string;
+  address: string;
+  province: string;
+  district: string;
+  hours: string;
+  intro: string;
+  logo: string;
+  photo: string;
+  zalo: string;
+  mapUrl: string;
+  publicOrder: number;
 }
 
 export interface AgentsResponse {

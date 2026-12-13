@@ -25,7 +25,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'nhat-ky', 'sao-luu',
 ];
 
@@ -38,7 +38,7 @@ export const ROLE_PERMISSIONS = {
   manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
-    'van-chuyen': 'w', marketing: 'r', 'tao-qr': 'w',
+    'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w',
   },
   warehouse: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'w', 'don-hang': 'r', 'van-chuyen': 'w',
@@ -52,7 +52,7 @@ export const ROLE_PERMISSIONS = {
     'dai-ly': 'r', 'bao-cao': 'r',
   },
   marketing: {
-    dashboard: 'r', 'san-pham': 'r', marketing: 'w', banner: 'w', 'noi-dung': 'w', 'bai-viet': 'w', 'tao-qr': 'w',
+    dashboard: 'r', 'san-pham': 'r', marketing: 'w', 'flash-sale': 'w', banner: 'w', 'noi-dung': 'w', 'bai-viet': 'w', 'tao-qr': 'w',
     'dai-ly': 'w', 'khach-hang': 'r',
   },
 };
@@ -89,7 +89,7 @@ export function modulesForEndpoint(rest, method) {
     case 'reports': return ['bao-cao'];
     case 'reconciliations': return ['doi-soat'];
     case 'products': return ['san-pham'];
-    case 'upload': return ['san-pham', 'noi-dung', 'banner', 'bai-viet'];
+    case 'upload': return ['san-pham', 'noi-dung', 'banner', 'bai-viet', 'dai-ly'];
     case 'banners': return ['banner'];
     case 'inventory': return ['ton-kho'];
     case 'orders':
@@ -99,6 +99,8 @@ export function modulesForEndpoint(rest, method) {
     case 'shipments': return ['van-chuyen'];
     case 'campaigns':
     case 'vouchers': return ['marketing'];
+    // Danh sách sản phẩm (để chọn) dùng chung /products → màn Flash Sale cần đọc được sản phẩm.
+    case 'flash-sales': return ['flash-sale'];
     case 'content': return ['noi-dung'];
     case 'posts':
     case 'post-categories': return ['bai-viet'];

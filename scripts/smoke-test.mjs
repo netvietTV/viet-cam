@@ -89,6 +89,52 @@ try {
   await call('đơn của tôi', 'GET', '/orders');
   await call('chi tiết đơn', 'GET', '/orders/' + orderCode);
 
+  // ---------- Flash Sale ----------
+  const addr = { name: 'Smoke Test', phone: '0900000000', email, province: 'TP. Hồ Chí Minh', district: 'Quận 1', ward: 'Bến Nghé', detail: '1 Lê Lợi', shipping: 'standard', payment: 'cod' };
+  const nowMs = Date.now();
+  await call('flash: giá ≥ giá bán bị từ chối', 'POST', '/admin/flash-sales', {
+    name: 'Smoke flash ' + run, startsAt: nowMs - 60000, endsAt: nowMs + 3600000,
+    items: [{ productId, flashPrice: 185000, quota: 3, perOrderLimit: 2 }],
+  }, { expect: [400] });
+  const fs = await call('flash: tạo chương trình đang chạy', 'POST', '/admin/flash-sales', {
+    name: 'Smoke flash ' + run, startsAt: nowMs - 60000, endsAt: nowMs + 3600000,
+    items: [{ productId, flashPrice: 160000, quota: 3, perOrderLimit: 2 }],
+  });
+  const fsId = fs && fs.sale && fs.sale.id;
+  check('flash: trạng thái đang chạy', fs && fs.sale && fs.sale.status === 'running', JSON.stringify(fs).slice(0, 140));
+  await call('flash: trùng khung giờ bị từ chối', 'POST', '/admin/flash-sales', {
+    name: 'Smoke flash trùng ' + run, startsAt: nowMs, endsAt: nowMs + 7200000,
+    items: [{ productId, flashPrice: 150000, quota: 1 }],
+  }, { expect: [400] });
+  const fDetail = await call('flash: chi tiết sản phẩm', 'GET', '/products/' + productId);
+  check('flash: giá flash áp dụng', fDetail && fDetail.product && fDetail.product.finalPrice === 160000 && fDetail.product.isFlash, JSON.stringify(fDetail && fDetail.product && fDetail.product.flash));
+  const fList = await call('flash: danh sách flash=1', 'GET', '/products?flash=1&q=smoke');
+  check('flash: có trong danh sách flash', fList && (fList.items || []).some((p) => p.id === productId));
+  await call('flash: vượt giới hạn mỗi đơn → 422', 'POST', '/orders', { ...addr, items: [{ id: productId, qty: 3 }], idempotencyKey: 'smoke-fl1-' + run }, { expect: [422] });
+  const fOrder = await call('flash: đặt 2 suất', 'POST', '/orders', { ...addr, items: [{ id: productId, qty: 2 }], idempotencyKey: 'smoke-fl2-' + run });
+  const fCode = fOrder && fOrder.order && fOrder.order.code;
+  check('flash: đơn tính giá flash', fOrder && fOrder.order && fOrder.order.subtotal === 320000, JSON.stringify(fOrder).slice(0, 140));
+  await call('flash: còn 1 suất, đặt 2 → 409', 'POST', '/orders', { ...addr, items: [{ id: productId, qty: 2 }], idempotencyKey: 'smoke-fl3-' + run }, { expect: [409] });
+  let fsList = await call('flash: admin danh sách', 'GET', '/admin/flash-sales');
+  let mine = fsList && (fsList.sales || []).find((x) => x.id === fsId);
+  check('flash: đếm đã bán 2', mine && mine.sold === 2, JSON.stringify(mine && mine.items));
+  await call('flash: không xoá được khi đã bán', 'DELETE', '/admin/flash-sales/' + fsId, undefined, { expect: [409] });
+  if (fCode) await call('flash: huỷ đơn', 'PATCH', '/admin/orders/' + fCode, { status: 'cancelled' });
+  fsList = await call('flash: admin danh sách sau huỷ', 'GET', '/admin/flash-sales');
+  mine = fsList && (fsList.sales || []).find((x) => x.id === fsId);
+  check('flash: huỷ đơn trả lại suất', mine && mine.sold === 0, JSON.stringify(mine && mine.items));
+  await call('flash: tạm dừng', 'POST', '/admin/flash-sales/' + fsId + '/status', { action: 'pause' });
+  const paused = await call('flash: chi tiết khi tạm dừng', 'GET', '/products/' + productId);
+  check('flash: tạm dừng → giá thường', paused && paused.product && paused.product.finalPrice === 185000 && !paused.product.isFlash);
+  await call('flash: chạy lại', 'POST', '/admin/flash-sales/' + fsId + '/status', { action: 'resume' });
+  await call('flash: kết thúc', 'POST', '/admin/flash-sales/' + fsId + '/status', { action: 'end' });
+  const ended = await call('flash: chi tiết sau kết thúc', 'GET', '/products/' + productId);
+  check('flash: kết thúc → giá thường', ended && ended.product && ended.product.finalPrice === 185000);
+  await call('flash: sửa chương trình đã kết thúc → 409', 'PUT', '/admin/flash-sales/' + fsId, {
+    name: 'x', startsAt: nowMs, endsAt: nowMs + 1000, items: [],
+  }, { expect: [409] });
+  await call('flash: xoá chương trình', 'DELETE', '/admin/flash-sales/' + fsId);
+
   // ---------- affiliate ----------
   await call('tham gia affiliate', 'POST', '/affiliate/join', { tier: 'ctv', social: 'facebook.com/smoke' });
   const aff = await call('affiliate của tôi', 'GET', '/affiliate/me');
@@ -137,6 +183,31 @@ try {
   await call('admin phí BH', 'GET', '/admin/premiums');
   await call('admin tạo đại lý', 'POST', '/admin/agents', { name: 'Đại lý Smoke', code: 'SMK' + run.slice(-4).toUpperCase(), phone: '0900000001' });
   await call('admin danh sách đại lý', 'GET', '/admin/agents');
+
+  // ---------- trang Đại lý công khai ----------
+  await call('đại lý: thiếu địa chỉ khi bật công khai → 400', 'POST', '/admin/agents', {
+    name: 'Đại lý Smoke Web', code: 'SMW' + run.slice(-4).toUpperCase(), phone: '0900000002', isPublic: true,
+  }, { expect: [400] });
+  await call('đại lý: ảnh javascript: bị chặn', 'POST', '/admin/agents', {
+    name: 'Đại lý Smoke Web', code: 'SMW' + run.slice(-4).toUpperCase(), isPublic: true, address: '1 Lê Lợi', province: 'TP. Hồ Chí Minh', photo: 'javascript:alert(1)',
+  }, { expect: [400] });
+  const webDealer = await call('đại lý: tạo đại lý công khai', 'POST', '/admin/agents', {
+    name: 'Đại lý Smoke Web', code: 'SMW' + run.slice(-4).toUpperCase(), phone: '0900000002', isPublic: true,
+    address: '1 Lê Lợi', district: 'Phường Bến Nghé', province: 'TP. Hồ Chí Minh', hours: '7:00 – 20:00',
+    commissionRate: 12, creditLimit: 5000000, note: 'ghi chú nội bộ smoke',
+  });
+  const pubList = await call('đại lý: API công khai', 'GET', '/dealers', undefined, { auth: false });
+  const pubMine = pubList && (pubList.dealers || []).find((d) => d.code === 'SMW' + run.slice(-4).toUpperCase());
+  check('đại lý: hiện trên trang công khai', !!pubMine && pubMine.slug === 'dai-ly-smoke-web', JSON.stringify(pubMine));
+  check('đại lý: không lộ chiết khấu / hạn mức / ghi chú', pubMine && !('commissionRate' in pubMine) && !('creditLimit' in pubMine) && !('note' in pubMine) && !JSON.stringify(pubList).includes('ghi chú nội bộ'));
+  check('đại lý: có lọc theo tỉnh', pubList && (pubList.provinces || []).some((p) => p.name === 'TP. Hồ Chí Minh'));
+  const ssrDealers = await fetch(BASE + '/dai-ly').then((r) => r.text());
+  check('đại lý: trang /dai-ly dựng sẵn có đại lý', ssrDealers.includes('Đại lý Smoke Web') && ssrDealers.includes('"Store"'));
+  if (webDealer && webDealer.id) {
+    await call('đại lý: ẩn khỏi web', 'PATCH', '/admin/agents/' + webDealer.id, { isPublic: false });
+    const after = await call('đại lý: API sau khi ẩn', 'GET', '/dealers', undefined, { auth: false });
+    check('đại lý: đã ẩn khỏi trang công khai', after && !(after.dealers || []).some((d) => d.code === 'SMW' + run.slice(-4).toUpperCase()));
+  }
 
   // ---------- admin: marketing, báo cáo ----------
   await call('admin tạo chiến dịch', 'POST', '/admin/campaigns', { name: 'Smoke ' + run, channel: 'facebook', budget: 1000000 });
@@ -187,7 +258,7 @@ try {
   const cancel = await call('huỷ đơn', 'PATCH', '/admin/orders/' + orderCode, { status: 'cancelled' });
   const [{ stock: after }] = await sql`SELECT stock FROM products WHERE id = ${productId}`;
   check('huỷ đơn nhập lại kho', Number(after) === Number(before) + 2 && cancel.restocked === 2, before + ' → ' + after);
-  const cancelRows = await sql`SELECT qty FROM inventory_movements WHERE kind = 'cancel' AND product_id = ${productId}`;
+  const cancelRows = await sql`SELECT qty FROM inventory_movements WHERE kind = 'cancel' AND product_id = ${productId} AND note LIKE ${'%' + orderCode + '%'}`;
   check('huỷ đơn ghi sổ kho', cancelRows.length === 1 && Number(cancelRows[0].qty) === 2);
   await call('mở lại đơn đã huỷ bị chặn', 'PATCH', '/admin/orders/' + orderCode, { status: 'confirmed' }, { expect: [409] });
   const voided = await sql`SELECT COUNT(*)::int AS n FROM insurance_policies WHERE order_code = ${orderCode} AND status = 'issued'`;
@@ -273,8 +344,9 @@ try {
     }
     await sql`DELETE FROM reviews WHERE product_id = ${'smoke-' + run}`;
     await sql`DELETE FROM inventory_movements WHERE product_id = ${'smoke-' + run}`;
+    await sql`DELETE FROM flash_sales WHERE name LIKE ${'Smoke flash%' + run}`;
     await sql`DELETE FROM products WHERE id = ${'smoke-' + run}`;
-    await sql`DELETE FROM agents WHERE name = 'Đại lý Smoke'`;
+    await sql`DELETE FROM agents WHERE name IN ('Đại lý Smoke', 'Đại lý Smoke Web')`;
     await sql`DELETE FROM marketing_campaigns WHERE name = ${'Smoke ' + run}`;
     await sql`DELETE FROM reconciliations WHERE note = 'smoke'`;
     if (ids.length) await sql`DELETE FROM app_users WHERE id IN ${sql(ids)}`;

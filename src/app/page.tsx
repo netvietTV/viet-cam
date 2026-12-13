@@ -46,6 +46,10 @@ export default function HomePage() {
   const flash = home.flash;
   const vouchers: Voucher[] = home.vouchers || [];
   const diff = Math.max(0, flashEndsAt - now);
+  // Hết giờ khi khách đang xem → ẩn mục Flash Sale (giá đã về giá thường ở server).
+  const flashLive = !!(flash && flash.items && flash.items.length && diff > 0);
+  const flashTitle = flashLive ? flash.items[0].flash?.saleName || 'Flash Sale' : '';
+  const upcoming = flash && !flashLive ? flash.upcoming : null;
   const hours = Math.floor(diff / 3600000);
   const minutes = Math.floor((diff % 3600000) / 60000);
   const seconds = Math.floor((diff % 60000) / 1000);
@@ -106,12 +110,12 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      {flash && flash.items && flash.items.length ? (
+      {flashLive ? (
         <section className="section">
           <div className="flash-box">
             <div className="flash-head">
               <h2>
-                <Icon name="zap" size={20} /> Flash Sale hôm nay
+                <Icon name="zap" size={20} /> {flashTitle}
               </h2>
               <div className="flash-count">
                 {'Kết thúc sau '}
@@ -133,7 +137,21 @@ export default function HomePage() {
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
+            <a className="flash-more" href="/flash-sale">
+              Xem tất cả sản phẩm Flash Sale <Icon name="chevron-right" size={14} />
+            </a>
           </div>
+        </section>
+      ) : upcoming && upcoming.startsAt > now ? (
+        <section className="section">
+          <a className="flash-upcoming" href="/flash-sale">
+            <Icon name="zap" size={18} />
+            <span>
+              <b>{upcoming.name}</b>
+              {' — bắt đầu lúc ' + new Date(upcoming.startsAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+            </span>
+            <Icon name="chevron-right" size={16} />
+          </a>
         </section>
       ) : null}
 

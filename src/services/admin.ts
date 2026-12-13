@@ -94,7 +94,7 @@ export interface ProductPayload {
   brand: string;
   price: number;
   priceOld: number;
-  flashPrice: number;
+  flashPrice?: number;
   stock: number;
   badge: string;
   thumb: string;
@@ -380,6 +380,18 @@ export interface AgentPayload {
   creditLimit: number;
   status: string;
   note: string;
+  isPublic?: boolean;
+  slug?: string;
+  address?: string;
+  province?: string;
+  district?: string;
+  hours?: string;
+  intro?: string;
+  logo?: string;
+  photo?: string;
+  zalo?: string;
+  mapUrl?: string;
+  publicOrder?: number;
 }
 
 export const createAgent = (body: AgentPayload): Promise<{ ok: boolean; id: string; code: string }> =>
@@ -450,3 +462,58 @@ export const createPostCategory = (body: { name: string; slug?: string; descript
 export const updatePostCategory = (slug: string, body: { name: string; description?: string; sortOrder?: number }) =>
   put<{ ok: boolean }>('/admin/post-categories/' + encodeURIComponent(slug), body);
 export const deletePostCategory = (slug: string) => del<{ ok: boolean }>('/admin/post-categories/' + encodeURIComponent(slug));
+
+// ---------------------------------------------------------------- Flash Sale
+export interface FlashSaleItem {
+  id?: string;
+  productId: string;
+  productName: string;
+  productThumb: string;
+  productPrice: number;
+  productStock: number;
+  productActive: boolean;
+  flashPrice: number;
+  quota: number;
+  sold: number;
+  perOrderLimit: number;
+}
+export type FlashSaleStatus = 'running' | 'scheduled' | 'paused' | 'ended' | 'sold-out';
+export interface FlashSale {
+  id: string;
+  name: string;
+  note: string;
+  startsAt: number;
+  endsAt: number;
+  state: 'active' | 'paused' | 'ended';
+  status: FlashSaleStatus;
+  quota: number;
+  sold: number;
+  revenue: number;
+  items: FlashSaleItem[];
+}
+export interface FlashSalePayload {
+  name: string;
+  note: string;
+  startsAt: number;
+  endsAt: number;
+  items: { productId: string; flashPrice: number; quota: number; perOrderLimit: number }[];
+}
+export interface FlashSalesResponse {
+  sales: FlashSale[];
+  counts: Record<string, number>;
+  serverTime: number;
+}
+
+export const fetchFlashSales = (): Promise<FlashSalesResponse> => get<FlashSalesResponse>('/admin/flash-sales');
+
+export const createFlashSale = (body: FlashSalePayload): Promise<{ ok: boolean; sale: FlashSale }> =>
+  post<{ ok: boolean; sale: FlashSale }>('/admin/flash-sales', body);
+
+export const saveFlashSale = (id: string, body: FlashSalePayload): Promise<{ ok: boolean; sale: FlashSale }> =>
+  put<{ ok: boolean; sale: FlashSale }>('/admin/flash-sales/' + encodeURIComponent(id), body);
+
+export const setFlashSaleStatus = (id: string, action: 'pause' | 'resume' | 'end'): Promise<{ ok: boolean; sale: FlashSale }> =>
+  post<{ ok: boolean; sale: FlashSale }>('/admin/flash-sales/' + encodeURIComponent(id) + '/status', { action });
+
+export const deleteFlashSale = (id: string): Promise<{ ok: boolean }> =>
+  del<{ ok: boolean }>('/admin/flash-sales/' + encodeURIComponent(id));

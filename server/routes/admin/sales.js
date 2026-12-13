@@ -104,7 +104,7 @@ async function updateOrderStatus(request, env, code) {
     // (đơn, dòng hàng) nên hai lần bấm huỷ cùng lúc không thể nhập lại kho hai lần: lần thứ hai
     // vướng khoá chính và cả giao dịch bị huỷ.
     const { results: items } = await env.DB.prepare(
-      'SELECT id, product_id, qty FROM order_items WHERE order_id = ?',
+      'SELECT id, product_id, qty, flash_item_id FROM order_items WHERE order_id = ?',
     ).bind(order.id).all();
     const statements = [
       env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?').bind(status, code, order.status),
@@ -118,6 +118,12 @@ async function updateOrderStatus(request, env, code) {
            SELECT ?, id, name, 'cancel', ?, stock, ?, ? FROM products WHERE id = ?`,
         ).bind('cancel-' + item.id, item.qty, 'Huỷ đơn ' + code + ' — nhập lại kho', nowSeconds(), item.product_id),
       );
+      // Trả lại suất Flash Sale (nếu dòng hàng mua theo giá flash) để khách khác mua tiếp.
+      if (item.flash_item_id) {
+        statements.push(
+          env.DB.prepare('UPDATE flash_sale_items SET sold = GREATEST(sold - ?, 0) WHERE id = ?').bind(item.qty, item.flash_item_id),
+        );
+      }
       restocked += Number(item.qty) || 0;
     }
     // Trả lại lượt dùng mã giảm giá của đơn huỷ (để khách / khách khác dùng lại).

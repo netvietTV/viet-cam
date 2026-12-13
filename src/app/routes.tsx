@@ -28,6 +28,7 @@ import AccountPage from './account/page.tsx';
 import AffiliatePage from './affiliate/page.tsx';
 import ActivatePage from './activate/page.tsx';
 import InfoPage from './info/page.tsx';
+import DealersPage from './dealers/page.tsx';
 import InsurancePosterPage from './insurance/page.tsx';
 import BlogListPage from './blog/page.tsx';
 import BlogPostPage from './blog/post.tsx';
@@ -70,6 +71,7 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/affiliate$/, page: AffiliatePage, params: () => ({}) },
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
   { pattern: /^\/bao-hiem$/, page: InsurancePosterPage, params: () => ({}) },
+  { pattern: /^\/dai-ly\/?$/, page: DealersPage, params: () => ({}) },
   { pattern: /^\/tin-tuc\/?$/, page: BlogListPage, params: () => ({}) },
   {
     pattern: /^\/tin-tuc\/chuyen-muc\/([^/]+)$/,

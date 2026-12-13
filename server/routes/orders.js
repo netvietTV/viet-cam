@@ -1,3 +1,4 @@
+import { LIVE_FLASH } from '../lib/flash.js';
 import { can } from '../lib/roles.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser, currentUser } from '../lib/auth.js';
@@ -139,7 +140,8 @@ async function createOrder(request, env) {
   const ids = [...wanted.keys()];
   const placeholders = ids.map(() => '?').join(',');
   const { results: rows } = await env.DB.prepare(
-    `SELECT id, name, thumb, price, price_old, flash_price, is_flash, stock, active FROM products WHERE id IN (${placeholders})`,
+    `SELECT p.id, p.name, p.thumb, p.price, p.stock, p.active, lf.fl_item_id, lf.fl_price, lf.fl_quota, lf.fl_sold, lf.fl_limit
+     FROM products p LEFT JOIN ${LIVE_FLASH} lf ON lf.fl_product_id = p.id WHERE p.id IN (${placeholders})`,
   ).bind(...ids).all();
 
   const byId = new Map((rows || []).map((r) => [r.id, r]));
@@ -152,9 +154,24 @@ async function createOrder(request, env) {
     if (Number(product.stock) < qty) {
       return bad('Sản phẩm "' + product.name + '" chỉ còn ' + product.stock + ' sản phẩm', 409);
     }
-    const price = product.is_flash && product.flash_price ? Number(product.flash_price) : Number(product.price);
+    // Giá Flash Sale chỉ áp khi chương trình đang chạy và còn suất; giới hạn mỗi đơn + số suất còn lại
+    // được kiểm tra ở đây, còn ràng buộc flash_item_cap trong DB chặn trường hợp nhiều khách mua cùng lúc.
+    let price = Number(product.price);
+    let flashItemId = null;
+    if (product.fl_price) {
+      const remaining = Number(product.fl_quota) - Number(product.fl_sold);
+      const limit = Number(product.fl_limit) || 0;
+      if (limit > 0 && qty > limit) {
+        return bad('Flash Sale: "' + product.name + '" giới hạn ' + limit + ' sản phẩm mỗi đơn. Vui lòng giảm số lượng.', 422);
+      }
+      if (qty > remaining) {
+        return bad('Flash Sale: "' + product.name + '" chỉ còn ' + remaining + ' suất giá ưu đãi. Vui lòng giảm số lượng.', 409);
+      }
+      price = Number(product.fl_price);
+      flashItemId = product.fl_item_id;
+    }
     subtotal += price * qty;
-    lines.push({ id: product.id, name: product.name, thumb: product.thumb, price, qty });
+    lines.push({ id: product.id, name: product.name, thumb: product.thumb, price, qty, flashItemId });
   }
 
   const shippingFee = shippingFeeFor(shippingMethod, subtotal);
@@ -200,8 +217,12 @@ async function createOrder(request, env) {
     ),
     ...lines.map((line) =>
       env.DB.prepare(
-        'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty) VALUES (?,?,?,?,?,?,?)',
-      ).bind(crypto.randomUUID(), id, line.id, line.name, line.thumb, line.price, line.qty),
+        'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty, flash_item_id) VALUES (?,?,?,?,?,?,?,?)',
+      ).bind(crypto.randomUUID(), id, line.id, line.name, line.thumb, line.price, line.qty, line.flashItemId),
+    ),
+    // Đếm suất Flash Sale đã bán trong CÙNG giao dịch (ràng buộc flash_item_cap: sold <= quota).
+    ...lines.filter((line) => line.flashItemId).map((line) =>
+      env.DB.prepare('UPDATE flash_sale_items SET sold = sold + ? WHERE id = ?').bind(line.qty, line.flashItemId),
     ),
     // Trừ kho KHÔNG kèm điều kiện "stock >= qty": ràng buộc CHECK (stock >= 0) trong DB làm cả giao
     // dịch thất bại khi hai khách cùng mua túi cuối — trước đây lệnh UPDATE chỉ "không trừ được"
@@ -236,6 +257,9 @@ async function createOrder(request, env) {
     }
     if (/vouchers_usage_cap/i.test(msg)) {
       return bad('Mã giảm giá vừa hết lượt sử dụng. Vui lòng bỏ mã hoặc chọn mã khác.', 409);
+    }
+    if (/flash_item_cap/i.test(msg)) {
+      return bad('Suất Flash Sale vừa hết. Vui lòng tải lại giỏ hàng để xem giá mới.', 409);
     }
     if (/products_stock_nonneg|check constraint/i.test(msg)) {
       return bad('Một sản phẩm trong giỏ vừa hết hàng. Vui lòng kiểm tra lại giỏ hàng.', 409);

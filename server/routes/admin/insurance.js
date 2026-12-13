@@ -1,6 +1,7 @@
 // Admin — chương trình bảo hiểm, suất/quyền lợi (QR), phí bảo hiểm, đại lý.
 
-import { json, bad, cleanText, clampInt, number } from '../../lib/http.js';
+import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
+import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
 import { issueForProgram, newToken, parseBenefits } from '../../lib/insurance.js';
 
@@ -322,6 +323,66 @@ async function payPremiums(request, env) {
 
 // ------------------------------------------------------------------ đại lý
 
+// ---------------------------------------------------------- thông tin công khai của đại lý (trang /dai-ly)
+const MAX_URL = 600;
+/** Ảnh / link: chỉ chấp nhận https://… hoặc ảnh đã tải lên (/api/media/…). */
+function safeUrl(value) {
+  const v = cleanText(value, MAX_URL);
+  if (!v) return '';
+  if (/^\/api\/media\/[\w./-]+$/.test(v)) return v;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
+  } catch (_) { return null; }
+}
+function slugify(text) {
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+}
+/** Đọc các trường công khai từ body (giữ giá trị cũ khi không gửi). Trả { data } hoặc { error }. */
+async function readPublicFields(env, body, existing, id, name) {
+  const pick = (key, col, max) => (body[key] !== undefined ? cleanText(body[key], max) : (existing ? existing[col] || '' : ''));
+  const data = {
+    isPublic: body.isPublic !== undefined ? (body.isPublic ? 1 : 0) : (existing ? Number(existing.is_public) || 0 : 0),
+    address: pick('address', 'address', 200),
+    province: pick('province', 'province', 60),
+    district: pick('district', 'district', 80),
+    hours: pick('hours', 'hours', 120),
+    intro: pick('intro', 'intro', 600),
+    zalo: pick('zalo', 'zalo', 120),
+    publicOrder: body.publicOrder !== undefined ? clampInt(body.publicOrder, 0, 9999, 0) : (existing ? Number(existing.public_order) || 0 : 0),
+  };
+  if (data.province && !PROVINCES_34.includes(data.province)) return { error: 'Tỉnh/thành không hợp lệ', field: 'province' };
+  for (const [key, col, label] of [['logo', 'logo', 'Logo'], ['photo', 'photo', 'Ảnh cửa hàng'], ['mapUrl', 'map_url', 'Link bản đồ']]) {
+    const v = body[key] !== undefined ? safeUrl(body[key]) : (existing ? existing[col] || '' : '');
+    if (v === null) return { error: label + ' phải là đường dẫn https:// hợp lệ', field: key };
+    data[key] = v;
+  }
+  let slug = body.slug !== undefined ? slugify(body.slug) : (existing ? existing.slug || '' : '');
+  if (data.isPublic) {
+    if (!data.address || !data.province) return { error: 'Đại lý hiện trên web cần có địa chỉ và tỉnh/thành', field: 'address' };
+    if (!slug) slug = slugify(name);
+    // Tránh trùng đường dẫn /dai-ly/<slug>.
+    let candidate = slug;
+    for (let n = 2; n < 50; n++) {
+      const clash = await env.DB.prepare('SELECT id FROM agents WHERE slug = ? AND id <> ?').bind(candidate, id).first();
+      if (!clash) break;
+      candidate = slug + '-' + n;
+    }
+    slug = candidate;
+  }
+  data.slug = slug || null;
+  return { data };
+}
+async function savePublicFields(env, id, d) {
+  await env.DB.prepare(
+    `UPDATE agents SET is_public = ?, slug = ?, address = ?, province = ?, district = ?, hours = ?, intro = ?,
+       logo = ?, photo = ?, zalo = ?, map_url = ?, public_order = ? WHERE id = ?`,
+  ).bind(d.isPublic, d.slug, d.address || null, d.province || null, d.district || null, d.hours || null, d.intro || null,
+    d.logo || null, d.photo || null, d.zalo || null, d.mapUrl || null, d.publicOrder, id).run();
+  await cacheDel(env, ['cache:dealers']);
+}
+
 function agentRow(row) {
   return {
     id: row.id, code: row.code, name: row.name, type: row.type, phone: row.phone || '',
@@ -330,6 +391,10 @@ function agentRow(row) {
     status: row.status, note: row.note || '', createdAt: row.created_at,
     policies: Number(row.policies || 0), activated: Number(row.activated || 0),
     premium: Number(row.premium || 0),
+    isPublic: Number(row.is_public) === 1, slug: row.slug || '', address: row.address || '',
+    province: row.province || '', district: row.district || '', hours: row.hours || '', intro: row.intro || '',
+    logo: row.logo || '', photo: row.photo || '', zalo: row.zalo || '', mapUrl: row.map_url || '',
+    publicOrder: Number(row.public_order || 0),
   };
 }
 
@@ -384,6 +449,9 @@ async function createAgent(request, env) {
 
   const id = crypto.randomUUID();
   const type = AGENT_TYPES.includes(cleanText(body.type, 12)) ? cleanText(body.type, 12) : 'dealer';
+  const pub = await readPublicFields(env, body, null, id, name);
+  if (pub.error) return bad(pub.error, 400, { field: pub.field });
+  if (pub.data.isPublic && type !== 'dealer') return bad('Chỉ đại lý (không phải KOC/CTV) mới hiện trên trang Đại lý', 400);
 
   await env.DB.prepare(
     `INSERT INTO agents (id, code, name, type, phone, email, region, tier, commission_rate, credit_limit, status, note, created_at)
@@ -393,6 +461,7 @@ async function createAgent(request, env) {
     cleanText(body.tier, 40), number(body.commissionRate, 8), clampInt(body.creditLimit, 0, 100000000000, 0),
     cleanText(body.status, 20) === 'paused' ? 'paused' : 'active', cleanText(body.note, 300), nowSeconds(),
   ).run();
+  await savePublicFields(env, id, pub.data);
 
   return json({ ok: true, id, code }, 201);
 }
@@ -403,6 +472,11 @@ async function updateAgent(request, env, id) {
 
   const existing = await env.DB.prepare('SELECT * FROM agents WHERE id = ?').bind(id).first();
   if (!existing) return bad('Đại lý không tồn tại', 404);
+  const nextName = body.name !== undefined ? cleanText(body.name, 160) || existing.name : existing.name;
+  const nextType = body.type !== undefined && AGENT_TYPES.includes(cleanText(body.type, 12)) ? cleanText(body.type, 12) : existing.type;
+  const pub = await readPublicFields(env, body, existing, id, nextName);
+  if (pub.error) return bad(pub.error, 400, { field: pub.field });
+  if (pub.data.isPublic && nextType !== 'dealer') return bad('Chỉ đại lý (không phải KOC/CTV) mới hiện trên trang Đại lý', 400);
 
   await env.DB.prepare(
     `UPDATE agents SET name = ?, type = ?, phone = ?, email = ?, region = ?, tier = ?,
@@ -420,6 +494,7 @@ async function updateAgent(request, env, id) {
     body.note !== undefined ? cleanText(body.note, 300) : existing.note,
     id,
   ).run();
+  await savePublicFields(env, id, pub.data);
 
   return json({ ok: true });
 }

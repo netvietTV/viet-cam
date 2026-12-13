@@ -536,6 +536,63 @@ const EXTRA_MIGRATIONS = [
         END IF;
       END $do$;`,
   },
+  {
+    id: 56,
+    // v56 — Flash Sale theo chương trình (thay cho ô "giá flash" cố định trên từng sản phẩm).
+    //  flash_sales: khung giờ + trạng thái do admin đặt (active | paused | ended). "Đang chạy / Sắp diễn ra /
+    //   Đã kết thúc" được TÍNH theo giờ hiện tại → tự bật/tắt đúng giờ, không cần tác vụ định kỳ.
+    //  flash_sale_items: giá flash + số suất (quota) cho từng sản phẩm; sold tăng nguyên tử khi đặt đơn,
+    //   giảm khi huỷ đơn. CHECK chặn bán vượt số suất ngay trong DB (2 khách mua suất cuối cùng lúc).
+    //  order_items.flash_item_id: dòng hàng nào mua theo giá flash (để trả suất khi huỷ, báo cáo).
+    //  products.flash_price / is_flash: KHÔNG dùng nữa (giữ cột, không xoá dữ liệu).
+    sql: `CREATE TABLE IF NOT EXISTS flash_sales (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        starts_at BIGINT NOT NULL,
+        ends_at BIGINT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        note TEXT,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        CONSTRAINT flash_sales_window CHECK (ends_at > starts_at)
+      );
+      CREATE INDEX IF NOT EXISTS idx_flash_sales_window ON flash_sales(status, starts_at, ends_at);
+      CREATE TABLE IF NOT EXISTS flash_sale_items (
+        id TEXT PRIMARY KEY,
+        sale_id TEXT NOT NULL REFERENCES flash_sales(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL,
+        flash_price INTEGER NOT NULL,
+        quota INTEGER NOT NULL,
+        sold INTEGER NOT NULL DEFAULT 0,
+        per_order_limit INTEGER NOT NULL DEFAULT 0,
+        sort INTEGER NOT NULL DEFAULT 0,
+        CONSTRAINT flash_item_cap CHECK (sold >= 0 AND sold <= quota),
+        CONSTRAINT flash_item_price CHECK (flash_price > 0),
+        UNIQUE (sale_id, product_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_flash_items_product ON flash_sale_items(product_id);
+      ALTER TABLE order_items ADD COLUMN IF NOT EXISTS flash_item_id TEXT;`,
+  },
+  {
+    id: 57,
+    // v57 — trang Hệ thống đại lý công khai (/dai-ly). Thêm cột vào bảng agents sẵn có (không tạo bảng
+    //  trùng): chỉ đại lý được bật is_public mới hiện trên web; hoa hồng / hạn mức công nợ / ghi chú
+    //  nội bộ KHÔNG BAO GIỜ trả ra API công khai.
+    sql: `ALTER TABLE agents ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS slug TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS address TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS province TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS district TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS hours TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS intro TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS logo TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS photo TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS zalo TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS map_url TEXT;
+      ALTER TABLE agents ADD COLUMN IF NOT EXISTS public_order INTEGER NOT NULL DEFAULT 0;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_slug ON agents(slug) WHERE slug IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_agents_public ON agents(is_public, province);`,
+  },
 ];
 
 export async function migrate(env) {

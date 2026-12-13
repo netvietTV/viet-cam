@@ -1,22 +1,24 @@
 import { json, bad, cleanText, clampInt, number, cacheGet, cacheSet, checkRateLimit } from '../lib/http.js';
 import { requireUser } from '../lib/auth.js';
 import { VOUCHER_AVAILABLE_SQL } from './orders.js';
+import { PRODUCTS_WITH_FLASH, LIVE_FLASH, EFFECTIVE_PRICE, flashOf, nextUpcomingSale } from '../lib/flash.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-const EFFECTIVE_PRICE = 'CASE WHEN is_flash = 1 AND flash_price IS NOT NULL THEN flash_price ELSE price END';
-
 const SORTS = {
-  popular: 'sold DESC, sort_index ASC',
-  newest: 'created_at DESC, sort_index ASC',
+  popular: 'p.sold DESC, p.sort_index ASC',
+  newest: 'p.created_at DESC, p.sort_index ASC',
   'price-asc': EFFECTIVE_PRICE + ' ASC',
   'price-desc': EFFECTIVE_PRICE + ' DESC',
-  discount: '(COALESCE(price_old, price) - ' + EFFECTIVE_PRICE + ') DESC',
-  rating: 'rating DESC, review_count DESC',
+  discount: '(COALESCE(p.price_old, p.price) - ' + EFFECTIVE_PRICE + ') DESC',
+  rating: 'p.rating DESC, p.review_count DESC',
 };
 
 export function mapProduct(row) {
-  const finalPrice = row.is_flash && row.flash_price ? row.flash_price : row.price;
+  // Giá flash chỉ đến từ chương trình Flash Sale đang chạy (xem server/lib/flash.js) — không dùng cột cũ
+  // products.flash_price / is_flash nữa.
+  const flash = flashOf(row);
+  const finalPrice = flash ? flash.price : row.price;
   const reference = row.price_old || row.price;
   let images = [];
   try { images = JSON.parse(row.images || '[]'); } catch (_) { images = []; }
@@ -29,8 +31,9 @@ export function mapProduct(row) {
     brand: row.brand || 'Việt Cam',
     price: row.price,
     priceOld: row.price_old || null,
-    flashPrice: row.flash_price || null,
-    isFlash: !!row.is_flash,
+    flashPrice: flash ? flash.price : null,
+    isFlash: !!flash,
+    flash,
     finalPrice,
     discountPercent: reference > finalPrice ? Math.round(((reference - finalPrice) / reference) * 100) : 0,
     thumb: row.thumb,
@@ -47,13 +50,6 @@ export function mapProduct(row) {
     weightKg: Number(row.weight_kg) > 0 ? Number(row.weight_kg) : null,
     pricePerKg: Number(row.weight_kg) > 0 ? Math.round(finalPrice / Number(row.weight_kg)) : null,
   };
-}
-
-export function flashEndsAt() {
-  const now = new Date();
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 0);
-  if (end.getTime() <= now.getTime()) end.setDate(end.getDate() + 1);
-  return end.getTime();
 }
 
 async function loadCategories(env) {
@@ -81,7 +77,7 @@ async function handleHome(env) {
   if (cached && cached.categories && cached.flash && cached.banners) return json(cached);
 
   const now = Math.floor(Date.now() / 1000);
-  const [categories, bannerRes, flashRes, bestRes, giftRes, voucherRes, statsRes] = await Promise.all([
+  const [categories, bannerRes, flashRes, bestRes, giftRes, voucherRes, statsRes, upcoming] = await Promise.all([
     loadCategories(env),
     // Banner đang bật và trong khung giờ hẹn (nếu có).
     env.DB.prepare(
@@ -90,13 +86,13 @@ async function handleHome(env) {
        ORDER BY placement, sort_order ASC, created_at ASC`,
     ).bind(now, now).all(),
     env.DB.prepare(
-      'SELECT * FROM products WHERE active = 1 AND is_flash = 1 ORDER BY sold DESC LIMIT 8',
+      PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 AND lf.fl_price IS NOT NULL ORDER BY lf.fl_sort ASC, p.sold DESC LIMIT 8',
     ).all(),
     env.DB.prepare(
-      'SELECT * FROM products WHERE active = 1 ORDER BY sold DESC, sort_index ASC LIMIT 8',
+      PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 ORDER BY p.sold DESC, p.sort_index ASC LIMIT 8',
     ).all(),
     env.DB.prepare(
-      "SELECT * FROM products WHERE active = 1 AND category_slug = 'qua-tang' ORDER BY sort_index ASC LIMIT 4",
+      PRODUCTS_WITH_FLASH + " WHERE p.active = 1 AND p.category_slug = 'qua-tang' ORDER BY p.sort_index ASC LIMIT 4",
     ).all(),
     // Chỉ hiện mã đang dùng được (đã bắt đầu, chưa hết hạn, còn lượt) — trước đây mã hết hạn vẫn hiện.
     env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE ' + VOUCHER_AVAILABLE_SQL + ' ORDER BY min_order ASC LIMIT 4')
@@ -106,7 +102,11 @@ async function handleHome(env) {
               (SELECT COUNT(*) FROM app_users) AS customers,
               (SELECT COUNT(*) FROM orders) AS orders`,
     ).first(),
+    nextUpcomingSale(env),
   ]);
+  const flashItems = (flashRes.results || []).map(mapProduct);
+  // Hạn chót thật của chương trình đang chạy (sớm nhất nếu có nhiều) — không còn đồng hồ giả 23:59 mỗi ngày.
+  const flashEnds = flashItems.reduce((m, p) => (p.flash && (!m || p.flash.endsAt < m) ? p.flash.endsAt : m), 0);
 
   const banners = (bannerRes.results || []).map(mapBanner);
   const payload = {
@@ -115,7 +115,7 @@ async function handleHome(env) {
       hero: banners.filter((b) => b.placement === 'hero'),
       side: banners.filter((b) => b.placement === 'side').slice(0, 2),
     },
-    flash: { endsAt: flashEndsAt(), items: (flashRes.results || []).map(mapProduct) },
+    flash: { endsAt: flashEnds || null, items: flashItems, upcoming: flashItems.length ? null : upcoming },
     bestsellers: (bestRes.results || []).map(mapProduct),
     giftSets: (giftRes.results || []).map(mapProduct),
     vouchers: voucherRes.results || [],
@@ -125,7 +125,10 @@ async function handleHome(env) {
       orders: Number((statsRes && statsRes.orders) || 0),
     },
   };
-  await cacheSet(env, 'cache:home', payload, 45);
+  // Không giữ cache qua mốc bắt đầu / kết thúc của Flash Sale để trang chủ đổi trạng thái đúng giờ.
+  const boundary = [flashEnds, upcoming && upcoming.startsAt].filter(Boolean).map((t) => Math.ceil((t - Date.now()) / 1000));
+  const ttl = Math.max(5, Math.min(45, ...boundary.filter((n) => n > 0)));
+  await cacheSet(env, 'cache:home', payload, ttl);
   return json(payload);
 }
 
@@ -140,11 +143,11 @@ async function handleList(env, url) {
   const maxPrice = number(params.get('maxPrice'), 0);
   const minPrice = number(params.get('minPrice'), 0);
 
-  const where = ['active = 1'];
+  const where = ['p.active = 1'];
   const binds = [];
-  if (category && category !== 'all') { where.push('category_slug = ?'); binds.push(category); }
-  if (flash) where.push('is_flash = 1');
-  if (q) { where.push('(name LIKE ? OR brand LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%'); }
+  if (category && category !== 'all') { where.push('p.category_slug = ?'); binds.push(category); }
+  if (flash) where.push('lf.fl_price IS NOT NULL');
+  if (q) { where.push('(p.name LIKE ? OR p.brand LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%'); }
   if (maxPrice > 0) { where.push(EFFECTIVE_PRICE + ' <= ?'); binds.push(maxPrice); }
   if (minPrice > 0) { where.push(EFFECTIVE_PRICE + ' >= ?'); binds.push(minPrice); }
 
@@ -153,9 +156,9 @@ async function handleList(env, url) {
 
   const [rows, totalRow] = await Promise.all([
     env.DB.prepare(
-      `SELECT * FROM products WHERE ${whereSql} ORDER BY ${SORTS[sortKey]} LIMIT ? OFFSET ?`,
+      `${PRODUCTS_WITH_FLASH} WHERE ${whereSql} ORDER BY ${SORTS[sortKey]} LIMIT ? OFFSET ?`,
     ).bind(...binds, pageSize, offset).all(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${whereSql}`).bind(...binds).first(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM products p LEFT JOIN ${LIVE_FLASH} lf ON lf.fl_product_id = p.id WHERE ${whereSql}`).bind(...binds).first(),
   ]);
 
   const total = Number((totalRow && totalRow.n) || 0);
@@ -170,7 +173,7 @@ async function handleList(env, url) {
 }
 
 async function handleDetail(env, id) {
-  const row = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(id).first();
+  const row = await env.DB.prepare(PRODUCTS_WITH_FLASH + ' WHERE p.id = ? AND p.active = 1').bind(id).first();
   if (!row) return bad('Sản phẩm không tồn tại hoặc đã ngừng kinh doanh', 404);
   const product = mapProduct(row);
 
@@ -179,10 +182,10 @@ async function handleDetail(env, id) {
       'SELECT id, name, rating, content, created_at FROM reviews WHERE product_id = ? ORDER BY created_at DESC LIMIT 6',
     ).bind(id).all(),
     env.DB.prepare(
-      'SELECT * FROM products WHERE active = 1 AND category_slug = ? AND id <> ? ORDER BY sold DESC LIMIT 6',
+      PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 AND p.category_slug = ? AND p.id <> ? ORDER BY p.sold DESC LIMIT 6',
     ).bind(row.category_slug, id).all(),
     env.DB.prepare('SELECT code, kind, value, max_discount, min_order, label FROM vouchers WHERE ' + VOUCHER_AVAILABLE_SQL + ' AND min_order <= ? ORDER BY value DESC LIMIT 3')
-      .bind(nowSec(), nowSec(), row.price).all(),
+      .bind(nowSec(), nowSec(), product.finalPrice).all(),
   ]);
 
   return json({

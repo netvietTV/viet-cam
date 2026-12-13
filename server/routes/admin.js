@@ -18,8 +18,9 @@ import * as dump from './admin/export.js';
 import * as staff from './admin/staff.js';
 import * as banners from './admin/banners.js';
 import * as posts from './admin/posts.js';
+import * as flashSales from './admin/flash-sales.js';
 
-const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff, banners, posts];
+const MODULES = [reports, catalog, sales, insurance, marketing, dump, staff, banners, posts, flashSales];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);

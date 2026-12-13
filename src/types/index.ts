@@ -19,6 +19,8 @@ export interface Product {
   priceOld: number | null;
   flashPrice: number | null;
   isFlash: boolean;
+  /** Chương trình Flash Sale đang áp giá cho sản phẩm này (null nếu không có). */
+  flash?: FlashInfo | null;
   finalPrice: number;
   discountPercent: number;
   /** Khối lượng tịnh mỗi túi (kg) và giá quy đổi /kg — null nếu sản phẩm chưa khai báo khối lượng. */
@@ -77,10 +79,21 @@ export interface Banner {
   cta: BannerCta[];
 }
 
+export interface FlashInfo {
+  saleId: string;
+  saleName: string;
+  price: number;
+  quota: number;
+  sold: number;
+  remaining: number;
+  perOrderLimit: number;
+  endsAt: number;
+}
+
 export interface HomeData {
   banners?: { hero: Banner[]; side: Banner[] };
   categories: Category[];
-  flash: { endsAt: number; items: Product[] };
+  flash: { endsAt: number | null; items: Product[]; upcoming?: { name: string; startsAt: number; endsAt: number } | null };
   bestsellers: Product[];
   giftSets: Product[];
   vouchers: Voucher[];

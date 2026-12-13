@@ -1,3 +1,4 @@
+import { PRODUCTS_WITH_FLASH } from '../lib/flash.js';
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import { requireUser, makeRefCode } from '../lib/auth.js';
 
@@ -67,7 +68,7 @@ async function me(request, env) {
     env.DB.prepare(
       'SELECT code, total, commission, status, created_at FROM orders WHERE affiliate_user_id = ? ORDER BY created_at DESC LIMIT 6',
     ).bind(user.id).all(),
-    env.DB.prepare('SELECT * FROM products WHERE active = 1 ORDER BY is_flash DESC, sold DESC LIMIT 4').all(),
+    env.DB.prepare(PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 ORDER BY (lf.fl_price IS NOT NULL) DESC, p.sold DESC LIMIT 4').all(),
   ]);
 
   return json({
@@ -91,7 +92,7 @@ async function me(request, env) {
       id: p.id,
       name: p.name,
       thumb: p.thumb,
-      price: p.is_flash && p.flash_price ? p.flash_price : p.price,
+      price: p.fl_price || p.price,
     })),
   });
 }

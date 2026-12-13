@@ -45,6 +45,10 @@ export default function CatalogPage({ params, query }: PageProps) {
 
   // Tiêu đề tab / mô tả cho trang danh mục khi khách chuyển trang trong ứng dụng (lần tải đầu server đã gắn sẵn).
   React.useEffect(() => {
+    if (data && params.flash) {
+      setSeo({ title: 'Flash Sale gạo Việt Cam — giá ưu đãi theo khung giờ | Việt Cam', description: 'Flash Sale gạo Việt Cam: giá ưu đãi theo khung giờ, số lượng có hạn. Giao 1–3 ngày toàn quốc, kiểm tra hàng trước khi thanh toán.' });
+      return;
+    }
     if (!data || !params.category) return;
     const cat = (data.categories || []).find((c) => c.slug === params.category);
     if (cat) setSeo({ title: cat.name + ' | Việt Cam', description: 'Mua ' + cat.name.toLowerCase() + ' Việt Cam — giao 1–3 ngày toàn quốc, kiểm tra trước khi thanh toán.' });
@@ -55,7 +59,7 @@ export default function CatalogPage({ params, query }: PageProps) {
 
   const found = (data.categories || []).find((category) => category.slug === params.category);
   const title = params.flash
-    ? '⚡ Flash Sale hôm nay'
+    ? 'Flash Sale'
     : params.q
       ? 'Kết quả cho “' + params.q + '”'
       : found
@@ -168,7 +172,18 @@ export default function CatalogPage({ params, query }: PageProps) {
         {items.length ? (
           <ProductGrid items={items} />
         ) : (
-          <EmptyState
+          params.flash ? (
+            <EmptyState
+              icon="zap"
+              title="Hiện chưa có chương trình Flash Sale"
+              sub="Flash Sale diễn ra theo khung giờ, số lượng có hạn. Quay lại sau hoặc xem các sản phẩm đang bán."
+              action={
+                <a className="btn btn-outline btn-sm" href="/danh-muc/all">
+                  Xem tất cả sản phẩm
+                </a>
+              }
+            />
+          ) : <EmptyState
             icon="search-x"
             title="Không tìm thấy sản phẩm"
             sub="Thử từ khoá khác hoặc bỏ bộ lọc giá."

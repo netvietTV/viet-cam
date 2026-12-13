@@ -178,7 +178,6 @@ function ProductForm({
       brand: form.brand.trim(),
       price: Number(form.price),
       priceOld: Number(form.priceOld),
-      flashPrice: Number(form.flashPrice),
       stock: Number(form.stock),
       weightKg: form.weightKg ? Number(form.weightKg) : null,
       badge: form.badge.trim(),
@@ -252,8 +251,11 @@ function ProductForm({
           <input className="input" id="ap-old" type="number" min={0} {...field('priceOld')} />
         </div>
         <div className="field">
-          <label htmlFor="ap-flash">Giá flash sale</label>
-          <input className="input" id="ap-flash" type="number" min={0} {...field('flashPrice')} />
+          <label>Giá Flash Sale</label>
+          <p className="tiny muted" style={{ margin: '8px 0 0' }}>
+            {'Đặt theo chương trình (giá, số suất, khung giờ) ở mục '}
+            <a href="/admin/flash-sale">Flash Sale</a>.
+          </p>
         </div>
       </div>
       <div className="grid-2">
@@ -521,9 +523,6 @@ export function ProductsModule() {
                   </td>
                   <td>
                     <b>{money(product.price)}</b>
-                    {product.flashPrice ? (
-                      <div className="tiny" style={{ color: 'var(--brand)' }}>{'Flash ' + money(product.flashPrice)}</div>
-                    ) : null}
                   </td>
                   <td>{product.stock}</td>
                   <td>{product.sold}</td>

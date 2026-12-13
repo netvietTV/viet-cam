@@ -12,12 +12,14 @@
 
 import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
+import { PRODUCTS_WITH_FLASH } from './lib/flash.js';
+import { listPublicDealers } from './routes/dealers.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
+const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -162,11 +164,12 @@ async function sitemap(env, origin) {
       }
     }
   };
-  const [products, categories, posts, postCats] = await Promise.all([
+  const [products, categories, posts, postCats, dealerCount] = await Promise.all([
     query('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC'),
     query('SELECT slug FROM categories ORDER BY sort_order ASC'),
     query(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`, now),
     query(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`, now),
+    query("SELECT COUNT(*) AS n FROM agents WHERE type = 'dealer' AND status = 'active' AND is_public = 1"),
   ]);
   const entries = [];
   const add = (path, { lastmod, priority, changefreq, image, imageTitle } = {}) => {
@@ -182,6 +185,8 @@ async function sitemap(env, origin) {
   const postRows = posts.results || [];
   add('/', { priority: '1.0', changefreq: 'daily' });
   add('/bao-hiem', { priority: '0.8', changefreq: 'weekly' });
+  // Trang Đại lý chỉ vào sitemap khi đã có đại lý công khai (tránh trang trống bị coi là nội dung mỏng).
+  if (Number(((dealerCount.results || [])[0] || {}).n || 0) > 0) add('/dai-ly', { priority: '0.7', changefreq: 'weekly' });
   add('/tin-tuc', { priority: '0.8', changefreq: 'daily', lastmod: postRows[0] ? postRows[0].updated_at : undefined });
   for (const c of categories.results || []) add('/danh-muc/' + c.slug, { priority: '0.7', changefreq: 'weekly' });
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
@@ -306,7 +311,7 @@ async function blogPostPage(env, origin, template, slug) {
 }
 
 async function productPage(env, origin, template, id) {
-  const row = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(id).first();
+  const row = await env.DB.prepare(PRODUCTS_WITH_FLASH + ' WHERE p.id = ? AND p.active = 1').bind(id).first();
   if (!row) return null;
   const product = mapProduct(row);
   const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(product.categorySlug).first();
@@ -336,6 +341,8 @@ async function productPage(env, origin, template, id) {
       url: canonical,
       priceCurrency: 'VND',
       price: String(price),
+      // Giá Flash Sale chỉ đúng tới hết chương trình → báo Google hạn của giá này.
+      priceValidUntil: product.flash ? new Date(product.flash.endsAt).toISOString().slice(0, 10) : undefined,
       availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
       seller: { '@type': 'Organization', name: BRAND_SEO.name },
@@ -368,7 +375,7 @@ async function categoryPage(env, origin, template, slug) {
   const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(slug).first();
   if (!category) return null;
   const { results } = await env.DB.prepare(
-    'SELECT * FROM products WHERE active = 1 AND category_slug = ? ORDER BY sold DESC, sort_index ASC LIMIT 24',
+    PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 AND p.category_slug = ? ORDER BY p.sold DESC, p.sort_index ASC LIMIT 24',
   ).bind(slug).all();
   const products = (results || []).map(mapProduct);
   const canonical = origin + '/danh-muc/' + slug;
@@ -529,7 +536,8 @@ export async function handleSeo(request, env, url) {
   try {
     let response = null;
     let m;
-    if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
+    if (path === '/dai-ly') response = await dealersPage(env, origin, template);
+    else if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
     else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
     else if ((m = path.match(/^\/tin-tuc\/the\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { tag: decodeURIComponent(m[1]).toLowerCase().slice(0, 40) });
     else if ((m = path.match(/^\/tin-tuc\/([^/]+)$/))) response = await blogPostPage(env, origin, template, decodeURIComponent(m[1]));
@@ -545,6 +553,83 @@ export async function handleSeo(request, env, url) {
     console.error('[seo] ' + path + ': ' + String((error && error.message) || error));
     return htmlResponse(template, 200, 30);
   }
+}
+
+// ------------------------------------------------------------------ trang Đại lý /dai-ly
+const DEALERS_TITLE = 'Hệ thống đại lý gạo Việt Cam — tìm đại lý gần bạn';
+
+function dealerLd(origin, d) {
+  const phone = d.phone ? '+84' + d.phone.replace(/[^0-9]/g, '').replace(/^0/, '') : undefined;
+  return {
+    '@type': 'Store',
+    '@id': origin + '/dai-ly#' + d.slug,
+    name: d.name,
+    url: origin + '/dai-ly#' + d.slug,
+    image: d.photo || d.logo ? absolute(origin, d.photo || d.logo) : undefined,
+    logo: d.logo ? absolute(origin, d.logo) : undefined,
+    telephone: phone,
+    description: d.intro || undefined,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: [d.address, d.district].filter(Boolean).join(', '),
+      addressRegion: d.province || undefined,
+      addressCountry: 'VN',
+    },
+    areaServed: d.area || d.province || undefined,
+    hasMap: d.mapUrl || undefined,
+    parentOrganization: { '@id': origin + '/#organization' },
+  };
+}
+
+async function dealersPage(env, origin, template) {
+  const dealers = await listPublicDealers(env);
+  const canonical = origin + '/dai-ly';
+  const provinces = [...new Set(dealers.map((d) => d.province).filter(Boolean))];
+  const description = truncate(
+    dealers.length
+      ? 'Danh sách ' + dealers.length + ' đại lý gạo Việt Cam' + (provinces.length ? ' tại ' + provinces.slice(0, 4).join(', ') + (provinces.length > 4 ? '…' : '') : '') + ': địa chỉ, số điện thoại, giờ mở cửa và chỉ đường. Mua gạo ST25, Nàng Hoa 9, Tím Than chính hãng gần bạn.'
+      : 'Hệ thống đại lý gạo Việt Cam đang mở rộng. Liên hệ hotline để mua gạo chính hãng hoặc đăng ký trở thành đại lý Việt Cam.',
+    160,
+  );
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Đại lý', path: '/dai-ly' }];
+  const esc = escapeHtml;
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>Hệ thống đại lý Việt Cam</h1>' +
+    '<p>Mua gạo Việt Cam chính hãng tại đại lý gần bạn hoặc đặt hàng trực tuyến, giao 1–3 ngày toàn quốc.</p>' +
+    (dealers.length
+      ? provinces.map((prov) => '<section><h2>Đại lý tại ' + esc(prov) + '</h2>' +
+          dealers.filter((d) => d.province === prov).map((d) =>
+            '<article id="' + esc(d.slug) + '"><h3>' + esc(d.name) + '</h3>' +
+            '<p>' + esc([d.address, d.district, d.province].filter(Boolean).join(', ')) + '</p>' +
+            (d.phone ? '<p>Điện thoại: <a href="tel:' + esc(d.phone.replace(/[^0-9+]/g, '')) + '">' + esc(d.phone) + '</a></p>' : '') +
+            (d.hours ? '<p>Giờ mở cửa: ' + esc(d.hours) + '</p>' : '') +
+            (d.intro ? '<p>' + esc(d.intro) + '</p>' : '') + '</article>').join('') + '</section>').join('') +
+        dealers.filter((d) => !d.province).map((d) => '<article id="' + esc(d.slug) + '"><h3>' + esc(d.name) + '</h3><p>' + esc(d.address) + '</p></article>').join('')
+      : '<p>Việt Cam đang mở rộng hệ thống đại lý. Gọi hotline ' + esc(BRAND_DATA.hotline) + ' để được hỗ trợ.</p>') +
+    '<h2>Trở thành đại lý Việt Cam</h2><p>Liên hệ hotline ' + esc(BRAND_DATA.hotline) + ' hoặc <a href="/trang/lien-he">trang Liên hệ</a> để nhận chính sách đại lý.</p>';
+  return htmlResponse(render(template, {
+    title: DEALERS_TITLE + ' | Việt Cam',
+    description,
+    canonical,
+    image: absolute(origin, '/images/hero-2.jpg'),
+    extraHead: [
+      jsonLd(breadcrumb(origin, crumbs)),
+      jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: DEALERS_TITLE,
+        url: canonical,
+        description,
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: dealers.length,
+          itemListElement: dealers.map((d, i) => ({ '@type': 'ListItem', position: i + 1, item: dealerLd(origin, d) })),
+        },
+      }),
+    ].join('\n  '),
+    body,
+  }), 200, 120);
 }
 
 /** Xuất cho test: dựng trang từ template tuỳ ý. */

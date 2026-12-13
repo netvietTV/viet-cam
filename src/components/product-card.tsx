@@ -28,7 +28,9 @@ export function ProductCard({ product }: ProductCardProps) {
   const href = '/san-pham/' + encodeURIComponent(product.id);
   const price = product.finalPrice !== undefined ? product.finalPrice : product.price;
   const off = Number(product.discountPercent) || 0;
-  const old = Number(product.priceOld) > Number(price) ? product.priceOld : 0;
+  // Đang Flash Sale mà không có giá gốc → gạch giá bán thường để khách thấy mức giảm.
+  const reference = Number(product.priceOld) || (product.flash ? Number(product.price) : 0);
+  const old = reference > Number(price) ? reference : 0;
   const soldOut = Number(product.stock) <= 0;
 
   const onAdd = () => {

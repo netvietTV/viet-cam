@@ -624,3 +624,44 @@
 @media (max-width: 900px) { .qrt-grid { grid-template-columns: 1fr; } .qrt-preview { position: static; } }
 .qrt-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 640px) { .qrt-3 { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- Flash Sale */
+.chip-amber { background: #fff4e0; color: #9a5b00; }
+.fs-list { display: grid; gap: 14px; }
+.fs-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; background: #fff; }
+.fs-card-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.fs-card-head > span:first-child { display: grid; gap: 4px; }
+.fs-card-progress { display: grid; gap: 6px; }
+.fs-card .tbl-wrap { border-radius: 8px; }
+.fs-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 32px 12px; color: var(--muted); }
+.fs-empty b { color: var(--ink); }
+.fs-section-head { display: grid; gap: 2px; margin: 6px 0 10px; }
+.fs-rows { display: grid; gap: 10px; margin-bottom: 12px; }
+.fs-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+.fs-row-product { display: flex; gap: 10px; align-items: center; }
+.fs-row-product > span { flex: 1; min-width: 0; display: grid; }
+.fs-row-product img, .fs-picker-item img { border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+.fs-thumb-ph { width: 36px; height: 36px; border-radius: 8px; background: #eef1f5; flex-shrink: 0; }
+.fs-row-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fs-row-fields label { display: grid; gap: 4px; }
+.fs-picker { border: 1px dashed var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+.fs-search { position: relative; }
+.fs-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.fs-search .input { padding-left: 32px; width: 100%; }
+.fs-picker-list { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.fs-picker-item { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }
+.fs-picker-item:hover, .fs-picker-item:focus-visible { background: #f4f6f9; }
+.fs-picker-name { flex: 1; min-width: 0; display: grid; }
+.fs-picker-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .fs-card-head { flex-direction: column; }
+  .fs-row-fields { grid-template-columns: 1fr 1fr; }
+  .fs-row-fields label:last-child { grid-column: 1 / -1; }
+}
+
+/* ---------------------------------------------------------------- Đại lý: thông tin công khai */
+.ag-public { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 8px 0 12px; display: grid; gap: 4px; }
+.ag-public legend { font-weight: 700; font-size: 13px; padding: 0 6px; }
+.ag-img { display: flex; gap: 10px; align-items: flex-start; }
+.ag-img img, .ag-img-ph { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--line); }
+.ag-img-ph { display: grid; place-items: center; color: var(--muted); background: #f4f6f9; }

@@ -15,6 +15,7 @@ const MODULE_LABELS = {
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
   export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner', posts: 'Bài viết', 'post-categories': 'Chuyên mục bài viết',
+  'flash-sales': 'Flash Sale',
 };
 
 const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
@@ -85,6 +86,7 @@ export function describe(method, rest, url) {
   if (head === 'orders' && rest[2] === 'payment') summary = 'Cập nhật thanh toán đơn';
   if (head === 'staff' && rest[2] === 'reset-password') summary = 'Đặt lại mật khẩu nhân viên';
   if (head === 'banners' && rest[1] === 'reorder') summary = 'Sắp xếp lại banner';
+  if (head === 'flash-sales' && rest[2] === 'status') summary = 'Đổi trạng thái Flash Sale';
   if (head === 'products' && rest[1] === 'import') summary = 'Nhập sản phẩm từ file';
   if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
   const action = summary;

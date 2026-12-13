@@ -18,6 +18,7 @@ import { ContentModule } from '../features/admin/content.tsx';
 import { PostsModule } from '../features/admin/posts.tsx';
 import { QrToolModule } from '../features/admin/qr-tool.tsx';
 import { AgentsModule } from '../features/admin/agents.tsx';
+import { FlashSalesModule } from '../features/admin/flash-sales.tsx';
 import { ProgramsModule } from '../features/admin/programs.tsx';
 import { QrModule } from '../features/admin/qr.tsx';
 import { PremiumsModule } from '../features/admin/premiums.tsx';
@@ -53,6 +54,7 @@ const MODULES: ModuleDef[] = [
   { key: 'khach-hang', label: 'Khách hàng', icon: 'users', group: 'Bán hàng', render: () => <CustomersModule /> },
   { key: 'van-chuyen', label: 'Vận chuyển', icon: 'truck', group: 'Bán hàng', render: () => <ShippingModule /> },
   { key: 'marketing', label: 'Marketing', icon: 'megaphone', group: 'Tăng trưởng', render: () => <MarketingModule /> },
+  { key: 'flash-sale', label: 'Flash Sale', icon: 'zap', group: 'Tăng trưởng', render: () => <FlashSalesModule /> },
   { key: 'banner', label: 'Banner trang chủ', icon: 'gallery-horizontal', group: 'Tăng trưởng', render: () => <BannersModule /> },
   { key: 'bai-viet', label: 'Bài viết', icon: 'newspaper', group: 'Tăng trưởng', render: () => <PostsModule /> },
   { key: 'tao-qr', label: 'Tạo mã QR', icon: 'scan-qr-code', group: 'Tăng trưởng', render: () => <QrToolModule /> },

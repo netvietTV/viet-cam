@@ -12,10 +12,10 @@ import { addToCart } from '../../features/cart/store.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
-import { formatDate, initials, navigate, stars } from '../../lib/format.ts';
+import { formatDate, initials, navigate, pad2, stars } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { BrandMark } from '../../components/brand-logo.tsx';
-import type { PageProps, Review } from '../../types/index.ts';
+import type { PageProps, Product, Review } from '../../types/index.ts';
 
 export default function ProductPage({ params }: PageProps) {
   const id = params.id || '';
@@ -66,7 +66,10 @@ export default function ProductPage({ params }: PageProps) {
   const off = product.discountPercent;
   const freeShip = price >= FREE_SHIP_THRESHOLD;
   const stock = Number(product.stock) || 0;
-  const maxQty = Math.max(1, Math.min(99, stock));
+  // Đang Flash Sale: không cho chọn quá số suất còn lại / giới hạn mỗi đơn (server cũng kiểm tra lại).
+  const flash = product.flash || null;
+  const flashCap = flash ? Math.min(flash.remaining, flash.perOrderLimit || 99) : 99;
+  const maxQty = Math.max(1, Math.min(99, stock, flashCap));
   const user = session.user;
 
   const stepQty = (delta: number) => setQty((value) => Math.min(maxQty, Math.max(1, value + delta)));
@@ -166,9 +169,9 @@ export default function ProductPage({ params }: PageProps) {
                 {money(price)}
                 {product.pricePerKg ? <small>{' / túi ' + kgLabel(product.weightKg)}</small> : null}
               </span>
-              {product.priceOld ? (
+              {(product.priceOld || (flash ? product.price : 0)) > price ? (
                 <span className="price-old" style={{ fontSize: 15 }}>
-                  {money(product.priceOld)}
+                  {money(product.priceOld || product.price)}
                 </span>
               ) : null}
               {off > 0 ? (
@@ -203,6 +206,8 @@ export default function ProductPage({ params }: PageProps) {
               </span>
             </div>
           </div>
+
+          {flash ? <FlashStrip flash={flash} /> : null}
 
           <div className="pd-row">
             <span className="tiny muted">{product.weightKg ? 'Số túi' : 'Số lượng'}</span>
@@ -399,6 +404,44 @@ export default function ProductPage({ params }: PageProps) {
           <ProductGrid items={data.related} />
         </section>
       ) : null}
+    </div>
+  );
+}
+
+/** Dải Flash Sale trên trang sản phẩm: tên chương trình, đếm ngược tới giờ kết thúc, số suất còn lại. */
+function FlashStrip({ flash }: { flash: NonNullable<Product['flash']> }) {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const diff = Math.max(0, flash.endsAt - now);
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const sec = Math.floor((diff % 60000) / 1000);
+  const soldPct = flash.quota ? Math.min(100, Math.round((flash.sold / flash.quota) * 100)) : 0;
+  return (
+    <div className="pd-flash" role="status">
+      <div className="pd-flash-top">
+        <b>
+          <Icon name="zap" size={16} /> {flash.saleName}
+        </b>
+        {diff > 0 ? (
+          <span className="pd-flash-time">
+            {'Kết thúc sau '}
+            <span className="box">{pad2(h)}</span>:<span className="box">{pad2(m)}</span>:<span className="box">{pad2(sec)}</span>
+          </span>
+        ) : (
+          <span className="pd-flash-time">Đã kết thúc — tải lại trang để xem giá mới</span>
+        )}
+      </div>
+      <div className="pd-flash-bar" aria-hidden="true">
+        <i style={{ width: soldPct + '%' }} />
+      </div>
+      <div className="tiny">
+        {'Còn ' + flash.remaining + ' suất giá Flash Sale'}
+        {flash.perOrderLimit ? ' · tối đa ' + flash.perOrderLimit + ' mỗi đơn' : ''}
+      </div>
     </div>
   );
 }

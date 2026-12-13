@@ -43,6 +43,7 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
     links: [
       ['/trang/ve-chung-toi', 'Giới thiệu'],
       ['/trang/chung-nhan', 'Chứng nhận & đối tác'],
+      ['/dai-ly', 'Hệ thống đại lý'],
       ['/tin-tuc', 'Tin tức & kiến thức gạo'],
       ['/bao-hiem', 'Mua gạo tặng bảo hiểm'],
       ['/trang/chuong-trinh-bao-hiem', 'Thể lệ chương trình'],

@@ -29,6 +29,10 @@
       "destination": "/api"
     },
     {
+      "source": "/dai-ly",
+      "destination": "/api"
+    },
+    {
       "source": "/tin-tuc",
       "destination": "/api"
     },
