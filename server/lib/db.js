@@ -726,6 +726,76 @@ const EXTRA_MIGRATIONS = [
       ALTER TABLE order_items ADD COLUMN IF NOT EXISTS retail_price INTEGER;
       ${newModuleSeedSql('bang-gia')}`,
   },
+  {
+    id: 62,
+    // v62 — Đặt hàng B2B & yêu cầu báo giá (GĐ4 mục 3).
+    //  - orders.order_type: retail (giá lẻ) / b2b (có dòng giá sỉ hoặc giá riêng) / quote (từ báo giá);
+    //    đơn cũ có dòng giá sỉ được gắn lại b2b. orders.quotation_id: báo giá nguồn.
+    //  - quotations / quotation_items: khách gửi yêu cầu → nhân viên lập báo giá (đơn giá, chiết khấu,
+    //    phí vận chuyển, hạn hiệu lực) → khách đồng ý thì tạo đơn hàng trong cùng giao dịch.
+    //    revision tăng mỗi lần gửi báo giá: khách chỉ đồng ý được đúng bản mình đã xem.
+    sql: `ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT NOT NULL DEFAULT 'retail';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS quotation_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_orders_type_created ON orders(order_type, created_at DESC);
+      UPDATE orders SET order_type = 'b2b' WHERE order_type = 'retail' AND EXISTS (
+        SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND oi.price_source IN ('price_list', 'customer'));
+      CREATE TABLE IF NOT EXISTS quotations (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'requested'
+          CHECK (status IN ('requested', 'processing', 'quoted', 'ordered', 'declined', 'cancelled')),
+        contact_name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT,
+        company_name TEXT,
+        tax_code TEXT,
+        province TEXT NOT NULL,
+        district TEXT NOT NULL,
+        ward TEXT NOT NULL,
+        detail_address TEXT NOT NULL,
+        desired_date TEXT,
+        customer_note TEXT,
+        subtotal INTEGER NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+        discount INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
+        shipping_fee INTEGER NOT NULL DEFAULT 0 CHECK (shipping_fee >= 0),
+        total INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0),
+        valid_until INTEGER,
+        terms TEXT,
+        admin_note TEXT,
+        assigned_to TEXT,
+        quoted_by TEXT,
+        quoted_at INTEGER,
+        revision INTEGER NOT NULL DEFAULT 0,
+        response_note TEXT,
+        responded_at INTEGER,
+        order_id TEXT,
+        order_code TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CHECK (discount <= subtotal)
+      );
+      CREATE INDEX IF NOT EXISTS idx_quotations_user ON quotations(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_quotations_status ON quotations(status, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_quotations_order ON quotations(order_id) WHERE order_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS quotation_items (
+        id TEXT PRIMARY KEY,
+        quotation_id TEXT NOT NULL REFERENCES quotations(id) ON DELETE CASCADE,
+        product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        thumb TEXT,
+        weight_kg REAL,
+        requested_qty INTEGER NOT NULL CHECK (requested_qty > 0),
+        qty INTEGER NOT NULL CHECK (qty > 0),
+        retail_price INTEGER,
+        suggested_price INTEGER,
+        suggested_source TEXT,
+        unit_price INTEGER CHECK (unit_price IS NULL OR unit_price > 0),
+        sort INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_quotation_items_quote ON quotation_items(quotation_id, sort);
+      ${newModuleSeedSql('bao-gia')}`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

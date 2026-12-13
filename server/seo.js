@@ -19,7 +19,7 @@ import { BRAND_SEO } from './lib/brand-seo.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, ABOUT_PRODUCTS, faqItems, certImage, viDate } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
+const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/];
 
 export function isSeoPath(pathname) {
   return pathname === '/robots.txt' || pathname === '/sitemap.xml' || HTML_ROUTES.some((re) => re.test(pathname));
@@ -131,7 +131,9 @@ function robots(origin) {
       'Disallow: /thanh-toan',
       'Disallow: /tai-khoan',
       'Disallow: /dang-nhap',
-      'Disallow: /dang-ky',
+      // '$' = đúng đường dẫn: không chặn nhầm /dang-ky-dai-ly (Google so khớp theo tiền tố).
+      'Disallow: /dang-ky$',
+      'Disallow: /bao-gia',
       'Disallow: /don-hang',
       'Disallow: /kich-hoat',
       'Disallow: /tim-kiem',
@@ -188,6 +190,7 @@ async function sitemap(env, origin) {
   // Trang Đại lý chỉ vào sitemap khi đã có đại lý công khai (tránh trang trống bị coi là nội dung mỏng).
   if (Number(((dealerCount.results || [])[0] || {}).n || 0) > 0) add('/dai-ly', { priority: '0.7', changefreq: 'weekly' });
   add('/dang-ky-dai-ly', { priority: '0.6', changefreq: 'monthly' });
+  add('/yeu-cau-bao-gia', { priority: '0.6', changefreq: 'monthly' });
   add('/tin-tuc', { priority: '0.8', changefreq: 'daily', lastmod: postRows[0] ? postRows[0].updated_at : undefined });
   for (const c of categories.results || []) add('/danh-muc/' + c.slug, { priority: '0.7', changefreq: 'weekly' });
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
@@ -539,6 +542,7 @@ export async function handleSeo(request, env, url) {
     let m;
     if (path === '/dai-ly') response = await dealersPage(env, origin, template);
     else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
+    else if (path === '/yeu-cau-bao-gia') response = quoteRequestPage(origin, template);
     else if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
     else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
     else if ((m = path.match(/^\/tin-tuc\/the\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { tag: decodeURIComponent(m[1]).toLowerCase().slice(0, 40) });
@@ -673,6 +677,46 @@ function partnerPage(origin, template) {
         name: 'Cách đăng ký đại lý, nhà phân phối gạo Việt Cam',
         description,
         step: PARTNER_STEPS_SEO.map(([t, d], i) => ({ '@type': 'HowToStep', position: i + 1, name: t, text: d, url: canonical })),
+      }),
+    ].join('\n  '),
+    body,
+  }), 200, 600);
+}
+
+// ------------------------------------------------------------------ trang Yêu cầu báo giá /yeu-cau-bao-gia
+const QUOTE_TITLE = 'Yêu cầu báo giá gạo số lượng lớn';
+const QUOTE_STEPS_SEO = [
+  ['Chọn sản phẩm và số lượng', 'Chọn các loại gạo Việt Cam cần mua và số túi dự kiến.'],
+  ['Nhập địa điểm giao hàng', 'Cho biết nơi nhận hàng, ngày cần hàng và yêu cầu riêng.'],
+  ['Việt Cam lập báo giá', 'Bộ phận kinh doanh gửi báo giá gồm đơn giá, chiết khấu, phí vận chuyển và thời hạn hiệu lực.'],
+  ['Xác nhận và đặt hàng', 'Đồng ý báo giá ngay trong tài khoản, đơn hàng được tạo theo đúng báo giá.'],
+];
+
+function quoteRequestPage(origin, template) {
+  const canonical = origin + '/yeu-cau-bao-gia';
+  const description = 'Gửi yêu cầu báo giá gạo Việt Cam số lượng lớn cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp. Nhận báo giá trực tuyến, xác nhận và đặt hàng ngay trong tài khoản.';
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Yêu cầu báo giá', path: '/yeu-cau-bao-gia' }];
+  const esc = escapeHtml;
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + esc(QUOTE_TITLE) + '</h1>' +
+    '<p>Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp cần mua gạo Việt Cam số lượng lớn. Gửi yêu cầu trực tuyến, bộ phận kinh doanh lập báo giá và gửi lại trong tài khoản của bạn.</p>' +
+    '<section><h2>Quy trình nhận báo giá</h2><ol>' + QUOTE_STEPS_SEO.map(([t, d]) => '<li><strong>' + esc(t) + '</strong>: ' + esc(d) + '</li>').join('') + '</ol></section>' +
+    '<section><h2>Báo giá gồm những gì?</h2><p>Danh sách sản phẩm, số lượng, đơn giá, chiết khấu, phí vận chuyển, tổng tiền và thời hạn hiệu lực của báo giá.</p></section>' +
+    '<p>Muốn nhận giá sỉ thường xuyên? <a href="/dang-ky-dai-ly">Đăng ký khách mua sỉ, đại lý, nhà phân phối</a> hoặc gọi hotline ' + esc(BRAND_DATA.hotline) + '.</p>';
+  return htmlResponse(render(template, {
+    title: QUOTE_TITLE + ' | Việt Cam',
+    description: truncate(description, 160),
+    canonical,
+    image: absolute(origin, '/images/hero-2.jpg'),
+    extraHead: [
+      jsonLd(breadcrumb(origin, crumbs)),
+      jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'HowTo',
+        name: 'Cách nhận báo giá gạo Việt Cam số lượng lớn',
+        description,
+        step: QUOTE_STEPS_SEO.map(([t, d], i) => ({ '@type': 'HowToStep', position: i + 1, name: t, text: d, url: canonical })),
       }),
     ].join('\n  '),
     body,

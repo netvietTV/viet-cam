@@ -64,6 +64,14 @@ export async function validateVoucher(env, code, subtotal, userId) {
   return { ok: true, discount, code: row.code, label: row.label || '' };
 }
 
+/** Loại đơn: retail (giá lẻ) / b2b (có dòng giá sỉ, giá riêng) / quote (chuyển từ báo giá). */
+export const ORDER_TYPES = ['retail', 'b2b', 'quote'];
+export const ORDER_TYPE_LABELS = { retail: 'Đơn lẻ', b2b: 'Đơn sỉ', quote: 'Theo báo giá' };
+
+export function newOrderCode() {
+  return 'VC' + Date.now().toString(36).toUpperCase().slice(-6) + Math.floor(Math.random() * 90 + 10);
+}
+
 function formatOrder(row, items) {
   return {
     id: row.id,
@@ -82,6 +90,7 @@ function formatOrder(row, items) {
     paidAt: row.paid_at || null,
     status: row.status,
     voucherCode: row.voucher_code || '',
+    orderType: row.order_type || 'retail',
     commission: row.commission || 0,
     createdAt: row.created_at,
     items: items || [],
@@ -215,7 +224,8 @@ async function createOrder(request, env) {
   }
 
   const id = crypto.randomUUID();
-  const code = 'VC' + Date.now().toString(36).toUpperCase().slice(-6) + Math.floor(Math.random() * 90 + 10);
+  const code = newOrderCode();
+  const orderType = hasPartnerPrice ? 'b2b' : 'retail';
   const idempotencyKey = cleanText(body.idempotencyKey, 80) || 'auto-' + id;
   const address = [detailAddress, ward, district, province].filter(Boolean).join(', ');
   const createdAt = Math.floor(Date.now() / 1000);
@@ -223,12 +233,12 @@ async function createOrder(request, env) {
   const statements = [
     env.DB.prepare(
       `INSERT INTO orders (id, code, idempotency_key, user_id, name, phone, email, address, note, subtotal,
-        shipping_fee, discount, total, payment_method, status, voucher_code, ref_code, affiliate_user_id, commission, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        shipping_fee, discount, total, payment_method, status, voucher_code, ref_code, affiliate_user_id, commission, created_at, order_type)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).bind(
       id, code, idempotencyKey, user.id, name, phone, email || null, address, note || null, subtotal,
       shippingFee, discount, total, payment, 'pending', voucher.ok ? voucher.code : null,
-      affiliateUserId ? ref : null, affiliateUserId, commission, createdAt,
+      affiliateUserId ? ref : null, affiliateUserId, commission, createdAt, orderType,
     ),
     ...lines.map((line) =>
       env.DB.prepare(
@@ -288,7 +298,7 @@ async function createOrder(request, env) {
     subtotal, shippingFee, discount, total,
     paymentMethod: payment, paymentStatus: 'unpaid', status: 'pending',
     voucherCode: voucher.ok ? voucher.code : '',
-    commission, createdAt,
+    orderType, commission, createdAt,
     items: lines.map((l) => ({ productId: l.id, name: l.name, thumb: l.thumb, price: l.price, qty: l.qty })),
   };
   return json({ order }, 201);

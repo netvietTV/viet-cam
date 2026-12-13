@@ -248,6 +248,9 @@ export default function DealersPage(_props: PageProps) {
             <a className="btn" href="/dang-ky-dai-ly">
               <Icon name="file-text" size={15} /> Đăng ký hợp tác
             </a>
+            <a className="btn btn-outline" href="/yeu-cau-bao-gia">
+              <Icon name="calculator" size={15} /> Yêu cầu báo giá
+            </a>
             <a className="btn btn-outline" href={HOTLINE_HREF}>
               <Icon name="phone" size={15} /> {'Gọi ' + BRAND.hotline}
             </a>

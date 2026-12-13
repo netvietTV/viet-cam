@@ -11,9 +11,10 @@ import { handle as dealerRoutes } from './server/routes/dealers.js';
 import { handle as accountRoutes } from './server/routes/account.js';
 import { handle as partnerRoutes } from './server/routes/partners.js';
 import { handle as pricingRoutes } from './server/routes/pricing.js';
+import { handle as quotationRoutes } from './server/routes/quotations.js';
 import { handleSeo, isSeoPath } from './server/seo.js';
 
-const ROUTES = [authRoutes, accountRoutes, partnerRoutes, pricingRoutes, catalogRoutes, postRoutes, dealerRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, adminRoutes];
+const ROUTES = [authRoutes, accountRoutes, partnerRoutes, pricingRoutes, quotationRoutes, catalogRoutes, postRoutes, dealerRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, adminRoutes];
 
 function notFound() {
   return new Response(JSON.stringify({ error: 'Không tìm thấy API' }), {

@@ -640,6 +640,7 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
               </button>
             ))}
             <a className="acc-nav-item" href="/don-hang"><Icon name="package" size={17} /> Đơn hàng của tôi</a>
+            <a className="acc-nav-item" href="/bao-gia"><Icon name="file-text" size={17} /> Báo giá của tôi</a>
             <button className="acc-nav-item" type="button" onClick={onLogout}><Icon name="log-out" size={17} /> Đăng xuất</button>
           </nav>
         </aside>

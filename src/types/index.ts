@@ -180,6 +180,8 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  /** retail / b2b (giá sỉ, giá riêng) / quote (từ báo giá). */
+  orderType?: string;
   code: string;
   name: string;
   phone: string;
@@ -259,6 +261,8 @@ export interface RouteParams {
   tab?: string;
   slug?: string;
   tag?: string;
+  /** Trang báo giá: list (/bao-gia) / detail (/bao-gia/:code). */
+  view?: string;
 }
 
 /** Every page module receives { params, query } — mirrors a Next.js page component's props. */

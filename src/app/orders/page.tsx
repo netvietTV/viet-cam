@@ -94,6 +94,7 @@ function OrderDetail({ order }: { order: Order }) {
           <p className="tiny muted" style={{ marginTop: 4 }}>
             {'Đặt lúc ' + formatDate(order.createdAt, true) + ' · '}
             <StatusChip status={order.status} />
+            {order.orderType === 'quote' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Theo báo giá</span> : order.orderType === 'b2b' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Đơn sỉ</span> : null}
           </p>
         </div>
         <a className="btn btn-ghost btn-sm" href="/don-hang">
@@ -187,6 +188,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
                 <span className="tiny muted">{formatDate(order.createdAt, true)}</span>
               </div>
               <StatusChip status={order.status} />
+              {order.orderType === 'quote' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Theo báo giá</span> : order.orderType === 'b2b' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Đơn sỉ</span> : null}
             </div>
             <div className="order-body">
               <div style={{ padding: '8px 0' }}>

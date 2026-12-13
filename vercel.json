@@ -37,6 +37,10 @@
       "destination": "/api"
     },
     {
+      "source": "/yeu-cau-bao-gia",
+      "destination": "/api"
+    },
+    {
       "source": "/tin-tuc",
       "destination": "/api"
     },

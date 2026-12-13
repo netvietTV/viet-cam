@@ -606,6 +606,97 @@ try {
   const audit2 = await sql`SELECT action FROM audit_logs WHERE module = 'price-lists' AND target = ${plId}`;
   check('sửa bảng giá được ghi nhật ký', audit2.length >= 2, audit2.length + ' dòng');
 
+  // ---------- đơn B2B & yêu cầu báo giá (GĐ4 mục 3) ----------
+  const [siOrderRow] = await sql`SELECT order_type FROM orders WHERE code = ${siOrder.order.code}`;
+  check('đơn có giá sỉ được gắn loại b2b', siOrderRow.order_type === 'b2b' && siOrder.order.orderType === 'b2b', JSON.stringify(siOrderRow));
+  const rfqBase = {
+    contactName: 'Le Smoke', phone: '0900000007', email: retEmail, companyName: 'Bếp ăn Smoke', province: 'TP. Hồ Chí Minh', district: 'Quận 12', ward: 'Tân Thới Hiệp', detail: '12 Đường Smoke', note: 'Cần giao trước 7h',
+  };
+  token = retUser.accessToken;
+  await call('RFQ không có sản phẩm → 400', 'POST', '/quotations', { ...rfqBase, items: [] }, { expect: [400] });
+  await call('RFQ SĐT sai → 400', 'POST', '/quotations', { ...rfqBase, phone: '12', items: [{ id: siProductId, qty: 100 }] }, { expect: [400] });
+  await call('RFQ ngày cần hàng ở quá khứ → 400', 'POST', '/quotations', { ...rfqBase, desiredDate: '2020-01-01', items: [{ id: siProductId, qty: 100 }] }, { expect: [400] });
+  await call('RFQ sản phẩm không tồn tại → 409', 'POST', '/quotations', { ...rfqBase, items: [{ id: 'khong-co', qty: 5 }] }, { expect: [409] });
+  await call('RFQ chưa đăng nhập → 401', 'POST', '/quotations', { ...rfqBase, items: [{ id: siProductId, qty: 5 }] }, { expect: [401], auth: false });
+  const rfq = await call('khách lẻ gửi yêu cầu báo giá 120 túi', 'POST', '/quotations', { ...rfqBase, items: [{ id: siProductId, qty: 120, price: 1 }] }, { expect: [201] });
+  const rq1 = rfq.quotation || {};
+  check('RFQ: mã BQ, chờ tiếp nhận, chưa có giá', /^BQ/.test(rq1.code || '') && rq1.status === 'requested' && rq1.total === null && rq1.items[0].unitPrice === null && rq1.items[0].qty === 120, JSON.stringify(rq1).slice(0, 200));
+  const myRfqs = await call('khách xem danh sách báo giá', 'GET', '/quotations');
+  check('RFQ có trong danh sách của khách', (myRfqs.quotations || []).some((x) => x.code === rq1.code));
+  await call('đồng ý khi chưa có báo giá → 409', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 0, payment: 'cod' }, { expect: [409] });
+  token = siUser.accessToken;
+  await call('khách khác xem RFQ → 404', 'GET', '/quotations/' + rq1.code, undefined, { expect: [404] });
+  await call('khách khác đồng ý RFQ → 404', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 0, payment: 'cod' }, { expect: [404] });
+  token = staffLogin.token;
+  await call('nhân viên kho không xem được báo giá → 403', 'GET', '/admin/quotations', undefined, { expect: [401, 403] });
+
+  token = adminToken;
+  const aList = await call('admin xem RFQ chờ tiếp nhận', 'GET', '/admin/quotations?status=requested');
+  check('admin thấy RFQ mới', (aList.quotations || []).some((x) => x.code === rq1.code) && aList.counts.requested >= 1);
+  const aDetail = await call('admin xem chi tiết RFQ', 'GET', '/admin/quotations/' + rq1.id);
+  check('admin thấy giá gợi ý (giá lẻ 200.000) + giá lẻ', aDetail.quotation.items[0].suggestedPrice === 200000 && aDetail.quotation.items[0].retailPrice === 200000, JSON.stringify(aDetail.quotation && aDetail.quotation.items));
+  await call('admin tiếp nhận RFQ', 'POST', '/admin/quotations/' + rq1.id + '/claim', {});
+  await call('tiếp nhận lần 2 → 409', 'POST', '/admin/quotations/' + rq1.id + '/claim', {}, { expect: [409] });
+  const itemsDraft = [{ productId: siProductId, qty: 120, unitPrice: '' }];
+  const draft = await call('admin lưu nháp (chưa đơn giá)', 'PUT', '/admin/quotations/' + rq1.id, { items: itemsDraft, discount: 0, shippingFee: 0 });
+  check('nháp: trạng thái đang lập báo giá', draft.quotation && draft.quotation.status === 'processing' && draft.quotation.revision === 0);
+  token = retUser.accessToken;
+  const seeDraft = await call('khách xem khi nhân viên đang lập', 'GET', '/quotations/' + rq1.code);
+  check('khách không thấy số liệu bản nháp', seeDraft.quotation.status === 'processing' && seeDraft.quotation.total === null && seeDraft.quotation.items[0].unitPrice === null);
+  token = adminToken;
+  const validUntil = Math.floor(Date.now() / 1000) + 7 * 86400;
+  const sendBody = { items: [{ productId: siProductId, qty: 120, unitPrice: 180000 }], discount: 100000, shippingFee: 250000, validUntil, terms: 'Giao 2 đợt', adminNote: 'nội bộ', send: true };
+  await call('gửi báo giá thiếu đơn giá → 400', 'PUT', '/admin/quotations/' + rq1.id, { ...sendBody, items: itemsDraft }, { expect: [400] });
+  await call('chiết khấu lớn hơn tạm tính → 400', 'PUT', '/admin/quotations/' + rq1.id, { ...sendBody, discount: 999999999 }, { expect: [400] });
+  await call('hạn hiệu lực ở quá khứ → 400', 'PUT', '/admin/quotations/' + rq1.id, { ...sendBody, validUntil: 1000 }, { expect: [400] });
+  await call('hạn hiệu lực quá 90 ngày → 400', 'PUT', '/admin/quotations/' + rq1.id, { ...sendBody, validUntil: validUntil + 120 * 86400 }, { expect: [400] });
+  const sent = await call('admin gửi báo giá', 'PUT', '/admin/quotations/' + rq1.id, sendBody);
+  const sq = sent.quotation || {};
+  check('báo giá: tạm tính 21.600.000, CK 100.000, ship 250.000, tổng 21.750.000', sq.status === 'quoted' && sq.subtotal === 21600000 && sq.discount === 100000 && sq.shippingFee === 250000 && sq.total === 21750000 && sq.revision === 1, JSON.stringify(sq).slice(0, 200));
+  await call('báo giá đã gửi không lưu nháp được → 409', 'PUT', '/admin/quotations/' + rq1.id, { ...sendBody, send: false }, { expect: [409] });
+  token = retUser.accessToken;
+  const seeQuote = await call('khách xem báo giá', 'GET', '/quotations/' + rq1.code);
+  const cq = seeQuote.quotation || {};
+  check('khách thấy đơn giá, tổng, hạn, điều khoản; không thấy ghi chú nội bộ', cq.total === 21750000 && cq.items[0].unitPrice === 180000 && cq.validUntil === validUntil && cq.terms === 'Giao 2 đợt' && cq.adminNote === undefined && cq.items[0].suggestedPrice === undefined);
+  const [{ stock: stockBefore }] = await sql`SELECT stock FROM products WHERE id = ${siProductId}`;
+  await call('đồng ý sai phiên bản → 409', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 0, payment: 'cod' }, { expect: [409] });
+  await call('đồng ý thiếu phương thức thanh toán → 400', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 1 }, { expect: [400] });
+  const accepted = await call('khách đồng ý báo giá', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 1, payment: 'bank', note: 'Gọi trước khi giao' }, { expect: [201] });
+  check('đồng ý → đã chuyển đơn hàng', accepted.quotation && accepted.quotation.status === 'ordered' && accepted.orderCode && accepted.quotation.orderCode === accepted.orderCode);
+  const [qo] = await sql`SELECT o.order_type, o.total, o.subtotal, o.discount, o.shipping_fee, o.payment_method, o.status, o.quotation_id, i.price, i.qty, i.price_source, i.retail_price FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.code = ${accepted.orderCode || ''}`;
+  check('đơn từ báo giá: đúng số tiền, loại quote, giá theo báo giá', qo && qo.order_type === 'quote' && Number(qo.total) === 21750000 && Number(qo.discount) === 100000 && Number(qo.shipping_fee) === 250000 && Number(qo.price) === 180000 && Number(qo.qty) === 120 && qo.price_source === 'quote' && Number(qo.retail_price) === 200000 && qo.status === 'pending' && qo.payment_method === 'bank' && qo.quotation_id === rq1.id, JSON.stringify(qo));
+  const [{ stock: stockAfter }] = await sql`SELECT stock FROM products WHERE id = ${siProductId}`;
+  check('đồng ý báo giá trừ kho 120 túi', Number(stockBefore) - Number(stockAfter) === 120, stockBefore + ' → ' + stockAfter);
+  await call('đồng ý lần 2 → 409', 'POST', '/quotations/' + rq1.code + '/accept', { revision: 1, payment: 'bank' }, { expect: [409] });
+  token = adminToken;
+  await call('sửa báo giá đã chuyển đơn → 409', 'PUT', '/admin/quotations/' + rq1.id, sendBody, { expect: [409] });
+  const quoteOrders = await call('admin lọc đơn theo báo giá', 'GET', '/admin/orders?type=quote');
+  const b2bOrders = await call('admin lọc đơn sỉ', 'GET', '/admin/orders?type=b2b');
+  check('lọc loại đơn: quote / b2b', (quoteOrders.orders || []).some((o) => o.code === accepted.orderCode && o.orderType === 'quote') && (b2bOrders.orders || []).some((o) => o.code === siOrder.order.code) && !(b2bOrders.orders || []).some((o) => o.code === accepted.orderCode));
+
+  token = retUser.accessToken;
+  const rfq2 = await call('RFQ thứ 2', 'POST', '/quotations', { ...rfqBase, items: [{ id: siProductId, qty: 10 }] }, { expect: [201] });
+  token = adminToken;
+  await call('gửi báo giá RFQ 2 (không cần tiếp nhận trước)', 'PUT', '/admin/quotations/' + rfq2.quotation.id, { ...sendBody, items: [{ productId: siProductId, qty: 10, unitPrice: 190000 }], discount: 0 });
+  await sql`UPDATE quotations SET valid_until = ${Math.floor(Date.now() / 1000) - 60} WHERE id = ${rfq2.quotation.id}`;
+  token = retUser.accessToken;
+  const exp = await call('khách xem báo giá hết hạn', 'GET', '/quotations/' + rfq2.quotation.code);
+  check('báo giá quá hạn hiển thị hết hiệu lực', exp.quotation.status === 'expired');
+  await call('đồng ý báo giá hết hạn → 409', 'POST', '/quotations/' + rfq2.quotation.code + '/accept', { revision: 1, payment: 'cod' }, { expect: [409] });
+  const declined = await call('khách từ chối báo giá', 'POST', '/quotations/' + rfq2.quotation.code + '/decline', { reason: 'Giá cao' });
+  check('từ chối → khách từ chối', declined.quotation.status === 'declined' && declined.quotation.responseNote === 'Giá cao');
+  const rfq3 = await call('RFQ thứ 3', 'POST', '/quotations', { ...rfqBase, items: [{ id: siProductId, qty: 3 }] }, { expect: [201] });
+  const rfqCancelled = await call('khách huỷ yêu cầu chưa báo giá', 'POST', '/quotations/' + rfq3.quotation.code + '/cancel', {});
+  check('khách huỷ → đã huỷ', rfqCancelled.quotation.status === 'cancelled');
+  await call('huỷ lần 2 → 409', 'POST', '/quotations/' + rfq3.quotation.code + '/cancel', {}, { expect: [409] });
+  const rfq4 = await call('RFQ thứ 4', 'POST', '/quotations', { ...rfqBase, items: [{ id: siProductId, qty: 4 }] }, { expect: [201] });
+  token = adminToken;
+  await call('admin huỷ không ghi lý do → 400', 'POST', '/admin/quotations/' + rfq4.quotation.id + '/cancel', { reason: 'x' }, { expect: [400] });
+  const aCancel = await call('admin huỷ có lý do', 'POST', '/admin/quotations/' + rfq4.quotation.id + '/cancel', { reason: 'Hết hàng mùa vụ' });
+  check('admin huỷ → khách thấy lý do', aCancel.quotation.status === 'cancelled' && /Hết hàng mùa vụ/.test(aCancel.quotation.responseNote));
+  const qAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'quotations' AND target = ${rq1.id}`;
+  check('lập / gửi báo giá được ghi nhật ký', qAudit.length >= 3 && qAudit.some((r) => /Lập \/ gửi báo giá/.test(r.summary)) && qAudit.some((r) => /Tiếp nhận/.test(r.summary)), JSON.stringify(qAudit));
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {
@@ -629,6 +720,8 @@ try {
     const ids = users.map((u) => u.id);
     const orders = ids.length ? await sql`SELECT id, code FROM orders WHERE user_id IN ${sql(ids)}` : [];
     const codes = orders.map((o) => o.code);
+    if (ids.length) await sql`DELETE FROM quotations WHERE user_id IN ${sql(ids)}`;
+    for (const uid of ids) await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%rfq:' + uid + '%'}`;
     if (codes.length) {
       await sql`DELETE FROM insurance_policies WHERE order_code IN ${sql(codes)}`;
       await sql`DELETE FROM shipments WHERE order_code IN ${sql(codes)}`.catch(() => {});

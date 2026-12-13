@@ -34,6 +34,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'dai-ly': 'Đại lý & KOC',
   'doi-tac': 'Duyệt hồ sơ đối tác',
   'bang-gia': 'Bảng giá sỉ',
+  'bao-gia': 'Yêu cầu báo giá',
   'chuong-trinh': 'Chương trình bảo hiểm',
   qr: 'QR & suất bảo hiểm',
   'phi-bao-hiem': 'Phí bảo hiểm',

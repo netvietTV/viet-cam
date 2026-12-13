@@ -14,6 +14,7 @@ import { OrdersModule } from '../features/admin/orders.tsx';
 import { CustomersModule } from '../features/admin/customers.tsx';
 import { PartnersModule } from '../features/admin/partners.tsx';
 import { PricingModule } from '../features/admin/pricing.tsx';
+import { QuotationsModule } from '../features/admin/quotations.tsx';
 import { ShippingModule } from '../features/admin/shipping.tsx';
 import { MarketingModule } from '../features/admin/marketing.tsx';
 import { ContentModule } from '../features/admin/content.tsx';
@@ -54,6 +55,7 @@ const MODULES: ModuleDef[] = [
     group: 'Bán hàng',
     render: (query) => <OrdersModule initialStatus={query.status || ''} initialQuery={(query.q || '').slice(0, 60)} />,
   },
+  { key: 'bao-gia', label: 'Yêu cầu báo giá', icon: 'file-signature', group: 'Bán hàng', render: () => <QuotationsModule /> },
   { key: 'khach-hang', label: 'Khách hàng', icon: 'users', group: 'Bán hàng', render: () => <CustomersModule /> },
   { key: 'van-chuyen', label: 'Vận chuyển', icon: 'truck', group: 'Bán hàng', render: () => <ShippingModule /> },
   { key: 'marketing', label: 'Marketing', icon: 'megaphone', group: 'Tăng trưởng', render: () => <MarketingModule /> },

@@ -299,6 +299,10 @@ export default function ProductPage({ params }: PageProps) {
               Mua ngay
             </button>
           </div>
+          <a className="pd-rfq" id="pd-rfq" href={'/yeu-cau-bao-gia?sp=' + encodeURIComponent(product.id) + '&sl=' + qty}>
+            <Icon name="file-text" size={15} />
+            <span>Mua số lượng lớn? <b>Yêu cầu báo giá</b></span>
+          </a>
 
           <div className={'pd-buybar' + (buyBar ? ' show' : '')} aria-hidden={!buyBar}>
             <img src={product.thumb} alt="" width={44} height={44} />

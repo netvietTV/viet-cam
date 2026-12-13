@@ -726,3 +726,20 @@
 .pl-tiers td { vertical-align: top; }
 .pl-tiers .input { min-width: 90px; }
 .pl-cp-form { display: grid; gap: 12px; }
+
+/* ---------- Yêu cầu báo giá (admin) ---------- */
+.qa { display: grid; gap: 14px; }
+.qa-lines { display: grid; gap: 8px; }
+.qa-lines .tbl td { vertical-align: top; }
+.qa-num { width: 120px; text-align: right; }
+.qa-hint { color: var(--green-600); }
+.qa-up { color: #b45309; }
+.qa-add { display: flex; gap: 8px; }
+.qa-add .select { flex: 1; min-width: 0; }
+.qa-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 1.2fr); gap: 12px; align-items: start; }
+.qa-total { display: grid; gap: 4px; padding: 10px 12px; background: #fafbfc; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.qa-total div { display: flex; justify-content: space-between; gap: 8px; }
+.qa-grand { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-size: 15px; }
+.qa-grand b { color: var(--brand); }
+.qa-items-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .qa-money { grid-template-columns: 1fr 1fr; } }

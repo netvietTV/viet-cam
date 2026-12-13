@@ -2,7 +2,7 @@
 
 import { json, bad, cleanText, clampInt, cacheDel } from '../../lib/http.js';
 import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
-import { STATUSES } from '../orders.js';
+import { STATUSES, ORDER_TYPES } from '../orders.js';
 import { activeProgram, issueForProgram } from '../../lib/insurance.js';
 
 const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
@@ -48,6 +48,8 @@ async function listOrders(request, env, url) {
   if (STATUSES.includes(status)) { clauses.push('status = ?'); binds.push(status); }
   const payment = cleanText(url.searchParams.get('payment'), 12);
   if (PAYMENT_STATUSES.includes(payment)) { clauses.push('payment_status = ?'); binds.push(payment); }
+  const orderType = cleanText(url.searchParams.get('type'), 12);
+  if (ORDER_TYPES.includes(orderType)) { clauses.push('order_type = ?'); binds.push(orderType); }
   if (q) { clauses.push('(code LIKE ? OR name LIKE ? OR phone LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 
@@ -70,7 +72,7 @@ async function listOrders(request, env, url) {
       code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
       paymentMethod: o.payment_method, paymentStatus: o.payment_status || 'unpaid',
       paidAt: o.paid_at || null, paymentRef: o.payment_ref || '', paidBy: o.paid_by || '',
-      status: o.status, createdAt: o.created_at,
+      status: o.status, createdAt: o.created_at, orderType: o.order_type || 'retail',
       commission: o.commission || 0, refCode: o.ref_code || '',
     })),
     summary: {

@@ -168,9 +168,18 @@ const PAYMENT_FILTERS: [string, string][] = [
   ['refunded', 'Đã hoàn tiền'],
 ];
 
+const TYPE_FILTERS: [string, string][] = [
+  ['', 'Mọi loại đơn'],
+  ['retail', 'Đơn lẻ'],
+  ['b2b', 'Đơn sỉ'],
+  ['quote', 'Theo báo giá'],
+];
+const TYPE_LABELS: Record<string, string> = { b2b: 'Đơn sỉ', quote: 'Theo báo giá' };
+
 export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initialStatus?: string; initialQuery?: string }) {
   const [status, setStatus] = React.useState(initialStatus);
   const [payment, setPayment] = React.useState('');
+  const [orderType, setOrderType] = React.useState('');
   const [input, setInput] = React.useState(initialQuery);
   const [applied, setApplied] = React.useState(initialQuery);
   const [page, setPage] = React.useState(1);
@@ -178,8 +187,8 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
 
-  const key = status + '|' + applied + '|' + payment;
-  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment), [key]);
+  const key = status + '|' + applied + '|' + payment + '|' + orderType;
+  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment, orderType), [key]);
 
   React.useEffect(() => {
     if (!data) return;
@@ -195,7 +204,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const result = await fetchAdminOrders(next, status, applied, payment);
+      const result = await fetchAdminOrders(next, status, applied, payment, orderType);
       setRows((current) => [...current, ...(result.orders || [])]);
       setPage(next);
       setHasMore(!!result.hasMore);
@@ -220,6 +229,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
           title="Danh sách đơn hàng"
           columns={[
             { key: 'code', label: 'Mã đơn' },
+            { key: 'type', label: 'Loại đơn' },
             { key: 'name', label: 'Khách' },
             { key: 'phone', label: 'Điện thoại' },
             { key: 'address', label: 'Địa chỉ' },
@@ -233,6 +243,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
           items={rows}
           mapRow={(order) => ({
             code: order.code,
+            type: TYPE_LABELS[order.orderType || ''] || 'Đơn lẻ',
             name: order.name,
             phone: order.phone,
             address: order.address,
@@ -243,7 +254,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             status: STATUS_MAP[order.status] ? STATUS_MAP[order.status].label : order.status,
             createdAt: formatDate(order.createdAt, true),
           })}
-          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment), 'orders')}
+          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment, orderType), 'orders')}
         />
       </ModuleHead>
 
@@ -265,10 +276,22 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
         ))}
         <select
           className="select"
+          id="adm-order-type"
+          value={orderType}
+          onChange={(event: any) => setOrderType(event.target.value)}
+          style={{ marginLeft: 'auto', width: 'auto', padding: '6px 8px', fontSize: 12.5 }}
+          aria-label="Lọc theo loại đơn"
+        >
+          {TYPE_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select
+          className="select"
           id="adm-order-payment"
           value={payment}
           onChange={(event: any) => setPayment(event.target.value)}
-          style={{ marginLeft: 'auto', width: 'auto', padding: '6px 8px', fontSize: 12.5 }}
+          style={{ width: 'auto', padding: '6px 8px', fontSize: 12.5 }}
           aria-label="Lọc theo thanh toán"
         >
           {PAYMENT_FILTERS.map(([value, label]) => (
@@ -295,6 +318,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                 <tr key={order.code}>
                   <td>
                     <b>{order.code}</b>
+                    {TYPE_LABELS[order.orderType || ''] ? <span className="chip chip-blue" style={{ marginLeft: 6, fontSize: 11 }}>{TYPE_LABELS[order.orderType || '']}</span> : null}
                     <div className="tiny muted" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {order.address}
                     </div>

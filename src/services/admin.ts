@@ -171,8 +171,8 @@ export const adjustStock = (body: {
 
 // --------------------------------------------------------------- đơn hàng
 
-export const fetchAdminOrders = (page = 1, status = '', q = '', payment = ''): Promise<AdminOrdersResponse> =>
-  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q, payment }));
+export const fetchAdminOrders = (page = 1, status = '', q = '', payment = '', type = ''): Promise<AdminOrdersResponse> =>
+  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q, payment, type }));
 
 export const setOrderPayment = (code: string, status: string, ref = ''): Promise<{ ok: boolean; paymentStatus: string }> =>
   patch<{ ok: boolean; paymentStatus: string }>('/admin/orders/' + encodeURIComponent(code) + '/payment', { status, ref });

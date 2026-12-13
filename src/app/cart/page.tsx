@@ -163,6 +163,9 @@ export default function CartPage() {
           >
             Tiến hành thanh toán
           </button>
+          <a className="btn btn-outline btn-block" id="cart-rfq" href="/yeu-cau-bao-gia?tu=gio-hang">
+            <Icon name="file-text" size={15} /> Yêu cầu báo giá cho giỏ hàng này
+          </a>
           <a className="btn btn-ghost btn-block" href="/danh-muc/all">
             Tiếp tục mua sắm
           </a>

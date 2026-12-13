@@ -136,6 +136,8 @@ export interface AdminOrder {
   createdAt: number;
   commission: number;
   refCode?: string;
+  /** retail / b2b / quote */
+  orderType?: string;
 }
 
 export interface AdminOrdersResponse {
