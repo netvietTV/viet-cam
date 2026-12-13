@@ -1,4 +1,6 @@
 import { Icon } from '../../components/icon.tsx';
+import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
+import type { InsuranceOffer } from '../../types/index.ts';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { clearCart, getCart } from '../../features/cart/store.ts';
@@ -7,7 +9,7 @@ import { getRef } from '../../features/affiliate/ref.ts';
 import { toast } from '../../features/toast/store.ts';
 import { checkVoucher, createOrder } from '../../services/orders.ts';
 import { useQuote } from '../../features/pricing/hooks.ts';
-import { errorMessage } from '../../lib/api.ts';
+import { errorMessage, post } from '../../lib/api.ts';
 import { fetchMyCredit } from '../../services/credit.ts';
 import type { CreditLedger } from '../../services/credit.ts';
 import {
@@ -40,6 +42,14 @@ export default function CheckoutPage() {
     return line ? line.unitPrice : fallback;
   };
   const partnerOrder = !!(quote && quote.hasPartnerPrice);
+  // Quà tặng bảo hiểm của giỏ hàng (server đếm túi đủ điều kiện theo chương trình đang chạy).
+  const [insOffer, setInsOffer] = React.useState<InsuranceOffer | null>(null);
+  React.useEffect(() => {
+    if (!items.length) return;
+    post<{ offer: InsuranceOffer | null }>('/insurance/offer', { items: items.map((item) => ({ id: item.id, qty: item.qty })) })
+      .then((res) => setInsOffer(res.offer || null))
+      .catch(() => setInsOffer(null));
+  }, []);
   React.useEffect(() => {
     trackBeginCheckout(items.map((item) => ({ item_id: item.id, item_name: item.name, price: item.price, quantity: item.qty })));
   }, []);
@@ -417,6 +427,7 @@ export default function CheckoutPage() {
           </section>
         </div>
 
+        <div className="co-side">
         <aside className="card pad" style={{ display: 'grid', gap: 10 }} id="order-summary">
           <b style={{ fontSize: 15 }}>{'Đơn hàng (' + items.length + ' sản phẩm)'}</b>
           <div>
@@ -492,6 +503,8 @@ export default function CheckoutPage() {
             của Việt Cam.
           </p>
         </aside>
+        {insOffer ? <InsuranceOfferNote offer={insOffer} context="cart" /> : null}
+        </div>
       </div>
     </div>
   );

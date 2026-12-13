@@ -243,8 +243,29 @@ export async function orderInsuranceOffer(env, orderRow) {
     `SELECT COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags
      FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
   ).bind(minBagKg, minBagKg, orderRow.id).first();
-  const bags = Number((row && row.bags) || 0);
+  return offerFromBags(program, Number((row && row.bags) || 0));
+}
+
+/** Ưu đãi bảo hiểm cho giỏ hàng ở trang thanh toán: items = [{ id, qty }] (tối đa 50 dòng). */
+export async function cartInsuranceOffer(env, items) {
+  const program = await activeProgram(env);
+  if (!program) return null;
+  const list = (Array.isArray(items) ? items : []).slice(0, 50)
+    .map((item) => ({ id: String((item && item.id) || '').slice(0, 80), qty: Math.max(0, Math.min(9999, Math.floor(Number(item && item.qty) || 0))) }))
+    .filter((item) => item.id && item.qty > 0);
+  if (!list.length) return null;
+  const minBagKg = Number(program.min_bag_kg || 0);
+  const { results } = await env.DB.prepare(
+    'SELECT id, weight_kg FROM products WHERE id IN (' + list.map(() => '?').join(',') + ')',
+  ).bind(...list.map((item) => item.id)).all();
+  const weight = new Map((results || []).map((row) => [row.id, Number(row.weight_kg || 0)]));
+  const bags = list.reduce((sum, item) => sum + (minBagKg <= 0 || (weight.get(item.id) || 0) >= minBagKg ? item.qty : 0), 0);
+  return offerFromBags(program, bags);
+}
+
+function offerFromBags(program, bags) {
   if (bags < Math.max(1, Number(program.min_bags || 1))) return null;
+  const minBagKg = Number(program.min_bag_kg || 0);
   return {
     name: program.name,
     bags,

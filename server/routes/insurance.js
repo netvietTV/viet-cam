@@ -4,7 +4,7 @@
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
-  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION,
+  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
 
@@ -130,6 +130,14 @@ async function programBags(env, minBagKg) {
   return (results || []).slice(0, 3).map((row) => ({
     kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id,
   }));
+}
+
+/** POST /insurance/offer { items: [{ id, qty }] } — số suất bảo hiểm giỏ hàng sẽ được tặng (trang thanh toán). */
+async function cartOffer(request, env) {
+  let body = {};
+  try { body = await request.json(); } catch (_) { body = {}; }
+  const offer = await cartInsuranceOffer(env, body && body.items).catch(() => null);
+  return json({ offer });
 }
 
 async function publicProgram(env) {
@@ -325,6 +333,7 @@ export async function handle(request, env, segments, url) {
   if (segments[0] !== 'insurance') return null;
 
   if (segments[1] === 'program' && request.method === 'GET') return publicProgram(env);
+  if (segments[1] === 'offer' && request.method === 'POST') return cartOffer(request, env);
   if (segments[1] === 'lookup' && request.method === 'GET') return lookup(request, env, url);
   if (segments[1] === 'activate' && request.method === 'POST') return activate(request, env);
   if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
