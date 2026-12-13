@@ -136,11 +136,9 @@ export default function InsurancePosterPage() {
         <section className={'bp-intro' + (quality ? '' : ' solo')}>
           {photos.length ? (
             <div className={'bp-photos n' + photos.length}>
+              <span className="bp-glow" aria-hidden="true" />
               {photos.map((bag, index) => (
-                <a key={bag.href} className={'bp-photo' + (index === photos.length - 1 ? ' big' : '')} href={bag.href}>
-                  <img src={bag.image} alt={bag.name} loading={index ? 'lazy' : 'eager'} />
-                  <span className="bp-photo-kg">{bag.kg}kg</span>
-                </a>
+                <BagPhoto key={bag.href} bag={bag} index={index} count={photos.length} />
               ))}
             </div>
           ) : (
@@ -302,5 +300,99 @@ function QualityShield({ title }: { title: string }) {
       </svg>
       <b>{title}</b>
     </div>
+  );
+}
+
+type Bag = { kg: number; name: string; image: string; href: string };
+
+/**
+ * Ảnh sản phẩm lưu trên nền trắng — tách nền ngay trên trình duyệt (canvas, cùng nguồn) để túi
+ * gạo "đứng" trên nền poster. Không tách được (ảnh khác nguồn, lỗi) → dùng ảnh gốc trong khung sáng.
+ */
+function cutoutImage(src: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    try {
+      if (new URL(src, location.href).origin !== location.origin) img.crossOrigin = 'anonymous';
+    } catch (_) { /* đường dẫn tương đối */ }
+    img.onerror = () => reject(new Error('load'));
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('ctx');
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h);
+        const px = data.data;
+        const light = (i: number) => {
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          return Math.min(r, g, b) > 244 && Math.max(r, g, b) - Math.min(r, g, b) < 12;
+        };
+        const bg = new Uint8Array(w * h);
+        const stack: number[] = [];
+        const seed = (x: number, y: number) => {
+          const p = y * w + x;
+          if (!bg[p] && light(p * 4)) { bg[p] = 1; stack.push(p); }
+        };
+        for (let x = 0; x < w; x++) { seed(x, 0); seed(x, h - 1); }
+        for (let y = 0; y < h; y++) { seed(0, y); seed(w - 1, y); }
+        while (stack.length) {
+          const p = stack.pop() as number;
+          const x = p % w, y = (p - x) / w;
+          if (x > 0) seed(x - 1, y);
+          if (x < w - 1) seed(x + 1, y);
+          if (y > 0) seed(x, y - 1);
+          if (y < h - 1) seed(x, y + 1);
+        }
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const p = y * w + x;
+            if (bg[p]) { px[p * 4 + 3] = 0; continue; }
+            // Viền mềm: điểm sáng sát nền → bán trong suốt.
+            const edge = (x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (y > 0 && bg[p - w]) || (y < h - 1 && bg[p + w]);
+            if (edge && Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) > 228) px[p * 4 + 3] = 120;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+        if (maxX < 0 || (maxX - minX) * (maxY - minY) < w * h * 0.05) throw new Error('empty');
+        ctx.putImageData(data, 0, 0);
+        const out = document.createElement('canvas');
+        out.width = maxX - minX + 1;
+        out.height = maxY - minY + 1;
+        const octx = out.getContext('2d');
+        if (!octx) throw new Error('ctx');
+        octx.drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+        resolve(out.toDataURL('image/png'));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    img.src = src;
+  });
+}
+
+function BagPhoto({ bag, index, count }: { bag: Bag; index: number; count: number }) {
+  const [cut, setCut] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    cutoutImage(bag.image).then((url) => { if (alive) setCut(url); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [bag.image]);
+  const cls = 'bp-photo' + (index === count - 1 ? ' last' : '') + (failed ? ' raw' : '') + (cut || failed ? '' : ' wait');
+  return (
+    <a className={cls} href={bag.href} style={{ zIndex: index + 1 }}>
+      <img src={cut || bag.image} alt={bag.name} />
+      <span className="bp-photo-kg">{bag.kg}kg</span>
+    </a>
   );
 }
