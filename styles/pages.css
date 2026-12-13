@@ -1727,3 +1727,12 @@ button.cr-file-name:hover { text-decoration: underline; }
   .hm-ins-logo img { max-height: 30px; max-width: 110px; }
   .hm-ins-amt { font-size: 17px; }
 }
+/* Danh mục nổi bật: số sản phẩm / chưa có hàng */
+.cat-tile em { font-style: normal; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; }
+.cat-tile .cat-count { color: var(--green-600); background: var(--green-50); }
+.cat-tile.soon { cursor: default; background: #fafaf8; }
+.cat-tile.soon .ico { filter: grayscale(1); opacity: .55; }
+.cat-tile.soon > span:not(.ico) { color: var(--muted); }
+.cat-tile.soon .cat-soon { color: var(--muted); background: #efefeb; }
+.cat-tile.soon:hover { border-color: var(--line); transform: none; box-shadow: none; }
+.cat-tile.soon:hover .ico { transform: none; }

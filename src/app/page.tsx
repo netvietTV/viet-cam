@@ -61,9 +61,11 @@ export default function HomePage() {
 
   const home = data.home;
   const stats = home.stats || { products: 0, customers: 0, orders: 0 };
-  // Lưới danh mục chỉ hiện khi có từ 4 danh mục đang có hàng; ít hơn thì lọc ngay trong khối sản phẩm.
-  const filled = data.navCategories.filter((c) => (c.productCount || 0) > 0);
-  const categories: Category[] = filled.length >= 4 ? filled : [];
+  // Danh mục nổi bật: đủ mọi danh mục; danh mục chưa có hàng hiện mờ "Sắp có hàng" (không bấm được) và xếp sau.
+  const navCats = data.navCategories.length ? data.navCategories : home.categories || [];
+  const hasCounts = navCats.some((c) => typeof c.productCount === 'number');
+  const isEmpty = (c: Category) => hasCounts && !(c.productCount || 0);
+  const categories: Category[] = [...navCats.filter((c) => !isEmpty(c)), ...navCats.filter(isEmpty)];
   const program = data.program;
   // Ô bên phải banner trỏ tới Flash Sale khi không có chương trình → thay bằng ô quyền lợi bảo hiểm.
   const insTile: Banner = {
@@ -129,14 +131,25 @@ export default function HomePage() {
             </h2>
           </div>
           <div className="cats-grid">
-            {categories.map((category) => (
-              <a className="cat-tile" href={'/danh-muc/' + category.slug} key={category.slug}>
-                <span className="ico">
-                  <CategoryIcon slug={category.slug} size={52} />
-                </span>
-                <span>{category.name}</span>
-              </a>
-            ))}
+            {categories.map((category) =>
+              isEmpty(category) ? (
+                <div className="cat-tile soon" key={category.slug} aria-disabled="true">
+                  <span className="ico">
+                    <CategoryIcon slug={category.slug} size={52} />
+                  </span>
+                  <span>{category.name}</span>
+                  <em className="cat-soon">Sắp có hàng</em>
+                </div>
+              ) : (
+                <a className="cat-tile" href={'/danh-muc/' + category.slug} key={category.slug}>
+                  <span className="ico">
+                    <CategoryIcon slug={category.slug} size={52} />
+                  </span>
+                  <span>{category.name}</span>
+                  {category.productCount ? <em className="cat-count">{category.productCount + ' sản phẩm'}</em> : null}
+                </a>
+              ),
+            )}
           </div>
         </section>
       ) : null}
