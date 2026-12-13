@@ -250,10 +250,10 @@ function ProgramForm({
   );
 }
 
-/** QR in trên bao bì: trỏ /kich-hoat (khách mua ngoài đăng nhập + khai CCCD). Link + QR để gửi nhà in. */
+/** QR in trên bao bì: trỏ /bao-hiem (trang chương trình; khách bấm Kích hoạt → đăng nhập + khai CCCD). Link + QR để gửi nhà in. */
 function PackagingCode({ program }: { program: InsuranceProgram }) {
   const [svg, setSvg] = React.useState('');
-  const link = location.origin + '/kich-hoat';
+  const link = location.origin + '/bao-hiem';
   React.useEffect(() => {
     let alive = true;
     loadQrLib().then(() => { if (alive) setSvg(qrSvg(link, 6, 2)); }).catch(() => null);
@@ -266,7 +266,7 @@ function PackagingCode({ program }: { program: InsuranceProgram }) {
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = href;
-    a.download = 'qr-bao-bi-kich-hoat-bao-hiem.svg';
+    a.download = 'qr-bao-bi-bao-hiem.svg';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -276,7 +276,7 @@ function PackagingCode({ program }: { program: InsuranceProgram }) {
     <div className="pg-pack">
       {svg ? <div className="pg-pack-qr" dangerouslySetInnerHTML={{ __html: svg }} /> : null}
       <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-        <b>QR in trên bao bì (khách mua ngoài kích hoạt)</b>
+        <b>QR in trên bao bì → trang chương trình bảo hiểm</b>
         <span className="tiny muted" style={{ wordBreak: 'break-all' }}>{link}</span>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
           <button className="btn btn-ghost btn-sm" type="button" disabled={!svg} onClick={download}>

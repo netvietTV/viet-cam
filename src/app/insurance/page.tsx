@@ -213,8 +213,8 @@ export default function InsurancePosterPage() {
             <div className="bp-way">
               <span className="bp-way-tag"><Icon name="store" size={16} /> Mua tại cửa hàng, đại lý</span>
               <ol className="bp-steps">
-                <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc vào <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
-                <li><span>2</span><div>Đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
+                <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc vào <b>{location.host + '/bao-hiem'}</b></div></li>
+                <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
                 <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
               </ol>
               <a className="bp-cta alt no-print" href="/kich-hoat">Kích hoạt bảo hiểm</a>
