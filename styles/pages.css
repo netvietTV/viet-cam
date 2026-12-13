@@ -1632,3 +1632,98 @@ button.cr-file-name:hover { text-decoration: underline; }
 .bt-ins-foot { margin: 0; font-size: 12.5px; color: #6b4b00; }
 .bt-ins-foot a { font-weight: 700; color: var(--red, #e2231a); }
 .co-side { display: grid; gap: 14px; align-content: start; }
+
+/* ================= Trang chủ — các khối nội dung (home-sections.tsx) ================= */
+.hm-head { align-items: flex-end; }
+.hm-head h2 { font-size: 21px; letter-spacing: -0.015em; }
+.hm-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); margin-bottom: 4px; }
+.hm-kicker::before { content: ''; width: 18px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--brand) 0 33%, var(--green) 33% 66%, var(--blue) 66%); }
+.hm-kicker.light { color: #ffd98a; }
+
+.hm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: -2px 0 14px; }
+.hm-tabs button { border: 1px solid var(--line, #e5e7e3); background: #fff; color: var(--ink-2, #35404f); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: all .15s; }
+.hm-tabs button:hover { border-color: var(--brand); color: var(--brand); }
+.hm-tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* Bảo hiểm */
+.hm-ins { margin-top: 30px; border-radius: var(--radius-lg, 18px); overflow: hidden; position: relative; color: #fff;
+  background: radial-gradient(circle at 92% 10%, rgba(255, 197, 61, .22), transparent 42%), linear-gradient(125deg, #083a26 0%, #0e6a3c 52%, #0d4180 100%);
+  display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; padding: 32px 34px; align-items: center; }
+.hm-ins h2 { font-size: 27px; letter-spacing: -0.02em; margin: 2px 0 8px; }
+.hm-ins p { color: rgba(255, 255, 255, .82); font-size: 14.5px; margin: 0; max-width: 56ch; }
+.hm-ins-steps { list-style: none; padding: 0; margin: 18px 0 20px; display: grid; gap: 9px; }
+.hm-ins-steps li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: rgba(255, 255, 255, .92); }
+.hm-ins-steps b { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; background: var(--gold-300, #ffc53d); color: #5a3a00; }
+.hm-ins-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.btn-gold { background: linear-gradient(180deg, #ffd25a, #f2a51a); color: #4a2f00; border: 0; box-shadow: 0 6px 16px rgba(242, 165, 26, .35); }
+.btn.btn-gold:hover { filter: brightness(1.05); }
+.btn.btn-ghost-light { background: rgba(255, 255, 255, .1); color: #fff; border: 1px solid rgba(255, 255, 255, .35); }
+.btn.btn-ghost-light:hover { background: rgba(255, 255, 255, .18); }
+.hm-ins-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.hm-ins-card { background: #fff; color: #17202f; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 14px 30px rgba(0, 0, 0, .18); border-top: 4px solid var(--gold-300, #ffc53d); }
+.hm-ins-logo { height: 46px; display: flex; align-items: center; color: var(--green-600); }
+.hm-ins-logo img { max-height: 42px; max-width: 150px; object-fit: contain; }
+.hm-ins-note { font-size: 13px; color: var(--muted); font-weight: 600; }
+.hm-ins-amt { font-size: 22px; font-weight: 800; color: var(--brand); letter-spacing: -0.02em; line-height: 1.1; display: flex; flex-direction: column; }
+.hm-ins-amt small { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+
+/* Minh bạch */
+.hm-docs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hm-doc { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line, #e5e7e3); border-radius: 16px; overflow: hidden; color: inherit; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.hm-doc:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm, 0 6px 18px rgba(0,0,0,.08)); border-color: var(--green); }
+.hm-doc-img { height: 150px; background: #f3f1ea; overflow: hidden; display: block; position: relative; }
+.hm-doc-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.hm-doc-img::after { content: ''; position: absolute; inset: auto 0 0 0; height: 50px; background: linear-gradient(transparent, #fff); }
+.hm-doc-body { padding: 4px 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.hm-doc-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--green-600); text-transform: uppercase; letter-spacing: .05em; }
+.hm-doc-body b { font-size: 15.5px; line-height: 1.35; }
+.hm-doc-body > span:last-child { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+/* Khách sỉ */
+.hm-b2b { display: grid; grid-template-columns: 0.9fr 2fr; gap: 22px; align-items: stretch; background: var(--blue-50, #e9f1fb); border-radius: var(--radius-lg, 18px); padding: 26px; }
+.hm-b2b-intro { display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.hm-b2b-intro .hm-kicker { color: var(--blue); }
+.hm-b2b-intro h2 { font-size: 21px; letter-spacing: -0.015em; }
+.hm-b2b-intro p { margin: 0; font-size: 14px; color: #44505e; line-height: 1.55; }
+.hm-b2b-intro .link { font-size: 13.5px; color: var(--blue); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
+.hm-b2b-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.hm-b2b-card { background: #fff; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; color: inherit; border: 1px solid transparent; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.hm-b2b-card:hover { transform: translateY(-2px); border-color: var(--blue); box-shadow: 0 8px 20px rgba(18, 87, 168, .12); }
+.hm-b2b-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--blue-50, #e9f1fb); color: var(--blue); }
+.hm-b2b-card b { font-size: 15px; }
+.hm-b2b-card > span:not(.hm-b2b-ico):not(.hm-b2b-cta) { font-size: 13px; color: var(--muted); line-height: 1.5; flex: 1; }
+.hm-b2b-cta { font-size: 13.5px; font-weight: 700; color: var(--blue); display: inline-flex; align-items: center; gap: 4px; }
+
+/* Tin tức */
+.hm-news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hm-post { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line, #e5e7e3); border-radius: 16px; overflow: hidden; color: inherit; transition: transform .15s, box-shadow .15s; }
+.hm-post:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm, 0 6px 18px rgba(0,0,0,.08)); }
+.hm-post-img { aspect-ratio: 16 / 9; background: #f3f1ea; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.hm-post-img img { width: 100%; height: 100%; object-fit: cover; }
+.hm-post-body { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.hm-post-meta { font-size: 12px; color: var(--green-600); font-weight: 700; }
+.hm-post-body b { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hm-post-ex { font-size: 13px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hm-post:hover b { color: var(--brand); }
+
+@media (max-width: 1024px) {
+  .hm-ins { grid-template-columns: 1fr; padding: 26px 22px; }
+  .hm-b2b { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .hm-head h2 { font-size: 18px; }
+  .hm-ins h2 { font-size: 22px; }
+  .hm-docs, .hm-news { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .hm-doc, .hm-post { scroll-snap-align: start; }
+  .hm-b2b { padding: 18px; }
+  .hm-b2b-cards { grid-template-columns: 1fr; }
+  .hm-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .hm-tabs button { flex-shrink: 0; }
+}
+@media (max-width: 760px) {
+  .hm-ins-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hm-ins-card { padding: 14px 12px; }
+  .hm-ins-logo { height: 34px; }
+  .hm-ins-logo img { max-height: 30px; max-width: 110px; }
+  .hm-ins-amt { font-size: 17px; }
+}

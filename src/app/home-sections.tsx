@@ -1,0 +1,238 @@
+// Các khối nội dung của trang chủ. Mọi số liệu lấy từ API (sản phẩm, chương trình bảo hiểm, bài viết)
+// hoặc từ giấy tờ thật đã đăng ở trang Chứng nhận (INFO_PAGES['chung-nhan']) — không tự đặt số liệu.
+
+import { Icon } from '../components/icon.tsx';
+import { ProductGrid } from '../components/product-card.tsx';
+import { EmptyState } from '../components/empty-state.tsx';
+import { INFO_PAGES, certImage, viDate } from '../constants/info-content.js';
+import type { Category, PostCard, Product } from '../types/index.ts';
+
+export interface HomeProgram {
+  name: string;
+  durationDays: number;
+  minBagKg: number;
+  benefitMode: string;
+  benefits: { title: string; note: string; amount: number; logo?: string }[];
+}
+
+/** 30000000 → "30 triệu". */
+export function shortVnd(amount: number): string {
+  if (amount >= 1e9) return (amount / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tỷ';
+  if (amount >= 1e6) return (amount / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' triệu';
+  return amount.toLocaleString('vi-VN') + 'đ';
+}
+
+function months(days: number): string {
+  return days >= 28 && days % 30 <= 2 ? String(Math.round(days / 30)).padStart(2, '0') + ' tháng' : days + ' ngày';
+}
+
+/* ------------------------------------------------------------------ Sản phẩm */
+
+/** Sản phẩm Việt Cam + lọc nhanh theo danh mục đang có hàng (thay cho lưới danh mục trống và mục "Gợi ý" trùng lặp). */
+export function ProductShowcase({ products, categories }: { products: Product[]; categories: Category[] }) {
+  const [tab, setTab] = React.useState('');
+  const tabs = categories.filter((c) => products.some((p) => p.categorySlug === c.slug));
+  const shown = tab ? products.filter((p) => p.categorySlug === tab) : products;
+  return (
+    <section className="section" id="home-products">
+      <div className="section-head hm-head">
+        <div>
+          <span className="hm-kicker">Gạo Việt Cam</span>
+          <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
+        </div>
+        <a className="link" href="/tim-kiem">
+          Tất cả sản phẩm <Icon name="chevron-right" size={14} />
+        </a>
+      </div>
+      {tabs.length > 1 ? (
+        <div className="hm-tabs" role="tablist" aria-label="Lọc theo danh mục">
+          <button type="button" role="tab" aria-selected={!tab} className={!tab ? 'on' : ''} onClick={() => setTab('')}>
+            Tất cả
+          </button>
+          {tabs.map((c) => (
+            <button key={c.slug} type="button" role="tab" aria-selected={tab === c.slug} className={tab === c.slug ? 'on' : ''} onClick={() => setTab(c.slug)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {shown.length ? (
+        <ProductGrid items={shown} />
+      ) : (
+        <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Bảo hiểm */
+
+export function InsuranceBand({ program }: { program: HomeProgram | null }) {
+  if (!program || !program.benefits || !program.benefits.length) return null;
+  const all = program.benefitMode === 'all' && program.benefits.length >= 2;
+  return (
+    <section className="hm-ins" id="home-insurance">
+      <div className="hm-ins-text">
+        <span className="hm-kicker light">Quyền lợi đi kèm mỗi túi gạo</span>
+        <h2>{all ? 'Mua gạo tặng bảo hiểm kép' : 'Mua gạo tặng bảo hiểm'}</h2>
+        <p>
+          {'Mỗi túi gạo Việt Cam từ ' + program.minBagKg + 'kg = 01 suất bảo hiểm, hiệu lực ' + months(program.durationDays) + '. '}
+          {all ? 'Mỗi suất hưởng đồng thời ' + program.benefits.length + ' quyền lợi: ' + program.benefits.map((b) => (b.note || b.title) + ' đến ' + shortVnd(Number(b.amount) || 0)).join(' và ') + '.' : 'Chọn một trong các gói quyền lợi.'}
+        </p>
+        <ol className="hm-ins-steps">
+          <li><b>1</b>Mua túi gạo trên web hoặc tại đại lý</li>
+          <li><b>2</b>Việt Cam xác nhận đơn, hoặc quét QR trên bao bì</li>
+          <li><b>3</b>Bảo hiểm có hiệu lực ngay, bổ sung CCCD là xong</li>
+        </ol>
+        <div className="hm-ins-cta">
+          <a className="btn btn-gold" href="/bao-hiem">
+            Xem chương trình <Icon name="arrow-right" size={15} />
+          </a>
+          <a className="btn btn-ghost-light" href="/the-le-bao-hiem">Thể lệ</a>
+        </div>
+      </div>
+      <div className="hm-ins-cards">
+        {program.benefits.map((b) => (
+          <div className="hm-ins-card" key={b.title}>
+            <div className="hm-ins-logo">
+              {b.logo ? <img src={b.logo} alt={b.title} loading="lazy" /> : <Icon name="shield-check" size={28} />}
+            </div>
+            <span className="hm-ins-note">{b.note || b.title}</span>
+            <span className="hm-ins-amt">
+              <small>quyền lợi đến</small>
+              {Number(b.amount).toLocaleString('vi-VN')}đ
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Minh bạch */
+
+type CertDoc = { id: string; title: string; issuer: string; date: string; pages: string[] };
+type CertGroup = { id: string; title: string; docs: CertDoc[] };
+
+/** Ba bằng chứng đã đăng nguyên bản ở trang Chứng nhận: vùng trồng, kiểm nghiệm, đối tác. */
+export function TrustDocs() {
+  const groups: CertGroup[] = ((INFO_PAGES as any)['chung-nhan'] || {}).groups || [];
+  const byId = (id: string) => groups.find((g) => g.id === id);
+  const farm = byId('vung-nguyen-lieu');
+  const lab = byId('kiem-nghiem');
+  const partners = byId('doi-tac');
+  const cards = [
+    farm && farm.docs[0]
+      ? { key: 'farm', icon: 'sprout', label: 'Vùng trồng', title: farm.docs[0].title, text: 'Hợp tác xã có ngành nghề chính là trồng lúa — phường Ngã Năm, thành phố Cần Thơ.', img: farm.docs[0].pages[0] }
+      : null,
+    lab && lab.docs.length
+      ? { key: 'lab', icon: 'flask-conical', label: 'Kiểm nghiệm', title: lab.docs.length + ' mẫu gạo × 29 chỉ tiêu', text: 'CASE-SMQ chi nhánh Cần Thơ, ngày ' + viDate(lab.docs[0].date) + ': độc tố vi nấm, kim loại nặng, thuốc BVTV, vi sinh.', img: lab.docs[0].pages[0] }
+      : null,
+    partners && partners.docs.length
+      ? { key: 'partner', icon: 'handshake', label: 'Đối tác chiến lược', title: partners.docs.slice(0, 2).map((d) => d.title.replace(/^Đối tác chiến lược — /, '')).join(' · '), text: 'Giấy chứng nhận đối tác — nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.', img: partners.docs[0].pages[0] }
+      : null,
+  ].filter(Boolean) as { key: string; icon: string; label: string; title: string; text: string; img: string }[];
+  if (!cards.length) return null;
+  return (
+    <section className="section" id="home-trust">
+      <div className="section-head hm-head">
+        <div>
+          <span className="hm-kicker">Minh bạch từ ruộng lúa đến bữa cơm</span>
+          <h2>Giấy tờ đăng nguyên bản để bạn tự kiểm tra</h2>
+        </div>
+        <a className="link" href="/chung-nhan">
+          Xem chứng nhận <Icon name="chevron-right" size={14} />
+        </a>
+      </div>
+      <div className="hm-docs">
+        {cards.map((c) => (
+          <a className="hm-doc" href={'/chung-nhan#' + (c.key === 'farm' ? 'vung-nguyen-lieu' : c.key === 'lab' ? 'kiem-nghiem' : 'doi-tac')} key={c.key}>
+            <span className="hm-doc-img">
+              <img src={certImage(c.img, true)} alt={c.title} loading="lazy" />
+            </span>
+            <span className="hm-doc-body">
+              <span className="hm-doc-label">
+                <Icon name={c.icon} size={14} /> {c.label}
+              </span>
+              <b>{c.title}</b>
+              <span>{c.text}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Khách sỉ */
+
+const PARTNER_CARDS = [
+  { icon: 'file-signature', title: 'Mua sỉ – Yêu cầu báo giá', text: 'Gửi sản phẩm, số lượng và nơi giao; Việt Cam lập báo giá riêng cho bạn.', href: '/yeu-cau-bao-gia', cta: 'Gửi yêu cầu' },
+  { icon: 'store', title: 'Đăng ký đại lý, nhà phân phối', text: 'Hồ sơ được Việt Cam xét duyệt; tài khoản được duyệt mua theo bảng giá riêng.', href: '/dang-ky-dai-ly', cta: 'Đăng ký đại lý' },
+  { icon: 'hand-coins', title: 'Mua hàng công nợ', text: 'Dành cho đại lý, doanh nghiệp: hạn mức và thời hạn thanh toán do Việt Cam xét duyệt.', href: '/dang-ky-cong-no', cta: 'Đăng ký công nợ' },
+];
+
+export function PartnerBand() {
+  return (
+    <section className="section hm-b2b" id="home-b2b">
+      <div className="hm-b2b-intro">
+        <span className="hm-kicker">Khách sỉ · Đại lý · Doanh nghiệp</span>
+        <h2>Nhập gạo Việt Cam số lượng lớn</h2>
+        <p>Nhà hàng, bếp ăn, cửa hàng và đại lý có quy trình mua riêng: báo giá theo số lượng, bảng giá đại lý, mua hàng công nợ.</p>
+        <a className="link" href="/dai-ly">
+          Xem hệ thống đại lý <Icon name="chevron-right" size={14} />
+        </a>
+      </div>
+      <div className="hm-b2b-cards">
+        {PARTNER_CARDS.map((c) => (
+          <a className="hm-b2b-card" href={c.href} key={c.href}>
+            <span className="hm-b2b-ico">
+              <Icon name={c.icon} size={22} />
+            </span>
+            <b>{c.title}</b>
+            <span>{c.text}</span>
+            <span className="hm-b2b-cta">
+              {c.cta} <Icon name="arrow-right" size={14} />
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Tin tức */
+
+export function NewsStrip({ posts }: { posts: PostCard[] }) {
+  if (!posts.length) return null;
+  return (
+    <section className="section" id="home-news">
+      <div className="section-head hm-head">
+        <div>
+          <span className="hm-kicker">Tin tức & kiến thức gạo</span>
+          <h2>Nấu ngon, bảo quản đúng</h2>
+        </div>
+        <a className="link" href="/tin-tuc">
+          Xem tất cả <Icon name="chevron-right" size={14} />
+        </a>
+      </div>
+      <div className="hm-news">
+        {posts.map((p) => (
+          <a className="hm-post" href={'/tin-tuc/' + p.slug} key={p.slug}>
+            <span className="hm-post-img">
+              {p.cover ? <img src={p.cover} alt={p.coverAlt || p.title} loading="lazy" /> : <Icon name="newspaper" size={36} />}
+            </span>
+            <span className="hm-post-body">
+              <span className="hm-post-meta">
+                {p.categoryName || 'Tin tức'}
+                {p.readingMinutes ? ' · ' + p.readingMinutes + ' phút đọc' : ''}
+              </span>
+              <b>{p.title}</b>
+              {p.excerpt ? <span className="hm-post-ex">{p.excerpt}</span> : null}
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}

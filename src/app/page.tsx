@@ -5,26 +5,45 @@ import { LoadingRow } from '../components/loading-row.tsx';
 import { PageError } from '../components/page-error.tsx';
 import { CopyButton } from '../components/copy-button.tsx';
 import { useLoad } from '../hooks/use-load.ts';
-import { fetchHome, fetchProducts } from '../services/catalog.ts';
+import { fetchHome, fetchNavInfo, fetchProducts } from '../services/catalog.ts';
+import { fetchPosts } from '../services/posts.ts';
+import { api } from '../lib/api.ts';
+import { InsuranceBand, NewsStrip, PartnerBand, ProductShowcase, TrustDocs, shortVnd } from './home-sections.tsx';
+import type { HomeProgram } from './home-sections.tsx';
 import { FLASH_TICK_MS, TRUST_ITEMS } from '../constants/home-content.ts';
 import { CategoryIcon, RiceIcon } from '../components/rice-icons.tsx';
 import { FALLBACK_SIDE, HeroBanner } from '../components/hero-banner.tsx';
 import { money } from '../lib/money.ts';
 import { pad2 } from '../lib/format.ts';
-import type { Category, HomeData, Product, Voucher } from '../types/index.ts';
+import type { Banner, Category, HomeData, PostCard, Product, Voucher } from '../types/index.ts';
 
 interface HomeBundle {
   home: HomeData;
-  suggestions: Product[];
+  products: Product[];
+  navCategories: Category[];
+  flashOn: boolean;
+  program: HomeProgram | null;
+  posts: PostCard[];
 }
 
 export default function HomePage() {
   const { data, error, loading } = useLoad<HomeBundle>(async () => {
-    const [home, suggest] = await Promise.all([
+    // Trang chủ chỉ chặn chờ /home; các khối phụ lỗi thì ẩn khối đó, không làm hỏng cả trang.
+    const [home, list, nav, prog, news] = await Promise.all([
       fetchHome(),
-      fetchProducts({ page: 1, pageSize: 12, sort: 'discount' }).catch(() => null),
+      fetchProducts({ page: 1, pageSize: 12, sort: 'popular' }).catch(() => null),
+      fetchNavInfo().catch(() => null),
+      api<{ program: HomeProgram | null }>('/insurance/program').catch(() => null),
+      fetchPosts({ page: 1, pageSize: 3 }).catch(() => null),
     ]);
-    return { home, suggestions: (suggest && suggest.items) || [] };
+    return {
+      home,
+      products: (list && list.items) || [],
+      navCategories: nav ? nav.categories : [],
+      flashOn: !!(nav && (nav.flash.live || nav.flash.upcoming)),
+      program: (prog && prog.program) || null,
+      posts: (news && news.posts) || [],
+    };
   }, []);
 
   const [now, setNow] = React.useState(() => Date.now());
@@ -42,7 +61,19 @@ export default function HomePage() {
 
   const home = data.home;
   const stats = home.stats || { products: 0, customers: 0, orders: 0 };
-  const categories: Category[] = home.categories || [];
+  // Lưới danh mục chỉ hiện khi có từ 4 danh mục đang có hàng; ít hơn thì lọc ngay trong khối sản phẩm.
+  const filled = data.navCategories.filter((c) => (c.productCount || 0) > 0);
+  const categories: Category[] = filled.length >= 4 ? filled : [];
+  const program = data.program;
+  // Ô bên phải banner trỏ tới Flash Sale khi không có chương trình → thay bằng ô quyền lợi bảo hiểm.
+  const insTile: Banner = {
+    id: 'home-insurance-tile', placement: 'side', eyebrow: '', tone: 'blue', icon: 'shield-check', image: '',
+    title: program && program.benefitMode === 'all' && program.benefits.length >= 2 ? 'Mua gạo tặng bảo hiểm kép' : 'Mua gạo tặng bảo hiểm',
+    sub: program && program.benefits.length ? program.benefits.map((b) => b.title + ' ' + shortVnd(Number(b.amount) || 0)).join(' + ') : 'Túi 2kg, 5kg · hiệu lực 01 tháng',
+    cta: [{ label: 'Xem quyền lợi', href: '/bao-hiem' }],
+  } as Banner;
+  const sideRaw = home.banners ? home.banners.side : FALLBACK_SIDE;
+  const side = data.flashOn ? sideRaw : sideRaw.map((b) => (b.cta && b.cta[0] && /^\/flash-sale/.test(b.cta[0].href) ? insTile : b));
   const flash = home.flash;
   const vouchers: Voucher[] = home.vouchers || [];
   const diff = Math.max(0, flashEndsAt - now);
@@ -58,7 +89,7 @@ export default function HomePage() {
     <div className="container page">
       <HeroBanner
         hero={(home.banners && home.banners.hero) || []}
-        side={home.banners ? home.banners.side : FALLBACK_SIDE}
+        side={side}
       />
 
       <div className="trust-strip">
@@ -184,25 +215,13 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <section className="section">
-        <div className="section-head">
-          <h2>
-            <Icon name="flame" size={18} style={{ color: 'var(--red)' }} /> Bán chạy nhất tuần
-          </h2>
-          <a className="link" href="/danh-muc/all">
-            Xem tất cả <Icon name="chevron-right" size={14} />
-          </a>
-        </div>
-        {home.bestsellers && home.bestsellers.length ? (
-          <ProductGrid items={home.bestsellers} />
-        ) : (
-          <EmptyState
-            icon="package-search"
-            title="Chưa có sản phẩm nào"
-            sub="Thêm sản phẩm trong trang quản trị để bắt đầu bán."
-          />
-        )}
-      </section>
+      <ProductShowcase products={data.products.length ? data.products : home.bestsellers || []} categories={data.navCategories} />
+
+      <InsuranceBand program={program} />
+
+      <TrustDocs />
+
+      <PartnerBand />
 
       {home.giftSets && home.giftSets.length ? (
         <section className="section">
@@ -255,21 +274,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>
-            <Icon name="sparkles" size={18} style={{ color: 'var(--green)' }} /> Gợi ý hôm nay
-          </h2>
-          <a className="link" href="/danh-muc/all">
-            Tất cả sản phẩm <Icon name="chevron-right" size={14} />
-          </a>
-        </div>
-        {data.suggestions.length ? (
-          <ProductGrid items={data.suggestions} />
-        ) : (
-          <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
-        )}
-      </section>
+
+      <NewsStrip posts={data.posts} />
     </div>
   );
 }
