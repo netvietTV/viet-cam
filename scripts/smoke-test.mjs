@@ -1039,7 +1039,7 @@ try {
     check('BH: lưu 2 dòng cam kết (bỏ dòng trống), kiểu quyền lợi', adminProg && adminProg.qualityItems.length === 2 && adminProg.benefitMode === 'all', JSON.stringify(adminProg && adminProg.qualityItems));
     const pub = await call('BH: poster công khai', 'GET', '/insurance/program', undefined, { auth: false });
     check('BH: poster có bảo hiểm kép + cam kết, không lộ hạn mức/phí', pub.program.benefitMode === 'all' && pub.program.qualityItems.length === 2 && !('premiumFee' in pub.program) && Array.isArray(pub.program.bags), JSON.stringify(pub.program).slice(0, 160));
-    check('BH: poster lấy ảnh bao bì thật theo cỡ túi', pub.program.bags.every((b) => b.kg > 0 && b.image && b.href.startsWith('/san-pham/')) && new Set(pub.program.bags.map((b) => b.kg)).size === pub.program.bags.length, JSON.stringify(pub.program.bags));
+    check('BH: poster lấy tối đa 3 ảnh bao bì thật, túi nhẹ trước', pub.program.bags.length <= 3 && pub.program.bags.every((b, i, a) => b.kg > 0 && b.image && b.href.startsWith('/san-pham/') && (i === 0 || a[i - 1].kg <= b.kg)), JSON.stringify(pub.program.bags));
     await call('BH: mã suất không tồn tại → 404', 'GET', '/insurance/lookup?code=KHONGCO' + run, undefined, { auth: false, expect: [404] });
     await call('BH: kích hoạt khi chưa đăng nhập → 401', 'POST', '/insurance/activate', { mode: 'packaging', relation: 'self', name: 'A', idNumber: '079000000000', consent: true }, { auth: false, expect: [401] });
 

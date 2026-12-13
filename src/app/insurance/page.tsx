@@ -76,7 +76,7 @@ export default function InsurancePosterPage() {
   }
 
   const photos = program.bags || [];
-  const bags = photos.length ? photos.map((b) => b.kg) : BAG_SIZES.filter((kg) => kg >= (program.minBagKg || 0));
+  const bags = photos.length ? [...new Set(photos.map((b) => b.kg))] : BAG_SIZES.filter((kg) => kg >= (program.minBagKg || 0));
   const bagText = bags.map((kg) => kg + 'kg').join(' hoặc ');
   const all = program.benefitMode === 'all';
   const quality = program.qualityItems.length > 0;
@@ -138,9 +138,9 @@ export default function InsurancePosterPage() {
 
         <section className={'bp-intro' + (quality ? '' : ' solo')}>
           {photos.length ? (
-            <div className="bp-photos">
+            <div className={'bp-photos n' + photos.length}>
               {photos.map((bag, index) => (
-                <a key={bag.kg} className={'bp-photo' + (index === photos.length - 1 ? ' big' : '')} href={bag.href}>
+                <a key={bag.href} className={'bp-photo' + (index === photos.length - 1 ? ' big' : '')} href={bag.href}>
                   <img src={bag.image} alt={bag.name} loading={index ? 'lazy' : 'eager'} />
                   <span className="bp-photo-kg">{bag.kg}kg</span>
                 </a>
@@ -236,7 +236,7 @@ export default function InsurancePosterPage() {
         </footer>
         <p className="bp-legal">
           Quyền lợi theo quy tắc bảo hiểm của đơn vị bảo hiểm và thể lệ chương trình {program.code}. Chương trình có thể kết
-          thúc sớm khi hết hạn mức. Mỗi số CCCD tối đa 1 suất đang hiệu lực khi kích hoạt bằng mã trên bao bì.
+          thúc sớm khi hết hạn mức. Mỗi số CCCD tối đa 1 suất đang hiệu lực khi kích hoạt bằng QR trên bao bì.
           <br />*Theo điều kiện, điều khoản bảo hiểm chi tiết.
         </p>
       </article>

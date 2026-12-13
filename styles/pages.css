@@ -1592,7 +1592,10 @@ button.cr-file-name:hover { text-decoration: underline; }
 /* Ảnh bao bì thật (nền trắng) đặt trên khung sáng để không lộ viền ảnh */
 .bp-photos { position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 14px 10px 10px; border-radius: 18px; background: radial-gradient(70% 70% at 50% 45%, #ffffff 0%, #f3f6ff 70%, #e7edfb 100%); box-shadow: 0 10px 26px rgba(0,0,0,.35); }
 .bp-photo { position: relative; display: block; width: 46%; margin: 0 -4%; }
-.bp-photo.big { width: 54%; z-index: 1; }
+.bp-photo.big { width: 54%; }
+.bp-photos.n3 .bp-photo { width: 38%; margin: 0 -3.5%; }
+.bp-photos.n3 .bp-photo.big { width: 38%; }
+.bp-photos.n3 .bp-photo-kg { right: 14%; font-size: 13px; }
 .bp-photo img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; mix-blend-mode: multiply; }
 .bp-photo-kg { position: absolute; bottom: 8%; right: 18%; font-size: 14px; font-weight: 900; color: #fff; background: var(--bp-red, #d71920); padding: 2px 9px; border-radius: 8px; box-shadow: 0 2px 0 rgba(0,0,0,.2); }
 @media (max-width: 600px) {

@@ -126,16 +126,10 @@ async function programBags(env, minBagKg) {
      WHERE active = 1 AND weight_kg > 0 AND weight_kg >= ? AND thumb IS NOT NULL AND thumb <> ''
      ORDER BY weight_kg ASC, sold DESC LIMIT 60`,
   ).bind(Number(minBagKg) || 0).all();
-  const seen = new Set();
-  const bags = [];
-  for (const row of results || []) {
-    const kg = Number(row.weight_kg);
-    if (seen.has(kg)) continue;
-    seen.add(kg);
-    bags.push({ kg, name: row.name, image: row.thumb, href: '/san-pham/' + row.id });
-    if (bags.length >= 3) break;
-  }
-  return bags;
+  // Tối đa 3 túi đủ điều kiện (nhẹ trước, bán chạy trước) — kể cả cùng khối lượng.
+  return (results || []).slice(0, 3).map((row) => ({
+    kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id,
+  }));
 }
 
 async function publicProgram(env) {
