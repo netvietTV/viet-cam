@@ -79,7 +79,7 @@ function qs(params: Query): string {
 
 // ----------------------------------------------------------------- tổng quan
 
-export const fetchOverview = (): Promise<AdminOverview> => get<AdminOverview>('/admin/overview');
+export const fetchOverview = (days = 30): Promise<AdminOverview> => get<AdminOverview>('/admin/overview?days=' + days);
 
 export const fetchReport = (from: number, to: number): Promise<ReportResponse> =>
   get<ReportResponse>('/admin/reports' + qs({ from, to }));

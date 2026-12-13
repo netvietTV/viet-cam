@@ -14,7 +14,63 @@ function dayLabel(key) {
   return String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0');
 }
 
+/** Tài khoản khách (không phải nhân viên). */
+const NOT_STAFF = `NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.key = ur.role_key
+  WHERE ur.user_id = u.id AND r.kind = 'staff')`;
+const DASH_DAYS = [7, 30, 90];
+
+/**
+ * Số liệu kinh doanh GĐ8 theo kỳ (days ngày gần nhất): doanh thu bán lẻ / bán sỉ, đơn mới, khách mới,
+ * đại lý đang hoạt động, hồ sơ chờ duyệt. Doanh thu = đơn không huỷ; bán sỉ = order_type b2b + quote.
+ */
+async function businessStats(env, days) {
+  const since = nowSeconds() - days * DAY;
+  const row = await env.DB.prepare(
+    `SELECT
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ?) AS revenue,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type = 'retail') AS revenue_retail,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type <> 'retail') AS revenue_wholesale,
+       (SELECT COUNT(*) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type = 'retail') AS orders_retail,
+       (SELECT COUNT(*) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type <> 'retail') AS orders_wholesale,
+       (SELECT COUNT(*) FROM orders WHERE created_at >= ?) AS new_orders,
+       (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending,
+       (SELECT COUNT(*) FROM app_users u WHERE u.created_at >= ? AND ${NOT_STAFF}) AS new_customers,
+       (SELECT COUNT(*) FROM app_users u WHERE ${NOT_STAFF}) AS customers,
+       (SELECT COUNT(DISTINCT ur.user_id) FROM user_roles ur JOIN app_users u ON u.id = ur.user_id
+          WHERE ur.role_key IN ('agent','distributor') AND u.status = 'active') AS active_agents,
+       (SELECT COUNT(DISTINCT ur.user_id) FROM user_roles ur JOIN app_users u ON u.id = ur.user_id
+          WHERE ur.role_key = 'wholesale' AND u.status = 'active') AS wholesale_accounts,
+       (SELECT COUNT(*) FROM partner_applications WHERE status = 'pending') AS pending_partner_apps,
+       (SELECT COUNT(*) FROM credit_applications WHERE status IN ('new','pending','reviewing','needs_info')) AS pending_credit_apps,
+       (SELECT COUNT(*) FROM quotations WHERE status IN ('requested','processing')) AS open_quotes,
+       (SELECT COUNT(*) FROM flash_sales WHERE status = 'active'
+          AND starts_at <= EXTRACT(EPOCH FROM now()) AND ends_at > EXTRACT(EPOCH FROM now())) AS live_flash_sales`,
+  ).bind(since, since, since, since, since, since, since).first();
+  const n = (key) => Number((row && row[key]) || 0);
+  return {
+    days,
+    revenue: n('revenue'),
+    revenueRetail: n('revenue_retail'),
+    revenueWholesale: n('revenue_wholesale'),
+    ordersRetail: n('orders_retail'),
+    ordersWholesale: n('orders_wholesale'),
+    newOrders: n('new_orders'),
+    pending: n('pending'),
+    newCustomers: n('new_customers'),
+    customers: n('customers'),
+    activeAgents: n('active_agents'),
+    wholesaleAccounts: n('wholesale_accounts'),
+    pendingPartnerApps: n('pending_partner_apps'),
+    pendingCreditApps: n('pending_credit_apps'),
+    openQuotes: n('open_quotes'),
+    liveFlashSales: n('live_flash_sales'),
+  };
+}
+
 async function overview(request, env) {
+  const reqDays = Number(new URL(request.url).searchParams.get('days'));
+  const days = DASH_DAYS.includes(reqDays) ? reqDays : 30;
+  const business = await businessStats(env, days);
   const [totals, program, seriesRes, statusRes, recentRes, topRes, lowRes] = await Promise.all([
     env.DB.prepare(
       `SELECT
@@ -81,6 +137,7 @@ async function overview(request, env) {
   const activated = Number((totals && totals.activated) || 0);
 
   return json({
+    business,
     revenue,
     orders,
     pending: Number((totals && totals.pending) || 0),

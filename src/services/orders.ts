@@ -28,5 +28,5 @@ export const fetchOrders = (page = 1): Promise<OrdersResponse> => get<OrdersResp
 export const fetchOrder = (code: string): Promise<{ order: Order }> =>
   api<{ order: Order }>('/orders/' + encodeURIComponent(code));
 
-export const checkVoucher = (code: string, subtotal: number): Promise<VoucherCheckResponse> =>
-  post<VoucherCheckResponse>('/vouchers/check', { code, subtotal });
+export const checkVoucher = (code: string, subtotal: number, items: { id: string }[] = []): Promise<VoucherCheckResponse> =>
+  post<VoucherCheckResponse>('/vouchers/check', { code, subtotal, items: items.map((item) => ({ id: item.id })) });

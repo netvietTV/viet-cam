@@ -14,7 +14,91 @@ import { ORDER_STATUSES, STATUS_MAP } from '../../constants/index.ts';
 import { BarChart } from './chart.tsx';
 import { Chip, ExportBar, Kpi, Meter, ModuleHead } from './ui.tsx';
 import { compact, compactMoney, percent } from './format.ts';
-import type { AdminOverview } from '../../types/admin.ts';
+import type { AdminBusinessStats, AdminOverview } from '../../types/admin.ts';
+
+const PERIODS: [number, string][] = [[7, '7 ngày'], [30, '30 ngày'], [90, '90 ngày']];
+
+/** Thẻ KPI bấm được — dẫn sang phân hệ xử lý. */
+function KpiLink({ to, children }: { to: string; children: any }) {
+  return <a className="kpi-link" href={'/admin/' + to}>{children}</a>;
+}
+
+function share(part: number, whole: number): string {
+  return whole > 0 ? Math.round((part / whole) * 100) + '%' : '0%';
+}
+
+/** GĐ8 — số liệu kinh doanh theo kỳ + việc chờ duyệt. */
+function BusinessPanel({ b, days, setDays, loading }: { b: AdminBusinessStats; days: number; setDays: (d: number) => void; loading: boolean }) {
+  return (
+    <section className="adm-panel dash-biz" id="dash-business">
+      <div className="adm-panel-head">
+        <h2>Kinh doanh {days} ngày gần nhất</h2>
+        <div className="seg" role="radiogroup" aria-label="Chọn kỳ">
+          {PERIODS.map(([d, label]) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={d === days}
+              className={'seg-btn' + (d === days ? ' on' : '')}
+              disabled={loading}
+              onClick={() => setDays(d)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="adm-panel-body">
+        <div className="adm-kpi">
+          <Kpi label="Tổng doanh thu" value={compactMoney(b.revenue)} sub={money(b.revenue) + ' · trừ đơn huỷ'} tone="accent" icon="trending-up" />
+          <KpiLink to="don-hang">
+            <Kpi
+              label="Doanh thu bán lẻ"
+              value={compactMoney(b.revenueRetail)}
+              sub={b.ordersRetail + ' đơn · ' + share(b.revenueRetail, b.revenue) + ' doanh thu'}
+              icon="shopping-bag"
+            />
+          </KpiLink>
+          <KpiLink to="don-hang">
+            <Kpi
+              label="Doanh thu bán sỉ"
+              value={compactMoney(b.revenueWholesale)}
+              sub={b.ordersWholesale + ' đơn (giá sỉ, báo giá) · ' + share(b.revenueWholesale, b.revenue)}
+              icon="boxes"
+            />
+          </KpiLink>
+          <KpiLink to="don-hang">
+            <Kpi label="Đơn hàng mới" value={b.newOrders} sub={b.pending + ' đơn đang chờ xác nhận'} icon="shopping-cart" />
+          </KpiLink>
+          <KpiLink to="khach-hang">
+            <Kpi label="Khách hàng mới" value={b.newCustomers} sub={'tổng ' + b.customers + ' tài khoản khách'} icon="user-plus" />
+          </KpiLink>
+          <KpiLink to="khach-hang">
+            <Kpi label="Đại lý đang hoạt động" value={b.activeAgents} sub={b.wholesaleAccounts + ' khách sỉ · ' + b.pendingPartnerApps + ' hồ sơ chờ duyệt'} icon="handshake" />
+          </KpiLink>
+          <KpiLink to="cong-no">
+            <Kpi
+              label="Hồ sơ công nợ chờ duyệt"
+              value={b.pendingCreditApps}
+              sub={b.pendingCreditApps > 0 ? 'cần xem xét' : 'không có hồ sơ chờ'}
+              tone={b.pendingCreditApps > 0 ? 'dark' : 'plain'}
+              icon="file-clock"
+            />
+          </KpiLink>
+          <KpiLink to="bao-gia">
+            <Kpi
+              label="Báo giá cần xử lý"
+              value={b.openQuotes}
+              sub={b.liveFlashSales > 0 ? b.liveFlashSales + ' Flash Sale đang chạy' : 'không có Flash Sale đang chạy'}
+              icon="file-signature"
+            />
+          </KpiLink>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function StatusBreakdown({ overview }: { overview: AdminOverview }) {
   return (
@@ -35,7 +119,8 @@ function StatusBreakdown({ overview }: { overview: AdminOverview }) {
 }
 
 export function DashboardModule() {
-  const { data, error, loading, reload } = useLoad<AdminOverview>(() => fetchOverview());
+  const [days, setDays] = React.useState(30);
+  const { data, error, loading, reload } = useLoad<AdminOverview>(() => fetchOverview(days), [days]);
   const [issuing, setIssuing] = React.useState(false);
 
   if (loading && !data) return <LoadingRow text="Đang tải dashboard…" />;
@@ -65,8 +150,18 @@ export function DashboardModule() {
     }
   };
 
+  const b = overview.business;
   const exportRows = [
-    { k: 'Doanh thu (trừ đơn huỷ)', v: money(overview.revenue) },
+    { k: 'Kỳ báo cáo', v: b.days + ' ngày gần nhất' },
+    { k: 'Tổng doanh thu trong kỳ', v: money(b.revenue) },
+    { k: 'Doanh thu bán lẻ', v: money(b.revenueRetail) + ' (' + b.ordersRetail + ' đơn)' },
+    { k: 'Doanh thu bán sỉ', v: money(b.revenueWholesale) + ' (' + b.ordersWholesale + ' đơn)' },
+    { k: 'Đơn hàng mới', v: String(b.newOrders) },
+    { k: 'Khách hàng mới', v: String(b.newCustomers) },
+    { k: 'Đại lý đang hoạt động', v: String(b.activeAgents) },
+    { k: 'Hồ sơ công nợ chờ duyệt', v: String(b.pendingCreditApps) },
+    { k: 'Báo giá cần xử lý', v: String(b.openQuotes) },
+    { k: 'Doanh thu toàn thời gian (trừ đơn huỷ)', v: money(overview.revenue) },
     { k: 'Số túi gạo đã bán', v: String(overview.bags) },
     { k: 'Đơn hàng', v: String(overview.orders) },
     { k: 'Giá trị đơn trung bình', v: money(overview.aov) },
@@ -101,6 +196,9 @@ export function DashboardModule() {
         </button>
       </ModuleHead>
 
+      <BusinessPanel b={b} days={days} setDays={setDays} loading={loading} />
+
+      <h3 className="dash-sub">Toàn thời gian & chương trình bảo hiểm</h3>
       <div className="adm-kpi">
         <Kpi label="Doanh thu" value={compactMoney(overview.revenue)} sub={'TB ' + money(overview.aov) + '/đơn'} tone="accent" icon="trending-up" />
         <Kpi label="Số túi đã bán" value={overview.bags} sub={overview.orders + ' đơn hàng'} tone="green" icon="package" />

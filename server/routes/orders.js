@@ -201,6 +201,10 @@ async function createOrder(request, env) {
   if (hasPartnerPrice && cleanText(body.voucher, 30)) {
     return bad('Mã giảm giá chỉ áp dụng cho đơn hàng giá lẻ, không dùng chung với giá sỉ / giá riêng.', 422);
   }
+  // Không cộng dồn khuyến mãi: giỏ có dòng giá Flash Sale thì không dùng mã giảm giá.
+  if (lines.some((l) => l.source === 'flash') && cleanText(body.voucher, 30)) {
+    return bad('Mã giảm giá không dùng chung với sản phẩm đang Flash Sale.', 422);
+  }
 
   const shippingFee = shippingFeeFor(shippingMethod, subtotal);
   const voucher = await validateVoucher(env, body.voucher, subtotal, user.id);
@@ -384,6 +388,14 @@ export async function handle(request, env, segments, url) {
     let body;
     try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
     const subtotal = Number(body.subtotal) || 0;
+    // Có gửi giỏ hàng thì chặn sớm khi giỏ có sản phẩm đang Flash Sale (đặt hàng vẫn kiểm tra lại).
+    const ids = Array.isArray(body.items) ? body.items.slice(0, 50).map((it) => cleanText(it && it.id, 80)).filter(Boolean) : [];
+    if (ids.length) {
+      const hit = await env.DB.prepare(
+        `SELECT 1 FROM ${LIVE_FLASH} lf WHERE lf.fl_product_id IN (${ids.map(() => '?').join(',')}) LIMIT 1`,
+      ).bind(...ids).first();
+      if (hit) return bad('Mã giảm giá không dùng chung với sản phẩm đang Flash Sale.', 422);
+    }
     // Đăng nhập không bắt buộc ở bước kiểm tra mã; nếu có thì áp luôn giới hạn mỗi khách.
     let userId = null;
     try { const u = await currentUser(request, env); userId = u ? u.id : null; } catch (_) { userId = null; }

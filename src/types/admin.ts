@@ -25,7 +25,27 @@ export interface AdminSeriesPoint {
   orders: number;
 }
 
+export interface AdminBusinessStats {
+  days: number;
+  revenue: number;
+  revenueRetail: number;
+  revenueWholesale: number;
+  ordersRetail: number;
+  ordersWholesale: number;
+  newOrders: number;
+  pending: number;
+  newCustomers: number;
+  customers: number;
+  activeAgents: number;
+  wholesaleAccounts: number;
+  pendingPartnerApps: number;
+  pendingCreditApps: number;
+  openQuotes: number;
+  liveFlashSales: number;
+}
+
 export interface AdminOverview {
+  business: AdminBusinessStats;
   revenue: number;
   orders: number;
   pending: number;

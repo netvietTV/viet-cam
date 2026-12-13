@@ -134,6 +134,10 @@ try {
   check('flash: giá flash áp dụng', fDetail && fDetail.product && fDetail.product.finalPrice === 160000 && fDetail.product.isFlash, JSON.stringify(fDetail && fDetail.product && fDetail.product.flash));
   const fList = await call('flash: danh sách flash=1', 'GET', '/products?flash=1&q=smoke');
   check('flash: có trong danh sách flash', fList && (fList.items || []).some((p) => p.id === productId));
+  const fQuote = await call('flash: báo giá giỏ có hàng flash', 'POST', '/pricing/quote', { items: [{ id: productId, qty: 1 }] });
+  check('flash: báo giá đánh dấu hasFlash', fQuote && fQuote.hasFlash === true, JSON.stringify(fQuote).slice(0, 140));
+  await call('flash: kiểm tra mã giảm giá kèm hàng flash → 422', 'POST', '/vouchers/check', { code: 'VC10', subtotal: 160000, items: [{ id: productId }] }, { expect: [422] });
+  await call('flash: đặt hàng flash kèm mã giảm giá → 422', 'POST', '/orders', { ...addr, voucher: 'VC10', items: [{ id: productId, qty: 1 }], idempotencyKey: 'smoke-flv-' + run }, { expect: [422] });
   await call('flash: vượt giới hạn mỗi đơn → 422', 'POST', '/orders', { ...addr, items: [{ id: productId, qty: 3 }], idempotencyKey: 'smoke-fl1-' + run }, { expect: [422] });
   const fOrder = await call('flash: đặt 2 suất', 'POST', '/orders', { ...addr, items: [{ id: productId, qty: 2 }], idempotencyKey: 'smoke-fl2-' + run });
   const fCode = fOrder && fOrder.order && fOrder.order.code;
@@ -238,7 +242,12 @@ try {
   await call('admin chiến dịch', 'GET', '/admin/campaigns');
   await call('admin voucher', 'GET', '/admin/vouchers');
   await call('admin nội dung', 'GET', '/admin/content');
-  await call('admin tổng quan', 'GET', '/admin/overview');
+  const ov = await call('admin tổng quan', 'GET', '/admin/overview');
+  check('tổng quan: có số liệu kinh doanh 30 ngày', ov && ov.business && ov.business.days === 30 && ov.business.revenue === ov.business.revenueRetail + ov.business.revenueWholesale, JSON.stringify(ov && ov.business));
+  const ov7 = await call('admin tổng quan 7 ngày', 'GET', '/admin/overview?days=7');
+  check('tổng quan: kỳ 7 ngày', ov7 && ov7.business && ov7.business.days === 7 && ov7.business.revenue <= ov.business.revenue);
+  const ovBad = await call('admin tổng quan kỳ lạ → mặc định 30', 'GET', '/admin/overview?days=9999');
+  check('tổng quan: kỳ không hợp lệ về 30', ovBad && ovBad.business && ovBad.business.days === 30);
   await call('admin báo cáo', 'GET', '/admin/reports');
   await call('admin tạo đối soát', 'POST', '/admin/reconciliations', { channel: 'cod', partnerAmount: 370000, note: 'smoke' });
   await call('admin danh sách đối soát', 'GET', '/admin/reconciliations');

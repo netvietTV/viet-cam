@@ -57,7 +57,7 @@ async function quote(request, env) {
     const qty = clampInt(item && item.qty, 1, maxQty, 1);
     wanted.set(id, Math.min(maxQty, (wanted.get(id) || 0) + qty));
   }
-  if (!wanted.size) return json({ lines: [], subtotal: 0, hasPartnerPrice: false, maxQty }, 200, NO_STORE);
+  if (!wanted.size) return json({ lines: [], subtotal: 0, hasPartnerPrice: false, hasFlash: false, maxQty }, 200, NO_STORE);
   const ids = [...wanted.keys()];
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.price, p.weight_kg, p.stock, p.active, lf.fl_price
@@ -77,7 +77,9 @@ async function quote(request, env) {
     });
   }
   const hasPartnerPrice = lines.some((l) => l.source === 'price_list' || l.source === 'customer');
-  return json({ lines, subtotal, hasPartnerPrice, maxQty, partner: v.partnerRoles.length > 0 }, 200, NO_STORE);
+  // Giỏ có dòng giá Flash Sale → không dùng kèm mã giảm giá (server chặn lại khi đặt hàng).
+  const hasFlash = lines.some((l) => l.source === 'flash');
+  return json({ lines, subtotal, hasPartnerPrice, hasFlash, maxQty, partner: v.partnerRoles.length > 0 }, 200, NO_STORE);
 }
 
 export async function handle(request, env, segments, url) {

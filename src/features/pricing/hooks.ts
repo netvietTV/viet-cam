@@ -36,6 +36,7 @@ export interface QuoteResponse {
   lines: QuoteLine[];
   subtotal: number;
   hasPartnerPrice: boolean;
+  hasFlash?: boolean;
   maxQty: number;
   partner: boolean;
 }

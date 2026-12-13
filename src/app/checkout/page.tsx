@@ -42,6 +42,9 @@ export default function CheckoutPage() {
     return line ? line.unitPrice : fallback;
   };
   const partnerOrder = !!(quote && quote.hasPartnerPrice);
+  // Giỏ có hàng Flash Sale: không dùng kèm mã giảm giá (không cộng dồn khuyến mãi).
+  const flashOrder = !partnerOrder && !!(quote && quote.hasFlash);
+  const noVoucher = partnerOrder || flashOrder;
   // Quà tặng bảo hiểm của giỏ hàng (server đếm túi đủ điều kiện theo chương trình đang chạy).
   const [insOffer, setInsOffer] = React.useState<InsuranceOffer | null>(null);
   React.useEffect(() => {
@@ -162,7 +165,7 @@ export default function CheckoutPage() {
 
   const subtotal = items.reduce((sum, item) => sum + unitOf(item.id, item.price) * item.qty, 0);
   const shippingFee = shipping === 'express' ? EXPRESS_SHIPPING_FEE : subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-  const total = Math.max(0, subtotal + shippingFee - (partnerOrder ? 0 : discount));
+  const total = Math.max(0, subtotal + shippingFee - (noVoucher ? 0 : discount));
   const payOptions = credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS;
   let creditBlock = '';
   if (payment === 'credit' && credit) {
@@ -195,7 +198,7 @@ export default function CheckoutPage() {
     }
     setApplying(true);
     try {
-      const data = await checkVoucher(code, subtotal);
+      const data = await checkVoucher(code, subtotal, items);
       setDiscount(Number(data.discount) || 0);
       setVoucherCode(data.code);
       setVoucherMessage('✓ ' + (data.label || 'Đã áp dụng mã ' + data.code));
@@ -238,7 +241,7 @@ export default function CheckoutPage() {
         note: form.note.trim(),
         shipping,
         payment,
-        voucher: partnerOrder ? '' : voucherCode,
+        voucher: noVoucher ? '' : voucherCode,
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
       });
@@ -447,6 +450,10 @@ export default function CheckoutPage() {
             <p className="tiny muted" id="partner-price-note">
               Đơn hàng áp dụng giá sỉ / giá riêng của tài khoản — không dùng kèm mã giảm giá.
             </p>
+          ) : flashOrder ? (
+            <p className="tiny muted" id="flash-voucher-note">
+              Giỏ hàng có sản phẩm đang Flash Sale — không dùng kèm mã giảm giá.
+            </p>
           ) : (
           <div className="field">
             <label htmlFor="ck-voucher">Mã giảm giá</label>
@@ -477,7 +484,7 @@ export default function CheckoutPage() {
             <span>Phí vận chuyển</span>
             <b id="sum-ship">{shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
           </div>
-          <div className="summary-row" id="discount-row" style={{ display: discount && !partnerOrder ? 'flex' : 'none', color: '#0c7a37' }}>
+          <div className="summary-row" id="discount-row" style={{ display: discount && !noVoucher ? 'flex' : 'none', color: '#0c7a37' }}>
             <span>Giảm giá</span>
             <b id="sum-discount">{'-' + money(discount)}</b>
           </div>
