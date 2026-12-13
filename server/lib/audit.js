@@ -11,7 +11,7 @@ const MAX_DETAIL = 4000;
 
 const MODULE_LABELS = {
   products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
-  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá', 'credit-applications': 'Hồ sơ công nợ', 'credit-profiles': 'Chính sách công nợ', 'credit-accounts': 'Sổ công nợ', receivables: 'Công nợ phải thu',
+  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá', 'credit-applications': 'Hồ sơ công nợ', 'credit-profiles': 'Chính sách công nợ', 'credit-accounts': 'Sổ công nợ', receivables: 'Công nợ phải thu', 'bank-accounts': 'Tài khoản ngân hàng', 'bank-transactions': 'Giao dịch chuyển khoản',
   customers: 'Khách hàng', shipments: 'Vận chuyển', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá',
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
@@ -85,7 +85,7 @@ const SPECIFIC = {
 export function describe(method, rest, url) {
   const head = rest[0] || '';
   const label = MODULE_LABELS[head] || head;
-  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel', 'status', 'suspend', 'resume'].includes(part)).join('/');
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel', 'status', 'suspend', 'resume', 'default', 'activate', 'deactivate', 'sepay', 'resolve'].includes(part)).join('/');
   let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
   if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
   if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
@@ -107,6 +107,14 @@ export function describe(method, rest, url) {
   if (head === 'credit-profiles' && method === 'POST') summary = rest[2] === 'suspend' ? 'Tạm ngưng chính sách công nợ' : 'Áp dụng lại chính sách công nợ';
   if (head === 'credit-accounts' && method === 'POST' && rest[2] === 'reconciliations') summary = 'Chốt đối chiếu công nợ';
   if (head === 'receivables' && method === 'POST') summary = rest[4] === 'void' ? 'Huỷ khoản thu công nợ' : 'Ghi nhận khoản thu công nợ';
+  if (head === 'bank-accounts') {
+    if (method === 'POST' && !rest[1]) summary = 'Thêm tài khoản ngân hàng';
+    if (method === 'PATCH') summary = 'Sửa tài khoản ngân hàng';
+    if (method === 'DELETE') summary = 'Xoá tài khoản ngân hàng';
+    if (method === 'POST' && rest[1] === 'reorder') summary = 'Sắp xếp tài khoản ngân hàng';
+    if (method === 'POST' && rest[2]) summary = { default: 'Đặt tài khoản ngân hàng mặc định', activate: 'Bật tài khoản ngân hàng', deactivate: 'Ngừng hoạt động tài khoản ngân hàng', sepay: 'Cập nhật liên kết SePay của tài khoản' }[rest[2]] || summary;
+  }
+  if (head === 'bank-transactions' && method === 'POST') summary = 'Xử lý giao dịch chuyển khoản';
   if (head === 'quotations') {
     if (method === 'PUT') summary = 'Lập / gửi báo giá';
     if (method === 'POST' && rest[2] === 'claim') summary = 'Tiếp nhận yêu cầu báo giá';

@@ -197,11 +197,26 @@ export interface Order {
   paymentMethod: string;
   /** unpaid / paid / refunded — server quyết định. */
   paymentStatus?: string;
+  /** Chỉ có ở trang chi tiết, với đơn chuyển khoản chưa thanh toán: tài khoản nhận + QR VietQR do server tạo. */
+  bankTransfer?: BankTransfer | null;
   status: string;
   voucherCode: string;
   commission: number;
   createdAt: number;
   items: OrderItem[];
+}
+
+export interface BankTransfer {
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  branch: string;
+  amount: number;
+  content: string;
+  /** SVG do server dựng từ chuỗi VietQR (thư viện qrcode-generator) — không chứa dữ liệu người dùng nhập. */
+  qrSvg: string;
+  autoConfirm: boolean;
 }
 
 export interface OrdersResponse {

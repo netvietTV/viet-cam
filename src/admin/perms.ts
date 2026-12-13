@@ -22,7 +22,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'san-pham': 'Sản phẩm',
   'ton-kho': 'Tồn kho',
   'don-hang': 'Đơn hàng',
-  'thanh-toan': 'Xác nhận thanh toán',
+  'thanh-toan': 'Thanh toán (xác nhận thu tiền, tài khoản nhận tiền, giao dịch SePay)',
   'khach-hang': 'Khách hàng',
   'van-chuyen': 'Vận chuyển',
   marketing: 'Marketing & mã giảm giá',

@@ -17,6 +17,7 @@ import {
 } from '../lib/quotations.js';
 import { newOrderCode } from './orders.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
+import { paymentTarget, snapshotStatement } from '../lib/payments.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 // 'credit' chỉ khi tài khoản có chính sách công nợ đang áp dụng (kiểm tra lúc đồng ý báo giá).
@@ -194,6 +195,10 @@ async function accept(request, env, user, code) {
   ];
   // Kiểm tra lại hạn mức / quá hạn sau khi chèn đơn, trong cùng giao dịch.
   if (payment === 'credit') statements.push(creditGuardStatement(env, user.id, now));
+  if (payment === 'bank') {
+    const target = await paymentTarget(env);
+    if (target) statements.push(snapshotStatement(env, orderId, target));
+  }
 
   try {
     await env.DB.batch(statements);

@@ -17,6 +17,7 @@ import { PartnersModule } from '../features/admin/partners.tsx';
 import { PricingModule } from '../features/admin/pricing.tsx';
 import { QuotationsModule } from '../features/admin/quotations.tsx';
 import { CreditModule } from '../features/admin/credit.tsx';
+import { PaymentSettingsModule } from '../features/admin/payments.tsx';
 import { ShippingModule } from '../features/admin/shipping.tsx';
 import { MarketingModule } from '../features/admin/marketing.tsx';
 import { ContentModule } from '../features/admin/content.tsx';
@@ -78,10 +79,11 @@ const MODULES: ModuleDef[] = [
   { key: 'nhan-vien', label: 'Nhân viên', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
   { key: 'phan-quyen', label: 'Vai trò & phân quyền', icon: 'key-round', group: 'Hệ thống', render: () => <RolesModule /> },
   { key: 'nhat-ky', label: 'Nhật ký thao tác', icon: 'scroll-text', group: 'Hệ thống', render: () => <AuditModule /> },
+  { key: 'thanh-toan', label: 'Thanh toán', icon: 'landmark', group: 'Cài đặt', render: () => <PaymentSettingsModule /> },
   { key: 'sao-luu', label: 'Sao lưu dữ liệu', icon: 'database-backup', group: 'Hệ thống', render: () => <BackupModule /> },
 ];
 
-const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính', 'Hệ thống'];
+const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính', 'Hệ thống', 'Cài đặt'];
 
 export function moduleHref(key: string): string {
   return key === 'dashboard' ? '/admin' : '/admin/' + key;

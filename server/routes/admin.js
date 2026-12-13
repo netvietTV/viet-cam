@@ -25,8 +25,9 @@ import * as partners from './admin/partners.js';
 import * as pricing from './admin/pricing.js';
 import * as quotations from './admin/quotations.js';
 import * as credit from './admin/credit.js';
+import * as payments from './admin/payments.js';
 
-const MODULES = [reports, catalog, sales, customers, partners, pricing, quotations, credit, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
+const MODULES = [reports, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);

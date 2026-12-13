@@ -5,6 +5,7 @@ import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
+import { paymentTarget, snapshotStatement, transferInfo } from '../lib/payments.js';
 
 const FREE_SHIP_THRESHOLD = 500000;
 const SHIPPING_OPTIONS = {
@@ -280,6 +281,11 @@ async function createOrder(request, env) {
   }
   // Kiểm tra lại hạn mức / quá hạn SAU khi chèn đơn, trong cùng giao dịch (không đạt → huỷ cả đơn).
   if (payment === 'credit') statements.push(creditGuardStatement(env, user.id, createdAt));
+  // Chuyển khoản: chụp lại tài khoản nhận tiền đang dùng (Admin sửa tài khoản sau này không đổi lịch sử đơn).
+  if (payment === 'bank') {
+    const target = await paymentTarget(env);
+    if (target) statements.push(snapshotStatement(env, id, target));
+  }
 
   try {
     await env.DB.batch(statements);
@@ -358,8 +364,9 @@ async function orderDetail(request, env, code) {
     const access = await loadAccess(env, user.id);
     if (!can(access.permissions, 'don-hang', 'r')) return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
-  const grouped = await itemsFor(env, [row.id]);
-  return json({ order: formatOrder(row, grouped[row.id] || []) });
+  const [grouped, transfer] = await Promise.all([itemsFor(env, [row.id]), transferInfo(env, row)]);
+  // Đơn chuyển khoản chưa thanh toán: thông tin tài khoản + QR VietQR theo số tiền (dữ liệu từ bank_accounts).
+  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer } }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 export async function handle(request, env, segments, url) {

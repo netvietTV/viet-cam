@@ -784,3 +784,40 @@
 
 #cn-receivables td, #cn-receivables th { white-space: nowrap; }
 .cn-pays li.is-void > span > span > b { text-decoration: line-through; color: var(--muted, #6b7685); }
+
+/* Cài đặt → Thanh toán */
+.ba-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.ba-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.ba-card { background: #fff; border: 1px solid var(--line, #e3e8ef); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; }
+.ba-card.is-off { background: #f8f9fb; }
+.ba-card.is-off .ba-bank, .ba-card.is-off .ba-fields b { color: var(--muted, #6b7685); }
+.ba-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.ba-head > div:first-child { display: grid; gap: 2px; }
+.ba-bank { font-size: 16px; }
+.ba-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ba-fields { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.ba-fields div { display: grid; gap: 2px; min-width: 0; }
+.ba-fields dt { font-size: 12px; color: var(--muted, #6b7685); }
+.ba-fields dd { margin: 0; font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.ba-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ba-del { color: #b3261e; }
+.ba-form { display: grid; gap: 12px; }
+.ba-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; }
+.ba-warn { margin: 0; padding: 10px 12px; border-radius: 8px; background: #fff7e6; border: 1px solid #f5d48a; color: #7a4b00; font-size: 13px; }
+.bt-copy { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line, #e3e8ef); background: #fff; border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; color: #0a3f75; }
+.tx-content { max-width: 260px; word-break: break-word; }
+.sp-wrap { display: grid; gap: 12px; }
+.sp-panel { padding: 16px 18px; display: grid; gap: 10px; }
+.sp-panel h3 { margin: 0; font-size: 15px; }
+.sp-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sp-url { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sp-url code { background: #f3f5f8; padding: 6px 10px; border-radius: 8px; font-size: 13px; word-break: break-all; }
+.sp-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; }
+.sp-accounts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sp-accounts li { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line, #e3e8ef); border-radius: 10px; }
+.sp-accounts li > span:first-child { display: grid; gap: 2px; }
+.sp-accounts small { color: var(--muted, #6b7685); font-size: 12px; }
+@media (max-width: 640px) {
+  .ba-list { grid-template-columns: 1fr; }
+  .ba-fields { grid-template-columns: 1fr; }
+}

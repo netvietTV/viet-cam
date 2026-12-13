@@ -10,6 +10,9 @@ const sql = postgres(process.env.DATABASE_URL, { prepare: false, onnotice: () =>
 const run = Date.now().toString(36);
 const results = [];
 let token = '';
+// Dọn dữ liệu tài khoản ngân hàng kiểm thử (khối finally).
+const pay_accounts = [];
+let pay_prevDefault = null;
 
 async function call(label, method, path, body, { expect = [200, 201], auth = true, form } = {}) {
   const headers = {};
@@ -891,6 +894,130 @@ try {
   check('đối chiếu: lưu số dư tại thời điểm chốt', g6_recon.reconciliations && g6_recon.reconciliations[0] && g6_recon.reconciliations[0].outstanding === 0 && g6_recon.reconciliations[0].creditLimit === 5000000 && g6_recon.pendingOrders.length === 0);
   const g6_rAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'receivables' AND target LIKE ${g6_recId + '%'}`;
   check('nhật ký: ghi nhận + huỷ khoản thu', g6_rAudit.some((r) => /Ghi nhận khoản thu/.test(r.summary)) && g6_rAudit.some((r) => /Huỷ khoản thu/.test(r.summary)), JSON.stringify(g6_rAudit.map((r) => r.summary)));
+  // ---------- tài khoản ngân hàng + VietQR + webhook SePay ----------
+  token = adminToken;
+  const [prevDefault] = await sql`SELECT id FROM bank_accounts WHERE is_default = 1`;
+  pay_prevDefault = prevDefault ? prevDefault.id : null;
+  const tail = String(Date.now()).slice(-9);
+  const accA = '71' + tail; const accB = '72' + tail; const accC = '73' + tail;
+  pay_accounts.push(accA, accB, accC);
+  const sepayKey = process.env.SEPAY_WEBHOOK_API_KEY || '';
+  const hook = (body, key = sepayKey) => fetch(BASE + '/api/webhooks/sepay', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Apikey ' + key } : {}) }, body: JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => null) }));
+  const txn = (n, extra) => ({ id: 'smk' + run + '-' + n, gateway: 'Vietcombank', transactionDate: '2026-12-13 10:00:00', accountNumber: accB, subAccount: '', code: null, content: '', transferType: 'in', description: '', transferAmount: 0, accumulated: 0, referenceCode: 'FT' + run + n, ...extra });
+  const ba0 = await call('admin xem cài đặt thanh toán', 'GET', '/admin/bank-accounts');
+  check('SePay: chỉ báo đã cấu hình, không trả khoá', ba0.sepay && ba0.sepay.configured === true && /\/api\/webhooks\/sepay$/.test(ba0.sepay.webhookUrl) && !JSON.stringify(ba0).includes(sepayKey), JSON.stringify(ba0.sepay));
+  await call('thêm tài khoản sai số → 400', 'POST', '/admin/bank-accounts', { bankCode: 'VCB', accountNumber: '12', accountHolder: 'Smoke' }, { expect: [400] });
+  await call('thêm tài khoản ngân hàng lạ → 400', 'POST', '/admin/bank-accounts', { bankCode: 'XYZ', accountNumber: accA, accountHolder: 'Smoke' }, { expect: [400] });
+  const baA = await call('thêm tài khoản A (mặc định)', 'POST', '/admin/bank-accounts', { bankCode: 'VCB', accountNumber: accA, accountHolder: 'Công ty Smoke Đ', branch: 'CN Smoke', isDefault: true });
+  const rowA = (baA.accounts || []).find((a) => a.accountNumber === accA) || {};
+  check('tài khoản A: mặc định, tên chủ TK in hoa không dấu, chưa liên kết SePay', rowA.isDefault && rowA.accountHolder === 'CONG TY SMOKE D' && rowA.bankBin === '970436' && rowA.sepayLinked === false, JSON.stringify(rowA));
+  const baB = await call('thêm tài khoản B', 'POST', '/admin/bank-accounts', { bankCode: 'MB', accountNumber: accB, accountHolder: 'Smoke B' });
+  const rowB = (baB.accounts || []).find((a) => a.accountNumber === accB) || {};
+  await call('thêm trùng tài khoản → 409', 'POST', '/admin/bank-accounts', { bankCode: 'VCB', accountNumber: accA, accountHolder: 'X Y Z' }, { expect: [409] });
+  // Phân quyền: kế toán (quyền 'thanh-toan') xem + xử lý giao dịch, KHÔNG đổi tài khoản; vai trò Quản trị đổi được tài khoản nhưng không cấu hình SePay.
+  const accEmail = 'smoke-' + run + '-kt-tt@test.local';
+  const accStaff = await call('tạo nhân viên kế toán', 'POST', '/admin/staff', { email: accEmail, name: 'Ke Toan Smoke', phone: '0900000011', roles: ['accountant'] });
+  const accLogin = await call('kế toán đăng nhập', 'POST', '/auth/login', { email: accEmail, password: accStaff.password, audience: 'admin' }, { auth: false });
+  const admEmail = 'smoke-' + run + '-qtri@test.local';
+  const admStaff = await call('tạo nhân viên vai trò Quản trị', 'POST', '/admin/staff', { email: admEmail, name: 'Quan Tri Smoke', phone: '0900000012', roles: ['admin'] });
+  const admLogin = await call('Quản trị đăng nhập', 'POST', '/auth/login', { email: admEmail, password: admStaff.password, audience: 'admin' }, { auth: false });
+  token = accLogin.accessToken;
+  await call('kế toán xem tài khoản ngân hàng', 'GET', '/admin/bank-accounts');
+  await call('kế toán thêm tài khoản → 403', 'POST', '/admin/bank-accounts', { bankCode: 'VCB', accountNumber: accC, accountHolder: 'Ke toan' }, { expect: [403] });
+  await call('kế toán đổi mặc định → 403', 'POST', '/admin/bank-accounts/' + rowB.id + '/default', {}, { expect: [403] });
+  token = admLogin.accessToken;
+  const baC = await call('Quản trị thêm tài khoản C', 'POST', '/admin/bank-accounts', { bankCode: 'ACB', accountNumber: accC, accountHolder: 'Smoke C' });
+  const rowC = (baC.accounts || []).find((a) => a.accountNumber === accC) || {};
+  await call('Quản trị (không phải cấp cao) xác nhận SePay → 403', 'POST', '/admin/bank-accounts/' + rowB.id + '/sepay', { linked: true, confirm: true }, { expect: [403] });
+  token = adminToken;
+  const defB = await call('đặt B làm mặc định', 'POST', '/admin/bank-accounts/' + rowB.id + '/default', {});
+  check('chỉ 1 tài khoản mặc định (B)', (defB.accounts || []).filter((a) => a.isDefault).length === 1 && (defB.accounts || []).find((a) => a.isDefault).accountNumber === accB);
+
+  // Đơn chuyển khoản dùng tài khoản mặc định (B) và giữ ảnh chụp khi Admin đổi mặc định.
+  token = retUser.accessToken;
+  const bankOrder = (n) => call('đặt đơn chuyển khoản ' + n, 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { payment: 'bank', idempotencyKey: 'smoke-bank' + n + '-' + run }), { expect: [201] });
+  const o1 = (await bankOrder(1)).order;
+  const d1 = await call('khách xem đơn chuyển khoản', 'GET', '/orders/' + o1.code);
+  const bt1 = d1.order && d1.order.bankTransfer;
+  check('đơn chuyển khoản: tài khoản B, đúng số tiền, nội dung = mã đơn, có QR', bt1 && bt1.accountNumber === accB && bt1.amount === o1.total && bt1.content === o1.code && /^<svg/.test(bt1.qrSvg) && bt1.autoConfirm === false, JSON.stringify(bt1 && { ...bt1, qrSvg: (bt1.qrSvg || '').slice(0, 20) }));
+  token = adminToken;
+  await call('đổi mặc định sang A sau khi đã có đơn', 'POST', '/admin/bank-accounts/' + rowA.id + '/default', {});
+  token = retUser.accessToken;
+  const d1b = await call('xem lại đơn sau khi đổi mặc định', 'GET', '/orders/' + o1.code);
+  check('đổi tài khoản mặc định không đổi tài khoản của đơn đã tạo (B)', d1b.order.bankTransfer && d1b.order.bankTransfer.accountNumber === accB);
+  const o2 = (await bankOrder(2)).order;
+  const o3 = (await bankOrder(3)).order;
+  const o4 = (await bankOrder(4)).order;
+  const o5 = (await bankOrder(5)).order;
+  const [snap2] = await sql`SELECT pay_account_number, pay_bank_code FROM orders WHERE code = ${o2.code}`;
+  check('đơn mới chụp tài khoản mặc định mới (A)', snap2.pay_account_number === accA && snap2.pay_bank_code === 'VCB', JSON.stringify(snap2));
+
+  // Webhook
+  const noAuth = await hook(txn(0, { content: o1.code, transferAmount: o1.total }), '');
+  const badKey = await hook(txn(0, { content: o1.code, transferAmount: o1.total }), 'sai-khoa-xac-thuc-0000');
+  check('webhook không có / sai khoá → 401, không ghi giao dịch', noAuth.status === 401 && badKey.status === 401);
+  const t1 = await hook(txn(1, { content: o1.code + ' chuyen tien', transferAmount: o1.total }));
+  check('tiền về tài khoản CHƯA xác nhận liên kết SePay → cần xử lý', t1.status === 200 && t1.data.success === true && t1.data.status === 'review', JSON.stringify(t1));
+  token = adminToken;
+  await call('xác nhận SePay thiếu xác nhận → 400', 'POST', '/admin/bank-accounts/' + rowB.id + '/sepay', { linked: true }, { expect: [400] });
+  await call('Quản trị cấp cao xác nhận B đã liên kết SePay', 'POST', '/admin/bank-accounts/' + rowB.id + '/sepay', { linked: true, confirm: true });
+  const t2 = await hook(txn(2, { code: o1.code, content: 'MBVCB.1234.' + o1.code + '.CT tu 0123', transferAmount: o1.total }));
+  const [po1] = await sql`SELECT payment_status, payment_ref, paid_by FROM orders WHERE code = ${o1.code}`;
+  check('webhook khớp: đơn đã thanh toán (SePay, mã giao dịch ngân hàng)', t2.data.status === 'matched' && po1.payment_status === 'paid' && po1.paid_by === 'SePay' && po1.payment_ref === 'FT' + run + '2', JSON.stringify({ t2: t2.data, po1 }));
+  const t2again = await hook(txn(2, { code: o1.code, content: o1.code, transferAmount: o1.total }));
+  const [{ n: t2count }] = await sql`SELECT COUNT(*)::int AS n FROM bank_transactions WHERE provider_txn_id = ${'smk' + run + '-2'}`;
+  check('gửi lại cùng giao dịch → thành công, chỉ ghi 1 lần', t2again.status === 200 && t2again.data.duplicate === true && t2count === 1);
+  const t3 = await hook(txn(3, { content: o1.code, transferAmount: o1.total }));
+  check('giao dịch thứ 2 cho đơn đã thanh toán → cần xử lý', t3.data.status === 'review');
+  // Nhiều tài khoản: đơn chụp A nhưng khách chuyển vào B (cũng là tài khoản Việt Cam đã liên kết) → vẫn khớp.
+  const t4 = await hook(txn(4, { content: 'thanh toan ' + o2.code.toLowerCase(), transferAmount: o2.total }));
+  const [po2] = await sql`SELECT payment_status FROM orders WHERE code = ${o2.code}`;
+  check('tiền về tài khoản khác của Việt Cam (đã liên kết) → vẫn khớp đúng đơn', t4.data.status === 'matched' && po2.payment_status === 'paid', JSON.stringify(t4.data));
+  const t5 = await hook(txn(5, { accountNumber: accA, gateway: 'Vietcombank', content: o3.code, transferAmount: o3.total }));
+  check('tiền về A (chưa liên kết) → cần xử lý', t5.data.status === 'review');
+  await call('xác nhận A đã liên kết SePay', 'POST', '/admin/bank-accounts/' + rowA.id + '/sepay', { linked: true, confirm: true });
+  const t6 = await hook(txn(6, { accountNumber: accA, content: o3.code, transferAmount: o3.total }));
+  const [t6row] = await sql`SELECT account_number, account_holder, bank_account_id FROM bank_transactions WHERE provider_txn_id = ${'smk' + run + '-6'}`;
+  check('webhook từ tài khoản A → khớp; lưu tài khoản nhận tại thời điểm phát sinh', t6.data.status === 'matched' && t6row.account_number === accA && t6row.account_holder === 'CONG TY SMOKE D' && t6row.bank_account_id === rowA.id, JSON.stringify(t6row));
+  const t7 = await hook(txn(7, { content: 'chuyen tien mua gao', transferAmount: 100000 }));
+  check('sai nội dung (không có mã) → cần xử lý', t7.data.status === 'review');
+  const t8 = await hook(txn(8, { content: o4.code, transferAmount: o4.total - 1000 }));
+  check('sai số tiền → cần xử lý, đơn chưa thanh toán', t8.data.status === 'review');
+  const t9 = await hook(txn(9, { content: o4.code, transferAmount: o4.total, transferType: 'out' }));
+  check('giao dịch tiền ra → bỏ qua', t9.data.status === 'ignored');
+  const t10 = await hook(txn(10, { accountNumber: '99' + tail, content: o4.code, transferAmount: o4.total }));
+  check('tiền về tài khoản lạ → cần xử lý', t10.data.status === 'review');
+  const [{ n: o4paid }] = await sql`SELECT COUNT(*)::int AS n FROM orders WHERE code = ${o4.code} AND payment_status = 'paid'`;
+  check('đơn 4 chưa bị đánh dấu thanh toán bởi giao dịch sai', o4paid === 0);
+  // Kế toán xử lý tay giao dịch sai số tiền.
+  token = accLogin.accessToken;
+  const reviewList = await call('kế toán xem giao dịch cần xử lý', 'GET', '/admin/bank-transactions?status=review');
+  const t8row = (reviewList.transactions || []).find((x) => x.providerTxnId === 'smk' + run + '-8');
+  check('danh sách cần xử lý có giao dịch sai số tiền + lý do', t8row && /khác tổng đơn/.test(t8row.reason), JSON.stringify(t8row));
+  await call('gắn đơn thiếu ghi chú → 400', 'POST', '/admin/bank-transactions/' + t8row.id + '/resolve', { action: 'assign', orderCode: o4.code, note: '' }, { expect: [400] });
+  const asg = await call('kế toán gắn giao dịch vào đơn 4', 'POST', '/admin/bank-transactions/' + t8row.id + '/resolve', { action: 'assign', orderCode: o4.code, note: 'Khách xác nhận chuyển thiếu, thu phần còn lại khi giao' });
+  const [po4] = await sql`SELECT payment_status, paid_by FROM orders WHERE code = ${o4.code}`;
+  check('gắn tay: đơn đã thanh toán, báo số tiền lệch', po4.payment_status === 'paid' && po4.paid_by === accEmail && asg.amountMatches === false);
+  await call('xử lý lại giao dịch đã xử lý → 409', 'POST', '/admin/bank-transactions/' + t8row.id + '/resolve', { action: 'ignore', note: 'thử lại lần nữa' }, { expect: [409] });
+  const t7row = (reviewList.transactions || []).find((x) => x.providerTxnId === 'smk' + run + '-7');
+  await call('đánh dấu giao dịch không gắn đơn', 'POST', '/admin/bank-transactions/' + t7row.id + '/resolve', { action: 'ignore', note: 'Tiền khách khác, đã hoàn lại' });
+  token = adminToken;
+  // Ngừng hoạt động tài khoản đang mặc định (A) → B thành mặc định; đơn 5 (chụp A, chưa trả) hiển thị B, dữ liệu đơn giữ A.
+  const deA = await call('ngừng hoạt động tài khoản mặc định A', 'POST', '/admin/bank-accounts/' + rowA.id + '/deactivate', {});
+  check('A ngừng hoạt động → B thành mặc định', (deA.accounts || []).find((a) => a.id === rowA.id).isActive === false && (deA.accounts || []).find((a) => a.isDefault).id === rowB.id);
+  token = retUser.accessToken;
+  const d5 = await call('khách xem đơn chụp tài khoản đã ngừng', 'GET', '/orders/' + o5.code);
+  const [snap5] = await sql`SELECT pay_account_number FROM orders WHERE code = ${o5.code}`;
+  check('đơn cũ: hiển thị tài khoản đang hoạt động (B), lịch sử đơn vẫn giữ A', d5.order.bankTransfer && d5.order.bankTransfer.accountNumber === accB && snap5.pay_account_number === accA);
+  token = adminToken;
+  await call('đặt mặc định cho tài khoản ngừng hoạt động → 409', 'POST', '/admin/bank-accounts/' + rowA.id + '/default', {}, { expect: [409] });
+  await call('xoá tài khoản đã có đơn / giao dịch → 409', 'DELETE', '/admin/bank-accounts/' + rowA.id, undefined, { expect: [409] });
+  await call('xoá tài khoản chưa dùng (C)', 'DELETE', '/admin/bank-accounts/' + rowC.id);
+  const bAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'bank-accounts' AND created_at >= ${Math.floor(Date.now() / 1000) - 600}`;
+  check('nhật ký: thêm / đặt mặc định / ngừng hoạt động / liên kết SePay / xoá', ['Thêm tài khoản ngân hàng', 'Đặt tài khoản ngân hàng mặc định', 'Ngừng hoạt động tài khoản ngân hàng', 'Cập nhật liên kết SePay của tài khoản', 'Xoá tài khoản ngân hàng'].every((x) => bAudit.some((r) => String(r.summary).startsWith(x))), JSON.stringify([...new Set(bAudit.map((r) => r.summary))]));
+
   // Báo giá thanh toán công nợ vượt hạn mức → 409 (báo giá 21.750.000 > 5tr) — kiểm ở luồng đồng ý báo giá.
   const cAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'credit-applications' AND target LIKE ${capp.id + '%'}`;
   check('nhật ký: duyệt + yêu cầu bổ sung + tải tài liệu', cAudit.some((r) => /Phê duyệt/.test(r.summary)) && cAudit.some((r) => /trạng thái/.test(r.summary)) && cAudit.some((r) => /Tải tài liệu/.test(r.summary)), JSON.stringify(cAudit.map((r) => r.summary)));
@@ -928,6 +1055,7 @@ try {
       const { resolve } = await import('node:path');
       for (const uid of ids) await rm(resolve(process.env.LOCAL_STORAGE_DIR) + '-private/credit/' + uid, { recursive: true, force: true });
     }
+    await sql`DELETE FROM bank_transactions WHERE provider_txn_id LIKE ${'smk' + run + '-%'}`;
     if (ids.length) {
       await sql`DELETE FROM receivable_payments WHERE user_id IN ${sql(ids)}`;
       await sql`DELETE FROM receivables WHERE user_id IN ${sql(ids)}`;
@@ -938,6 +1066,10 @@ try {
       await sql`DELETE FROM shipments WHERE order_code IN ${sql(codes)}`.catch(() => {});
       await sql`DELETE FROM order_items WHERE order_id IN ${sql(orders.map((o) => o.id))}`;
       await sql`DELETE FROM orders WHERE code IN ${sql(codes)}`;
+    }
+    if (pay_accounts.length) {
+      await sql`DELETE FROM bank_accounts WHERE account_number IN ${sql(pay_accounts)}`;
+      if (pay_prevDefault) await sql`UPDATE bank_accounts SET is_default = 1 WHERE id = ${pay_prevDefault} AND is_active = 1 AND NOT EXISTS (SELECT 1 FROM bank_accounts WHERE is_default = 1)`;
     }
     await sql`DELETE FROM reviews WHERE product_id = ${'smoke-' + run}`;
     await sql`DELETE FROM inventory_movements WHERE product_id = ${'smoke-' + run}`;

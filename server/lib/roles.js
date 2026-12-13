@@ -133,6 +133,9 @@ export function modulesForEndpoint(rest, method) {
     // Công nợ phải thu (GĐ6): sổ công nợ, ghi nhận khoản thu, đối chiếu.
     case 'credit-accounts':
     case 'receivables': return ['cong-no'];
+    // Cài đặt → Thanh toán: tài khoản ngân hàng nhận tiền + giao dịch SePay (đổi tài khoản: thêm kiểm tra vai trò trong route).
+    case 'bank-accounts':
+    case 'bank-transactions': return ['thanh-toan'];
     case 'export': return ['sao-luu'];
     case 'staff': return ['nhan-vien'];
     case 'roles': return ['phan-quyen'];

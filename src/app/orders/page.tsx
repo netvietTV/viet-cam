@@ -8,6 +8,7 @@ import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { fetchOrder, fetchOrders } from '../../services/orders.ts';
 import { PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { formatDate } from '../../lib/format.ts';
+import { toast } from '../../features/toast/store.ts';
 import { money } from '../../lib/money.ts';
 import type { Order, OrderItem, OrdersResponse, PageProps } from '../../types/index.ts';
 
@@ -82,7 +83,79 @@ function statusNotice(status: string): string {
   return 'Đơn hàng đã bị huỷ. Gửi yêu cầu tại trang Liên hệ nếu cần hỗ trợ.';
 }
 
-function OrderDetail({ order }: { order: Order }) {
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast('Đã sao chép ' + label, 'ok');
+    } catch (_) {
+      toast('Không sao chép được, vui lòng chép thủ công', 'err');
+    }
+  };
+  return (
+    <button type="button" className="bt-copy" onClick={copy} aria-label={'Sao chép ' + label}>
+      <Icon name="copy" size={14} /> Sao chép
+    </button>
+  );
+}
+
+/** Thanh toán chuyển khoản: QR VietQR theo số tiền + thông tin tài khoản (server cấp từ cấu hình Admin). */
+function BankTransferCard({ order, onPaid }: { order: Order; onPaid: () => void }) {
+  const t = order.bankTransfer;
+  // Webhook SePay xác nhận tự động → kiểm tra lại trạng thái mỗi 15 giây (tối đa 20 phút).
+  React.useEffect(() => {
+    if (!t || !t.autoConfirm) return;
+    let tries = 0;
+    const timer = window.setInterval(async () => {
+      tries += 1;
+      if (tries > 80) { window.clearInterval(timer); return; }
+      try {
+        const fresh = await fetchOrder(order.code);
+        if (fresh.order && fresh.order.paymentStatus === 'paid') { window.clearInterval(timer); onPaid(); }
+      } catch (_) { /* thử lại lần sau */ }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [order.code, t && t.autoConfirm]);
+  if (!t) return null;
+  const rows: [string, string, boolean][] = [
+    ['Ngân hàng', t.bankName, false],
+    ['Số tài khoản', t.accountNumber, true],
+    ['Chủ tài khoản', t.accountHolder, false],
+    ['Số tiền', money(t.amount), true],
+    ['Nội dung chuyển khoản', t.content, true],
+  ];
+  return (
+    <section className="card pad bt-card" id="bank-transfer">
+      <b style={{ fontSize: 15 }}><Icon name="qr-code" size={16} /> Thanh toán chuyển khoản</b>
+      <div className="bt-body">
+        <figure className="bt-qr">
+          <div className="bt-qr-img" role="img" aria-label={'Mã VietQR chuyển ' + money(t.amount) + ' tới ' + t.bankName + ' ' + t.accountNumber} dangerouslySetInnerHTML={{ __html: t.qrSvg }} />
+          <figcaption>Quét bằng ứng dụng ngân hàng — số tiền và nội dung đã điền sẵn</figcaption>
+        </figure>
+        <dl className="bt-info">
+          {rows.map(([label, value, copy]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <b className={label === 'Số tiền' ? 'price' : ''}>{value}</b>
+                {copy ? <CopyButton value={label === 'Số tiền' ? String(t.amount) : value} label={label.toLowerCase()} /> : null}
+              </dd>
+            </div>
+          ))}
+          {t.branch ? <div><dt>Chi nhánh</dt><dd>{t.branch}</dd></div> : null}
+        </dl>
+      </div>
+      <p className="notice" style={{ margin: 0 }}>
+        {'Vui lòng chuyển đúng số tiền và giữ nguyên nội dung "' + t.content + '" để Việt Cam đối soát. '}
+        {t.autoConfirm ? 'Đơn hàng được tự động ghi nhận đã thanh toán ngay khi tiền về.' : 'Việt Cam sẽ xác nhận sau khi kiểm tra giao dịch.'}
+      </p>
+    </section>
+  );
+}
+
+function OrderDetail({ order: initial }: { order: Order }) {
+  const [order, setOrder] = React.useState(initial);
+  const reload = () => fetchOrder(initial.code).then((r) => { setOrder(r.order); toast('Việt Cam đã nhận được thanh toán cho đơn ' + initial.code, 'ok'); }).catch(() => null);
   return (
     <div className="container page">
       <nav className="breadcrumb">
@@ -104,6 +177,7 @@ function OrderDetail({ order }: { order: Order }) {
 
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
+          <BankTransferCard order={order} onPaid={reload} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
             <Timeline status={order.status} />

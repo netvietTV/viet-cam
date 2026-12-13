@@ -81,6 +81,8 @@ export function getEnv(source = process.env) {
     APP_ID: source.APP_ID || 'vietcam',
     APP_SESSION_SECRET: source.APP_SESSION_SECRET,
     SITE_URL: String(source.SITE_URL || '').replace(/\/+$/, ''),
+    // Khoá xác thực webhook SePay (header "Authorization: Apikey <khoá>"). Chỉ đọc ở server, không trả về trình duyệt.
+    SEPAY_WEBHOOK_API_KEY: source.SEPAY_WEBHOOK_API_KEY || '',
     // Không còn danh tính "chủ app" của Nexrall: quản trị viên là app_users.role = 'admin'.
     OWNER_ID: '',
     USER_ID: '',

@@ -935,6 +935,78 @@ const EXTRA_MIGRATIONS = [
       );
       CREATE INDEX IF NOT EXISTS idx_credit_recon_user ON credit_reconciliations(user_id, created_at);`,
   },
+  {
+    id: 66,
+    // v66 — Tài khoản ngân hàng nhận thanh toán + VietQR + webhook SePay.
+    //  - bank_accounts: Admin quản lý (Cài đặt → Thanh toán). Chỉ 1 tài khoản mặc định (chỉ mục duy nhất có điều kiện);
+    //    tài khoản mặc định phải đang hoạt động. sepay_linked: Super Admin xác nhận đã cấu hình trên SePay Dashboard.
+    //  - orders.pay_*: ảnh chụp tài khoản nhận tiền tại lúc đặt đơn (lịch sử không đổi khi Admin sửa tài khoản).
+    //  - bank_transactions: giao dịch SePay gửi về; (provider, provider_txn_id) duy nhất → mỗi giao dịch xử lý 1 lần.
+    //    Lưu số tài khoản / tên chủ TK nhận tiền tại thời điểm phát sinh. Không lưu khoá bí mật trong database.
+    sql: `CREATE TABLE IF NOT EXISTS bank_accounts (
+        id TEXT PRIMARY KEY,
+        bank_code TEXT NOT NULL,
+        bank_bin TEXT NOT NULL,
+        bank_name TEXT NOT NULL,
+        bank_full_name TEXT,
+        account_number TEXT NOT NULL,
+        account_holder TEXT NOT NULL,
+        branch TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+        is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+        display_order INTEGER NOT NULL DEFAULT 0,
+        sepay_linked INTEGER NOT NULL DEFAULT 0 CHECK (sepay_linked IN (0, 1)),
+        sepay_linked_by TEXT,
+        sepay_linked_at INTEGER,
+        created_by TEXT,
+        updated_by TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CONSTRAINT bank_accounts_default_active CHECK (is_default = 0 OR is_active = 1),
+        CONSTRAINT bank_accounts_unique_number UNIQUE (bank_code, account_number)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_bank_accounts_one_default ON bank_accounts ((1)) WHERE is_default = 1;
+      CREATE INDEX IF NOT EXISTS idx_bank_accounts_number ON bank_accounts (account_number);
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_account_id TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_bank_code TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_bank_bin TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_bank_name TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_account_number TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_account_holder TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_branch TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_txn_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_orders_pay_account ON orders (pay_account_id);
+      CREATE TABLE IF NOT EXISTS bank_transactions (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL DEFAULT 'sepay',
+        provider_txn_id TEXT NOT NULL,
+        bank_account_id TEXT,
+        gateway TEXT,
+        account_number TEXT,
+        sub_account TEXT,
+        account_holder TEXT,
+        bank_name TEXT,
+        transfer_type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        content TEXT,
+        reference_code TEXT,
+        transaction_at INTEGER,
+        payment_code TEXT,
+        order_id TEXT,
+        order_code TEXT,
+        status TEXT NOT NULL CHECK (status IN ('matched', 'review', 'ignored', 'resolved')),
+        reason TEXT,
+        resolved_by TEXT,
+        resolved_at INTEGER,
+        resolve_note TEXT,
+        raw TEXT,
+        created_at INTEGER NOT NULL,
+        CONSTRAINT bank_transactions_unique_txn UNIQUE (provider, provider_txn_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_bank_txn_status ON bank_transactions (status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_bank_txn_order ON bank_transactions (order_id);
+      CREATE INDEX IF NOT EXISTS idx_bank_txn_account ON bank_transactions (bank_account_id);`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */
