@@ -156,7 +156,7 @@ function PolicyPanel({ policy, onClose, onSaved }: { policy: InsurancePolicy; on
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Chip tone={labelOf(POLICY_STATUS, status).tone}>{labelOf(POLICY_STATUS, status).label}</Chip>
         <Chip tone={labelOf(PREMIUM_STATUS, policy.premiumStatus).tone}>{labelOf(PREMIUM_STATUS, policy.premiumStatus).label}</Chip>
-        <span className="chip chip-grey">{policy.source === 'packaging' ? 'Kích hoạt bằng mã bao bì' : 'Đơn ' + (policy.orderCode || '—')}</span>
+        <span className="chip chip-grey">{policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì (mua ngoài)' : 'Đơn ' + (policy.orderCode || '—')}</span>
         <span className="chip chip-grey">{money(policy.premiumFee) + ' phí'}</span>
       </div>
 
@@ -316,7 +316,7 @@ export function QrModule() {
                     <div className="tiny muted">{policy.programName}</div>
                   </td>
                   <td>
-                    {policy.source === 'packaging' ? <span className="chip chip-blue">Mã bao bì</span> : policy.orderCode || '—'}
+                    {policy.source === 'packaging' ? <span className="chip chip-blue">QR bao bì</span> : policy.orderCode || '—'}
                     <div className="tiny muted">{policy.source === 'packaging' ? (policy.relation === 'relative' ? 'Khai cho người thân' : 'Khai cho bản thân') : policy.productName}</div>
                   </td>
                   <td>

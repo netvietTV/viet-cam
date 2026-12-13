@@ -99,6 +99,9 @@ interface ShellProps {
   user: PublicUser | null;
 }
 
+/** Vị trí cuộn của menu trái — giữ qua các lần đổi phân hệ (khung được dựng lại mỗi lần điều hướng). */
+let navScrollTop = 0;
+
 export function AdminShell({ moduleKey, query, user }: ShellProps) {
   // Chỉ hiện phân hệ mà chức vụ được xem. Mở thẳng link của phân hệ không có quyền → báo rõ.
   const visible = MODULES.filter((module) => canRead(module.key));
@@ -109,6 +112,22 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
   const readOnly = allowed && permissionOf(currentKey) === 'r';
   const roleLabel = getSession().roleLabel || '';
   const [editAvatar, setEditAvatar] = React.useState(false);
+  const navRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Khôi phục vị trí cuộn menu, rồi chỉ cuộn thêm nếu mục đang chọn bị khuất.
+  React.useLayoutEffect(() => {
+    const wrap = navRef.current;
+    if (!wrap) return;
+    wrap.scrollTop = navScrollTop;
+    const active = wrap.querySelector('a.active') as HTMLElement | null;
+    if (active) {
+      const top = active.offsetTop - wrap.offsetTop;
+      if (top < wrap.scrollTop || top + active.offsetHeight > wrap.scrollTop + wrap.clientHeight) {
+        wrap.scrollTop = Math.max(0, top - wrap.clientHeight / 2);
+        navScrollTop = wrap.scrollTop;
+      }
+    }
+  }, [currentKey]);
 
   const onLogout = () => {
     logout();
@@ -126,7 +145,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           </div>
         </div>
 
-        <div className="adm-nav-wrap">
+        <div className="adm-nav-wrap" ref={navRef} onScroll={(event: any) => { navScrollTop = event.currentTarget.scrollTop; }}>
           {GROUPS.map((group) => {
             const items = visible.filter((module) => module.group === group);
             if (!items.length) return null;
