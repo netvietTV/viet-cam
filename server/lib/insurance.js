@@ -229,6 +229,32 @@ export function normalizeDob(value) {
 // ------------------------------------------------------------ suất theo đơn web (trang đơn hàng)
 
 /** Suất của một đơn — dạng hiển thị cho chủ đơn (CCCD đã che). */
+/**
+ * Ưu đãi bảo hiểm của một đơn (hiện cạnh QR thanh toán để người mua biết trước): số túi đủ điều kiện
+ * theo chương trình đang chạy — cùng điều kiện khối lượng với lúc cấp suất. Không có chương trình,
+ * đơn đã huỷ hoặc không túi nào đủ điều kiện → null.
+ */
+export async function orderInsuranceOffer(env, orderRow) {
+  if (!orderRow || orderRow.status === 'cancelled') return null;
+  const program = await activeProgram(env);
+  if (!program) return null;
+  const minBagKg = Number(program.min_bag_kg || 0);
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags
+     FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
+  ).bind(minBagKg, minBagKg, orderRow.id).first();
+  const bags = Number((row && row.bags) || 0);
+  if (bags < Math.max(1, Number(program.min_bags || 1))) return null;
+  return {
+    name: program.name,
+    bags,
+    minBagKg,
+    durationDays: Number(program.duration_days || 30),
+    benefitMode: program.benefit_mode === 'choose' ? 'choose' : 'all',
+    benefits: parseBenefits(program.benefits).map((b) => ({ title: b.title, note: b.note, amount: b.amount, logo: b.logo })),
+  };
+}
+
 export async function orderPolicies(env, orderCode) {
   const { results } = await env.DB.prepare(
     `SELECT i.*, p.name AS program_name FROM insurance_policies i

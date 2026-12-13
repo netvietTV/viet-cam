@@ -202,6 +202,8 @@ export interface Order {
   bankTransfer?: BankTransfer | null;
   /** Suất bảo hiểm của đơn (có hiệu lực từ khi Việt Cam xác nhận đơn). */
   insurance?: OrderPolicy[];
+  /** Ưu đãi bảo hiểm của đơn theo chương trình đang chạy (hiện cạnh QR thanh toán). */
+  insuranceOffer?: InsuranceOffer | null;
   status: string;
   voucherCode: string;
   commission: number;
@@ -366,4 +368,13 @@ export interface OrderPolicy {
   needsInfo: boolean;
   activatedAt: number;
   expiresAt: number;
+}
+
+export interface InsuranceOffer {
+  name: string;
+  bags: number;
+  minBagKg: number;
+  durationDays: number;
+  benefitMode: 'all' | 'choose';
+  benefits: { title: string; note: string; amount: number; logo?: string }[];
 }

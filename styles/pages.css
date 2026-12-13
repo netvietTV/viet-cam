@@ -1616,3 +1616,18 @@ button.cr-file-name:hover { text-decoration: underline; }
   .bp-page { background: none; padding: 0; min-height: 0; }
   .bp-page .bp-poster { background: linear-gradient(180deg, #14306e 0%, #0b1f4d 55%, #08173b 100%); border-radius: 14px; padding: 22px; }
 }
+
+/* Quà tặng bảo hiểm cạnh QR thanh toán */
+.bt-ins { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, #fff8e1 0%, #fff3d0 100%); border: 1.5px solid #f3cf6b; }
+.bt-ins-head { display: flex; align-items: center; gap: 12px; }
+.bt-ins-icon { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, #ffd25e, #e0a100); box-shadow: 0 3px 0 #b97a06; }
+.bt-ins-head b { display: block; font-size: 15px; color: #8a2a00; }
+.bt-ins-head span { font-size: 12.5px; color: #6b4b00; }
+.bt-ins-list { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.bt-ins-item { flex: 1 1 130px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 10px 8px; border-radius: 12px; background: #fff; box-shadow: 0 1px 0 rgba(185, 122, 6, .25); text-align: center; }
+.bt-ins-item img { height: 26px; width: auto; max-width: 140px; object-fit: contain; }
+.bt-ins-item > b { font-size: 14px; color: var(--red, #e2231a); }
+.bt-ins-item span { font-size: 13px; font-weight: 800; color: var(--red, #e2231a); }
+.bt-ins-plus { align-self: center; font-weight: 900; color: #b97a06; font-size: 14px; }
+.bt-ins-foot { margin: 0; font-size: 12.5px; color: #6b4b00; }
+.bt-ins-foot a { font-weight: 700; color: var(--red, #e2231a); }

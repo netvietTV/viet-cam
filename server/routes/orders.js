@@ -1,5 +1,5 @@
 import { LIVE_FLASH } from '../lib/flash.js';
-import { orderPolicies } from '../lib/insurance.js';
+import { orderInsuranceOffer, orderPolicies } from '../lib/insurance.js';
 import { can } from '../lib/roles.js';
 import { loadAccess } from '../lib/rbac.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
@@ -365,12 +365,13 @@ async function orderDetail(request, env, code) {
     const access = await loadAccess(env, user.id);
     if (!can(access.permissions, 'don-hang', 'r')) return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
-  const [grouped, transfer, insurance] = await Promise.all([
+  const [grouped, transfer, insurance, insuranceOffer] = await Promise.all([
     itemsFor(env, [row.id]), transferInfo(env, row), orderPolicies(env, row.code).catch(() => []),
+    orderInsuranceOffer(env, row).catch(() => null),
   ]);
   // Đơn chuyển khoản chưa thanh toán: thông tin tài khoản + QR VietQR theo số tiền (dữ liệu từ bank_accounts).
   // insurance: suất bảo hiểm của đơn (có hiệu lực từ khi Việt Cam xác nhận đơn) — khách bổ sung CCCD tại đây.
-  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance } }, 200, { 'Cache-Control': 'private, no-store' });
+  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance, insuranceOffer } }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 export async function handle(request, env, segments, url) {
