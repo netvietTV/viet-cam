@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392 100" role="img" aria-label="Bảo Minh">
+  <g transform="translate(4 2)">
+    <path d="M48 4 C42 20 24 36 24 54 C24 68 35 77 48 77 C61 77 72 68 72 54 C72 36 54 20 48 4 Z" fill="#e5007d"/>
+    <path id="bm-hand" d="M14 22 C21 27 24 35 22 45 C20 57 27 69 39 76 C44 79 46 84 46 92 L46 96 C42 90 36 86 28 83 C15 78 5 71 3 62 C1 53 5 44 9 36 C11 31 12 26 14 22 Z" fill="#0ba14b"/>
+    <use href="#bm-hand" transform="translate(96 0) scale(-1 1)"/>
+  </g>
+  <text x="108" y="70" font-family="Arial, Helvetica, 'Segoe UI', Roboto, sans-serif" font-size="48" font-weight="700" fill="#c8102e" stroke="#c8102e" stroke-width="1.6" stroke-linejoin="round" textLength="262" lengthAdjust="spacingAndGlyphs">BẢO MINH</text>
+  <text x="374" y="38" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#c8102e">®</text>
+</svg>
