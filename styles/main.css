@@ -240,11 +240,16 @@ ul { margin: 0; padding: 0; list-style: none; }
 @keyframes catnav-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* Hàng ẩn để đo độ rộng thật của từng mục */
 .catnav-measure { position: absolute; left: 0; top: 0; display: flex; gap: 4px; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; white-space: nowrap; }
+/* Phần danh mục sản phẩm (co giãn) + nhóm Tin tức / Đại lý ghim bên phải */
+.catnav-main { position: relative; display: flex; align-items: stretch; flex: 1; min-width: 0; }
+.catnav-aside { flex: none; display: flex; align-items: stretch; gap: 2px; margin-left: 8px; padding-left: 8px; position: relative; }
+.catnav-aside::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+.catnav-aside a { color: var(--ink-2, var(--ink)); font-weight: 600; }
 /* Vệt mờ ở mép khi còn mục bị khuất (điện thoại vuốt ngang) */
-.catnav-inner::before, .catnav-inner::after { content: ''; position: absolute; top: 0; bottom: 2px; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 1; }
-.catnav-inner::before { left: 0; background: linear-gradient(90deg, #fff 30%, rgba(255,255,255,0)); }
-.catnav-inner::after { right: 0; background: linear-gradient(270deg, #fff 30%, rgba(255,255,255,0)); }
-.catnav-inner.fade-l::before, .catnav-inner.fade-r::after { opacity: 1; }
+.catnav-main::before, .catnav-main::after { content: ''; position: absolute; top: 0; bottom: 2px; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 1; }
+.catnav-main::before { left: 0; background: linear-gradient(90deg, #fff 30%, rgba(255,255,255,0)); }
+.catnav-main::after { right: 0; background: linear-gradient(270deg, #fff 30%, rgba(255,255,255,0)); }
+.catnav-main.fade-l::before, .catnav-main.fade-r::after { opacity: 1; }
 
 /* ------------------------------------------------------------------ layout */
 main { min-height: 60vh; padding-bottom: 56px; }
@@ -473,6 +478,8 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
   .topbar-links { gap: 12px; }
   .topbar-right { gap: 10px; }
   .catnav a { padding: 10px 10px; font-size: 13px; }
+  .catnav-aside { margin-left: 4px; padding-left: 4px; gap: 0; }
+  .catnav-aside a { padding: 10px 8px; }
   .grid-products, .grid-products.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .footer-main { grid-template-columns: 1fr 1fr; padding: 28px 0 24px; gap: 26px 18px; }
@@ -548,3 +555,9 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 }
 @media (prefers-reduced-motion: reduce) { .ins-fab-ico::after, .ins-fab-card { animation: none; } }
 @media print { .ins-fab { display: none !important; } }
+
+/* Màn rất hẹp: nhóm Tin tức / Đại lý chuyển sang biểu tượng + nhãn nhỏ xếp dọc để nhường chỗ cho danh mục */
+@media (max-width: 400px) {
+  .catnav-aside a { flex-direction: column; gap: 1px; padding: 6px 7px 5px; font-size: 10.5px; line-height: 1.15; }
+  .catnav-aside a svg { width: 16px; height: 16px; }
+}

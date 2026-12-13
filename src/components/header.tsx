@@ -15,6 +15,8 @@ function navKey(path: string): string {
   if (path.indexOf('/danh-muc/') === 0) return 'cat:' + path.slice('/danh-muc/'.length);
   if (path === '/flash-sale') return 'flash';
   if (path.indexOf('/affiliate') === 0) return 'affiliate';
+  if (path.indexOf('/tin-tuc') === 0) return 'news';
+  if (path.indexOf('/dai-ly') === 0) return 'dealers';
   if (path === '' || path === '/') return 'home';
   return '';
 }
@@ -174,7 +176,14 @@ const MOBILE_NAV = '(max-width: 860px)';
  * - Máy tính: hiện các mục vừa đủ một hàng, phần còn lại gom vào "Xem thêm ▾" (đo độ rộng thật của
  *   từng mục trong một hàng ẩn, tính lại khi đổi kích thước cửa sổ / tải xong font).
  * - Điện thoại: một hàng vuốt ngang, có vệt mờ ở mép và tự cuộn tới mục đang xem.
+ * - Nhóm "Tin tức / Đại lý" (không phải danh mục sản phẩm) luôn ghim ở bên phải, ngăn bằng vạch,
+ *   không bao giờ bị gom vào "Xem thêm".
  */
+const ASIDE_LINKS: NavLink[] = [
+  { href: '/tin-tuc', key: 'news', label: 'Tin tức', icon: 'newspaper' },
+  { href: '/dai-ly', key: 'dealers', label: 'Đại lý', icon: 'store' },
+];
+
 function CatNav({ path }: { path: string }) {
   const { data } = useLoad<Category[]>(() => api<{ categories: Category[] }>('/categories').then((result) => result.categories || []), []);
 
@@ -193,6 +202,7 @@ function CatNav({ path }: { path: string }) {
   ];
 
   const innerRef = React.useRef<HTMLDivElement | null>(null);
+  const mainRef = React.useRef<HTMLDivElement | null>(null);
   const measureRef = React.useRef<HTMLDivElement | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
   const moreRef = React.useRef<HTMLDivElement | null>(null);
@@ -201,9 +211,9 @@ function CatNav({ path }: { path: string }) {
   const [edges, setEdges] = React.useState({ left: false, right: false });
 
   const recompute = React.useCallback(() => {
-    const inner = innerRef.current;
+    const main = mainRef.current;
     const measure = measureRef.current;
-    if (!inner || !measure) return;
+    if (!main || !measure) return;
     if (window.matchMedia(MOBILE_NAV).matches) {
       setVisible(links.length);
       return;
@@ -211,8 +221,7 @@ function CatNav({ path }: { path: string }) {
     const items = Array.from(measure.children) as HTMLElement[];
     const moreWidth = items.length ? items[items.length - 1].offsetWidth : 0; // phần tử cuối = nút "Xem thêm"
     const widths = items.slice(0, -1).map((item) => item.offsetWidth + 4); // + gap
-    const style = getComputedStyle(inner);
-    const available = inner.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const available = main.clientWidth;
     const total = widths.reduce((sum, width) => sum + width, 0);
     if (total <= available) {
       setVisible(links.length);
@@ -229,7 +238,7 @@ function CatNav({ path }: { path: string }) {
   }, [recompute, data]);
 
   React.useEffect(() => {
-    const inner = innerRef.current;
+    const inner = mainRef.current;
     if (!inner) return;
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => recompute()) : null;
     if (observer) observer.observe(inner);
@@ -291,8 +300,9 @@ function CatNav({ path }: { path: string }) {
   const hiddenActive = hidden.some((link) => link.key === active);
 
   return (
-    <nav className="catnav" aria-label="Danh mục sản phẩm">
-      <div className={'catnav-inner' + (edges.left ? ' fade-l' : '') + (edges.right ? ' fade-r' : '')} ref={innerRef}>
+    <nav className="catnav" aria-label="Menu chính">
+      <div className="catnav-inner" ref={innerRef}>
+       <div className={'catnav-main' + (edges.left ? ' fade-l' : '') + (edges.right ? ' fade-r' : '')} ref={mainRef}>
         <div className="catnav-scroll" id="catnav-scroll" ref={scrollRef} onScroll={updateEdges}>
           {shown.map((link) => renderLink(link))}
         </div>
@@ -321,6 +331,8 @@ function CatNav({ path }: { path: string }) {
             <Icon name="chevron-down" size={14} />
           </button>
         </div>
+       </div>
+        <div className="catnav-aside">{ASIDE_LINKS.map((link) => renderLink(link))}</div>
       </div>
     </nav>
   );
