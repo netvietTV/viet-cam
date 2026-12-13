@@ -1007,6 +1007,35 @@ const EXTRA_MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_bank_txn_order ON bank_transactions (order_id);
       CREATE INDEX IF NOT EXISTS idx_bank_txn_account ON bank_transactions (bank_account_id);`,
   },
+  {
+    id: 67,
+    // v67 — Bảo hiểm kép + mã kích hoạt chung in trên bao bì.
+    //  - insurance_programs.activation_code: MỘT mã in trên mọi bao bì (mua ở cửa hàng/đại lý vẫn kích hoạt được).
+    //  - benefit_mode: 'all' = mỗi suất hưởng TẤT CẢ quyền lợi (MIC + Bảo Minh); 'choose' = chọn 1.
+    //  - quality_title / quality_items: bảo hiểm chất lượng gạo (tự động theo lô, khách không kích hoạt).
+    //  - insurance_policies.source: 'order' (cấp theo đơn web, mỗi túi 1 suất) | 'packaging' (kích hoạt bằng mã chung).
+    //  - id_hash: SHA-256 của số CCCD đã chuẩn hoá — để giới hạn MỖI CCCD TỐI ĐA 1 SUẤT ĐANG HIỆU LỰC khi dùng mã chung.
+    //    Chỉ mục duy nhất một phần chặn hai lần kích hoạt đồng thời cho cùng một CCCD.
+    //  - consent_*: bằng chứng khách đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.
+    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS activation_code TEXT;
+      ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS benefit_mode TEXT NOT NULL DEFAULT 'all';
+      ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS quality_title TEXT;
+      ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS quality_items TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_programs_activation_code ON insurance_programs (UPPER(activation_code))
+        WHERE activation_code IS NOT NULL AND activation_code <> '';
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'order';
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS user_id TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS beneficiary_relation TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS id_hash TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS consent_at INTEGER;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS consent_version TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS consent_ip TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS consent_ua TEXT;
+      CREATE INDEX IF NOT EXISTS idx_policies_idhash ON insurance_policies (id_hash, status);
+      CREATE INDEX IF NOT EXISTS idx_policies_user ON insurance_policies (user_id, issued_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_pkg_active ON insurance_policies (id_hash)
+        WHERE source = 'packaging' AND status = 'activated';`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

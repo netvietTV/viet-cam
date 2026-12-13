@@ -2,7 +2,7 @@
 // Endpoint cũ (overview / products / orders) giữ nguyên chữ ký để không phá vỡ luồng đang chạy.
 
 import { api, ApiError, authFetch, del, get, patch, post, put } from '../lib/api.ts';
-import type {
+import type { MyPolicy, MyPoliciesResponse,
   ActivateResponse,
   AdminCustomersResponse,
   AdminInventoryResponse,
@@ -455,6 +455,19 @@ export const activatePolicy = (body: {
   idNumber?: string;
   phone?: string;
 }): Promise<ActivateResponse> => post<ActivateResponse>('/insurance/activate', body);
+
+/** Kích hoạt bằng mã chung in trên bao bì (cần đăng nhập). */
+export const activatePackaging = (body: {
+  code: string;
+  relation: 'self' | 'relative';
+  name: string;
+  idNumber: string;
+  dob: string;
+  phone: string;
+  consent: boolean;
+}): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', body);
+
+export const fetchMyPolicies = (): Promise<MyPoliciesResponse> => get<MyPoliciesResponse>('/insurance/mine');
 
 export type { AdminProduct, AdminVoucher, Agent, Campaign, InsuranceProgram, InsurancePolicy, Reconciliation, Shipment };
 

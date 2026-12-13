@@ -8,6 +8,7 @@ import { createProgram, fetchPrograms, issuePolicies, updateProgram } from '../.
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
+import { loadQrLib, qrSvg } from '../../lib/qr-code.ts';
 import { money } from '../../lib/money.ts';
 import { PROGRAM_STATUS, labelOf } from './labels.ts';
 import { compactMoney, percent } from './format.ts';
@@ -92,6 +93,10 @@ function ProgramForm({
     minBags: program ? String(program.minBags) : '1',
     minBagKg: program ? String(program.minBagKg || 0) : '0',
     terms: program ? program.terms : '',
+    activationCode: program ? program.activationCode || '' : '',
+    benefitMode: program ? program.benefitMode || 'all' : 'all',
+    qualityTitle: program ? program.qualityTitle || '' : 'Bảo hiểm chất lượng gạo',
+    qualityItems: program ? (program.qualityItems || []).join('\n') : '',
   });
   const [benefits, setBenefits] = React.useState<BenefitRow[]>(() =>
     (program && program.benefits ? program.benefits : []).map((b: ProgramBenefit) => ({ icon: b.icon, title: b.title, amount: String(b.amount || ''), note: b.note || '' })),
@@ -120,6 +125,10 @@ function ProgramForm({
       minBags: Number(form.minBags),
       minBagKg: Number(form.minBagKg) || 0,
       terms: form.terms.trim(),
+      activationCode: form.activationCode.trim().toUpperCase(),
+      benefitMode: form.benefitMode,
+      qualityTitle: form.qualityTitle.trim(),
+      qualityItems: form.qualityItems.split('\n').map((line) => line.trim()).filter(Boolean),
       benefits: benefits
         .filter((row) => row.title.trim())
         .map((row) => ({ icon: row.icon, title: row.title.trim(), amount: Number(row.amount) || 0, note: row.note.trim() })),
@@ -213,13 +222,85 @@ function ProgramForm({
           chưa khai báo khối lượng sẽ không được tính.
         </div>
       </div>
+      <div className="field">
+        <label htmlFor="pg-mode">Cách hưởng quyền lợi</label>
+        <select className="input" id="pg-mode" {...field('benefitMode')}>
+          <option value="all">Mỗi suất hưởng TẤT CẢ quyền lợi bên dưới (bảo hiểm kép)</option>
+          <option value="choose">Khách chọn 1 trong các gói bên dưới</option>
+        </select>
+      </div>
       <BenefitsEditor rows={benefits} onChange={setBenefits} />
+      <div className="field">
+        <label htmlFor="pg-actcode">Mã kích hoạt in trên bao bì</label>
+        <input className="input" id="pg-actcode" placeholder="VD: VIETCAM2026" maxLength={24} {...field('activationCode')} />
+        <div className="tiny muted">
+          Một mã chung in trên mọi bao bì (4–24 ký tự: chữ, số, dấu -). Khách quét QR trên bao bì hoặc nhập mã tại
+          /kich-hoat, đăng nhập và khai CCCD. Mỗi CCCD tối đa 1 suất đang hiệu lực. Để trống = tắt kích hoạt bằng mã bao bì.
+        </div>
+      </div>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pg-qtitle">Bảo hiểm chất lượng gạo — tiêu đề</label>
+          <input className="input" id="pg-qtitle" maxLength={120} {...field('qualityTitle')} />
+        </div>
+        <div className="field">
+          <label htmlFor="pg-qitems">Cam kết (mỗi dòng một ý, tối đa 6)</label>
+          <textarea className="textarea" id="pg-qitems" rows={3} {...field('qualityItems')} />
+        </div>
+      </div>
+      <div className="tiny muted" style={{ marginTop: -6 }}>
+        Bảo hiểm chất lượng gạo tự động theo lô hàng, khách không cần kích hoạt. Để trống phần cam kết = ẩn huy hiệu trên trang /bao-hiem.
+      </div>
       <div className="field">
         <label htmlFor="pg-terms">Thể lệ / điều kiện</label>
         <textarea className="textarea" id="pg-terms" {...field('terms')} />
       </div>
       {error ? <div className="form-error">{error}</div> : null}
     </Modal>
+  );
+}
+
+/** Mã chung in trên bao bì: link + QR để gửi nhà in. */
+function PackagingCode({ program }: { program: InsuranceProgram }) {
+  const [svg, setSvg] = React.useState('');
+  const link = location.origin + '/kich-hoat?code=' + encodeURIComponent(program.activationCode);
+  React.useEffect(() => {
+    if (!program.activationCode) return;
+    let alive = true;
+    loadQrLib().then(() => { if (alive) setSvg(qrSvg(link, 6, 2)); }).catch(() => null);
+    return () => { alive = false; };
+  }, [link, program.activationCode]);
+  if (!program.activationCode) {
+    return <div className="adm-note">Chưa có mã kích hoạt in trên bao bì — bấm "Sửa" để đặt mã.</div>;
+  }
+  const download = () => {
+    if (!svg) return;
+    const blob = new Blob([svg.includes('xmlns=') ? svg : svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')], { type: 'image/svg+xml' });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = 'qr-bao-bi-' + program.activationCode + '.svg';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  };
+  return (
+    <div className="pg-pack">
+      {svg ? <div className="pg-pack-qr" dangerouslySetInnerHTML={{ __html: svg }} /> : null}
+      <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+        <b>{'Mã in trên bao bì: ' + program.activationCode}</b>
+        <span className="tiny muted" style={{ wordBreak: 'break-all' }}>{link}</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+          <button className="btn btn-ghost btn-sm" type="button" disabled={!svg} onClick={download}>
+            <Icon name="download" size={14} /> Tải QR bao bì (SVG)
+          </button>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => navigator.clipboard.writeText(link).then(() => toast('Đã chép link', 'ok')).catch(() => null)}>
+            <Icon name="copy" size={14} /> Chép link
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -323,6 +404,7 @@ export function ProgramsModule() {
                 {'Bắt đầu ' + formatDate(program.startsAt) + (program.endsAt ? ' · kết thúc ' + formatDate(program.endsAt) : '')}
               </div>
               {program.terms ? <p className="adm-note">{program.terms}</p> : null}
+              <PackagingCode program={program} />
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-sm" type="button" data-issue={program.id} disabled={busyId === program.id} onClick={() => issue(program)}>
                   <Icon name="shield-plus" size={15} /> {busyId === program.id ? 'Đang cấp…' : 'Cấp suất còn thiếu'}

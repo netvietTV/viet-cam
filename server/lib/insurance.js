@@ -170,3 +170,60 @@ export function maskName(name) {
     .map((part, index) => (index === parts.length - 1 ? part.charAt(0) + '***' : part))
     .join(' ');
 }
+
+// ------------------------------------------------------------ mã kích hoạt chung trên bao bì
+
+/** Phiên bản nội dung đồng ý chia sẻ thông tin — đổi khi sửa câu chữ đồng ý trên trang kích hoạt. */
+export const CONSENT_VERSION = 'bh-2026-12';
+
+/** Mã in trên bao bì: chữ + số, 4–24 ký tự, không phân biệt hoa thường. */
+export function normalizeActivationCode(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+}
+
+/** Số CCCD / mã định danh cá nhân: đúng 12 chữ số (bỏ khoảng trắng, dấu chấm). Sai → ''. */
+export function normalizeCccd(value) {
+  const digits = String(value || '').replace(/[\s.-]/g, '');
+  return /^[0-9]{12}$/.test(digits) ? digits : '';
+}
+
+export async function cccdHash(digits) {
+  const data = new TextEncoder().encode('cccd:' + digits);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 012345678901 → 0123****8901 (hiện cho khách xem lại, không lộ đủ số). */
+export function maskCccd(value) {
+  const v = String(value || '');
+  return v.length >= 8 ? v.slice(0, 4) + '****' + v.slice(-4) : v ? '****' : '';
+}
+
+/** Chương trình ĐANG CHẠY có mã kích hoạt khớp mã khách nhập (null nếu không khớp). */
+export async function programByActivationCode(env, code) {
+  const key = normalizeActivationCode(code);
+  if (key.length < 4) return null;
+  return env.DB.prepare(
+    "SELECT * FROM insurance_programs WHERE UPPER(activation_code) = ? AND status = 'active' LIMIT 1",
+  ).bind(key).first();
+}
+
+/** Danh sách cam kết của bảo hiểm chất lượng gạo (JSON mảng chuỗi) → tối đa 6 dòng đã làm sạch. */
+export function parseQualityItems(raw) {
+  let list = [];
+  try { list = JSON.parse(raw || '[]'); } catch (_) { list = []; }
+  if (!Array.isArray(list)) return [];
+  return list.map((item) => String(item || '').trim().slice(0, 140)).filter(Boolean).slice(0, 6);
+}
+
+/** Ngày sinh 'YYYY-MM-DD' hợp lệ (không ở tương lai, không quá 120 tuổi) → giữ nguyên; sai → ''. */
+export function normalizeDob(value) {
+  const v = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
+  const date = new Date(v + 'T00:00:00Z');
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== v) return '';
+  const now = new Date();
+  if (date > now) return '';
+  if (now.getUTCFullYear() - date.getUTCFullYear() > 120) return '';
+  return v;
+}

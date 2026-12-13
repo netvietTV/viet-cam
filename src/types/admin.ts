@@ -455,6 +455,12 @@ export interface InsuranceProgram {
   minBagKg: number;
   /** Các gói/quyền lợi hiển thị trên poster /bao-hiem. */
   benefits: ProgramBenefit[];
+  /** Mã chung in trên mọi bao bì (kích hoạt tại /kich-hoat?code=…). '' = chưa bật. */
+  activationCode: string;
+  /** 'all' = mỗi suất hưởng tất cả quyền lợi (bảo hiểm kép); 'choose' = chọn 1. */
+  benefitMode: 'all' | 'choose';
+  qualityTitle: string;
+  qualityItems: string[];
   startsAt: number;
   endsAt: number;
   terms: string;
@@ -515,6 +521,11 @@ export interface InsurancePolicy {
   issuedAt: number;
   activatedAt: number;
   expiresAt: number;
+  /** order = cấp theo đơn web; packaging = kích hoạt bằng mã in trên bao bì. */
+  source?: string;
+  relation?: string;
+  beneficiaryDob?: string;
+  consentAt?: number;
 }
 
 export interface PoliciesResponse {
@@ -640,8 +651,51 @@ export interface PublicPolicy {
   expiresAt: number;
 }
 
+export interface InsuranceBenefit {
+  icon: string;
+  title: string;
+  amount: number;
+  note: string;
+}
+
+/** Chương trình công khai (poster /bao-hiem, trang kích hoạt bằng mã trên bao bì). */
+export interface PublicProgram {
+  code: string;
+  name: string;
+  partner: string;
+  durationDays: number;
+  minBagKg: number;
+  benefitAmount: number;
+  benefitMode: 'all' | 'choose';
+  benefits: InsuranceBenefit[];
+  qualityTitle: string;
+  qualityItems: string[];
+  terms: string;
+  endsAt: number | null;
+}
+
+/** Tra mã: mã suất riêng (mode 'policy') hoặc mã chung in trên bao bì (mode 'packaging'). */
 export interface PublicPolicyResponse {
-  policy: PublicPolicy;
+  mode: 'policy' | 'packaging';
+  policy?: PublicPolicy;
+  program?: PublicProgram;
+}
+
+export interface MyPolicy {
+  code: string;
+  programName: string;
+  source: 'order' | 'packaging';
+  status: string;
+  relation: string;
+  beneficiaryName: string;
+  beneficiaryId: string;
+  activatedAt: number;
+  expiresAt: number;
+}
+
+export interface MyPoliciesResponse {
+  policies: MyPolicy[];
+  account: { name: string; phone: string };
 }
 
 export interface ActivateResponse {

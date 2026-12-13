@@ -821,3 +821,8 @@
   .ba-list { grid-template-columns: 1fr; }
   .ba-fields { grid-template-columns: 1fr; }
 }
+
+/* Mã kích hoạt in trên bao bì (phân hệ Chương trình bảo hiểm) */
+.pg-pack { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px dashed var(--line, #e3e8ef); border-radius: 10px; }
+.pg-pack-qr { width: 92px; height: 92px; flex: none; background: #fff; }
+.pg-pack-qr svg { width: 100%; height: 100%; display: block; }

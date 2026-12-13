@@ -13,6 +13,8 @@ let token = '';
 // Dọn dữ liệu tài khoản ngân hàng kiểm thử (khối finally).
 const pay_accounts = [];
 let pay_prevDefault = null;
+// Khôi phục chương trình bảo hiểm sau bài "mã kích hoạt trên bao bì".
+let bh_prev = null;
 
 async function call(label, method, path, body, { expect = [200, 201], auth = true, form } = {}) {
   const headers = {};
@@ -1022,6 +1024,77 @@ try {
   const cAudit = await sql`SELECT summary FROM audit_logs WHERE module = 'credit-applications' AND target LIKE ${capp.id + '%'}`;
   check('nhật ký: duyệt + yêu cầu bổ sung + tải tài liệu', cAudit.some((r) => /Phê duyệt/.test(r.summary)) && cAudit.some((r) => /trạng thái/.test(r.summary)) && cAudit.some((r) => /Tải tài liệu/.test(r.summary)), JSON.stringify(cAudit.map((r) => r.summary)));
 
+  // ---------- bảo hiểm kép: mã chung in trên bao bì + CCCD ----------
+  {
+    const [prog] = await sql`SELECT id, activation_code, benefit_mode, quality_title, quality_items, quota_total, status FROM insurance_programs WHERE id = 'prog-vietcam-pa30'`;
+    bh_prev = prog;
+    // Bài này chạy ngay sau các bài kích hoạt khác: xoá bộ đếm theo IP (20 lần/phút) để không bị 429 nhầm.
+    await sql`DELETE FROM _rate_limits WHERE key LIKE 'ins-activate:%' OR key LIKE 'ins-pkg:%'`;
+    const pkgCode = ('SMK' + run).toUpperCase().slice(0, 20);
+    token = adminToken;
+    await call('BH: mã bao bì quá ngắn → 400', 'PATCH', '/admin/programs/prog-vietcam-pa30', { activationCode: 'AB' }, { expect: [400] });
+    await call('BH: admin đặt mã bao bì + bảo hiểm kép + chất lượng gạo', 'PATCH', '/admin/programs/prog-vietcam-pa30', {
+      activationCode: pkgCode.toLowerCase(), benefitMode: 'all', qualityTitle: 'Bảo hiểm chất lượng gạo',
+      qualityItems: ['Đảm bảo chất lượng', 'An toàn vệ sinh thực phẩm', ''],
+    });
+    const adminProg = (await call('BH: admin đọc chương trình', 'GET', '/admin/programs')).programs.find((p) => p.id === 'prog-vietcam-pa30');
+    check('BH: mã lưu chữ hoa, 2 dòng cam kết', adminProg && adminProg.activationCode === pkgCode && adminProg.qualityItems.length === 2 && adminProg.benefitMode === 'all', JSON.stringify(adminProg && [adminProg.activationCode, adminProg.qualityItems]));
+    const pub = await call('BH: poster công khai', 'GET', '/insurance/program', undefined, { auth: false });
+    check('BH: poster có bảo hiểm kép + cam kết, KHÔNG lộ mã bao bì', pub.program.benefitMode === 'all' && pub.program.qualityItems.length === 2 && !JSON.stringify(pub).includes(pkgCode), JSON.stringify(pub.program).slice(0, 160));
+    const lk = await call('BH: tra mã bao bì (chữ thường)', 'GET', '/insurance/lookup?code=' + pkgCode.toLowerCase(), undefined, { auth: false });
+    check('BH: mã bao bì → mode packaging', lk && lk.mode === 'packaging' && lk.program && lk.program.code, JSON.stringify(lk).slice(0, 120));
+    await call('BH: mã không tồn tại → 404', 'GET', '/insurance/lookup?code=KHONGCO' + run, undefined, { auth: false, expect: [404] });
+    await call('BH: kích hoạt khi chưa đăng nhập → 401', 'POST', '/insurance/activate', { code: pkgCode, relation: 'self', name: 'A', idNumber: '079000000000', consent: true }, { auth: false, expect: [401] });
+
+    const bhEmail = 'smoke-' + run + '-bh@test.local';
+    const bhUser = await call('BH: khách đăng ký', 'POST', '/auth/signup', { email: bhEmail, password: 'smokepass123', name: 'Khách Bảo Hiểm', phone: '0911000111' });
+    token = bhUser.accessToken;
+    const tail = String(Date.now()).slice(-9);
+    const cA = '079' + tail, cB = '080' + tail, cC = '081' + tail, cD = '082' + tail;
+    const act = (label, body, expect) => call(label, 'POST', '/insurance/activate', { code: pkgCode, relation: 'self', phone: '', consent: true, ...body }, { expect });
+    const e1 = await act('BH: CCCD sai định dạng → 400', { idNumber: '12345' }, [400]);
+    check('BH: lỗi CCCD chỉ đúng ô', e1 && e1.field === 'idNumber');
+    const e2 = await act('BH: người thân thiếu ngày sinh → 400', { relation: 'relative', name: 'Bé Na', idNumber: cB }, [400]);
+    check('BH: lỗi ngày sinh chỉ đúng ô', e2 && e2.field === 'dob');
+    await act('BH: chưa đồng ý chia sẻ → 400', { idNumber: cA, consent: false }, [400]);
+    await act('BH: ngày sinh tương lai → 400', { relation: 'relative', name: 'Bé Na', idNumber: cB, dob: '2999-01-01' }, [400]);
+    const ok1 = await act('BH: kích hoạt cho bản thân (tên, SĐT lấy từ tài khoản)', { idNumber: '0' + cA.slice(1, 4) + ' ' + cA.slice(4) }, [201]);
+    check('BH: suất đang hiệu lực, CCCD bị che, tên theo tài khoản', ok1 && ok1.policy && ok1.policy.status === 'activated' && ok1.policy.beneficiaryId.includes('****') && ok1.policy.beneficiaryName === 'Khách Bảo Hiểm' && ok1.policy.relation === 'self', JSON.stringify(ok1).slice(0, 200));
+    const dup = await act('BH: cùng CCCD đang hiệu lực → 409', { idNumber: cA }, [409]);
+    check('BH: báo hạn suất hiện tại', dup && dup.code === 'cccd_active' && /còn hiệu lực đến/.test(dup.error), dup && dup.error);
+    const ok2 = await act('BH: kích hoạt cho người thân', { relation: 'relative', name: 'Bé Na', idNumber: cB, dob: '2015-06-01' }, [201]);
+    check('BH: người thân được ghi đúng', ok2 && ok2.policy.relation === 'relative' && ok2.policy.beneficiaryName === 'Bé Na');
+    // Suất của CCCD A hết hạn → kích hoạt lại được; suất cũ chuyển 'expired'.
+    await sql`UPDATE insurance_policies SET expires_at = ${Math.floor(Date.now() / 1000) - 60} WHERE code = ${ok1.policy.code}`;
+    await act('BH: suất cũ hết hạn → kích hoạt lại được', { idNumber: cA }, [201]);
+    const [oldA] = await sql`SELECT status FROM insurance_policies WHERE code = ${ok1.policy.code}`;
+    check('BH: suất cũ chuyển "đã hết hạn"', oldA && oldA.status === 'expired', oldA && oldA.status);
+    // Hai lần kích hoạt đồng thời cho cùng một CCCD → đúng 1 lần thành công.
+    await sql`DELETE FROM _rate_limits WHERE key LIKE 'ins-pkg:%'`;
+    const race = await Promise.all([1, 2, 3].map(() => fetch(BASE + '/api/insurance/activate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ code: pkgCode, relation: 'relative', name: 'Ông Ba', idNumber: cC, dob: '1950-02-03', consent: true }),
+    }).then((r) => r.status)));
+    check('BH: 3 lần đồng thời cùng CCCD → đúng 1 lần 201', race.filter((x) => x === 201).length === 1 && race.filter((x) => x === 409).length === 2, race.join(','));
+    // Hết hạn mức → 409 quota.
+    const [cnt] = await sql`SELECT COUNT(*)::int AS n FROM insurance_policies WHERE program_id = 'prog-vietcam-pa30'`;
+    await sql`UPDATE insurance_programs SET quota_total = ${cnt.n} WHERE id = 'prog-vietcam-pa30'`;
+    const q = await act('BH: hết hạn mức → 409', { relation: 'relative', name: 'Cô Tư', idNumber: cD, dob: '1980-01-01' }, [409]);
+    check('BH: báo hết suất', q && q.code === 'quota', q && q.error);
+    await sql`UPDATE insurance_programs SET quota_total = ${prog.quota_total} WHERE id = 'prog-vietcam-pa30'`;
+    const mine = await call('BH: khách xem suất của mình', 'GET', '/insurance/mine');
+    check('BH: danh sách có 4 suất (1 hết hạn), không lộ đủ CCCD', mine && mine.policies.length === 4 && mine.policies.filter((p) => p.status === 'expired').length === 1 && !JSON.stringify(mine).includes(cA), JSON.stringify(mine && mine.policies.map((p) => p.status)));
+    const [consent] = await sql`SELECT consent_at, consent_version, source, user_id, id_hash FROM insurance_policies WHERE code = ${ok2.policy.code}`;
+    check('BH: lưu bằng chứng đồng ý + nguồn bao bì, CCCD băm', consent && consent.consent_at > 0 && consent.consent_version && consent.source === 'packaging' && /^[0-9a-f]{64}$/.test(consent.id_hash || ''));
+    token = adminToken;
+    const adm = await call('BH: admin lọc suất từ mã bao bì', 'GET', '/admin/policies?source=packaging&q=' + encodeURIComponent('Bé Na'));
+    check('BH: admin thấy suất bao bì kèm quan hệ', adm && adm.policies.some((p) => p.source === 'packaging' && p.relation === 'relative' && p.beneficiaryDob === '2015-06-01'));
+    // Tạm dừng chương trình → mã bao bì không còn dùng được.
+    await sql`UPDATE insurance_programs SET status = 'paused' WHERE id = 'prog-vietcam-pa30'`;
+    await call('BH: chương trình tạm dừng → mã bao bì 404', 'GET', '/insurance/lookup?code=' + pkgCode, undefined, { auth: false, expect: [404] });
+    await sql`UPDATE insurance_programs SET status = ${prog.status} WHERE id = 'prog-vietcam-pa30'`;
+  }
+
   // ---------- khoá tạm khi sai mật khẩu nhiều lần ----------
   const statuses = [];
   for (let i = 0; i < 5; i++) {
@@ -1060,6 +1133,13 @@ try {
       await sql`DELETE FROM receivable_payments WHERE user_id IN ${sql(ids)}`;
       await sql`DELETE FROM receivables WHERE user_id IN ${sql(ids)}`;
       await sql`DELETE FROM credit_reconciliations WHERE user_id IN ${sql(ids)}`;
+    }
+    if (ids.length) await sql`DELETE FROM insurance_policies WHERE user_id IN ${sql(ids)}`;
+    await sql`DELETE FROM _rate_limits WHERE key LIKE 'ins-pkg:%' OR key LIKE 'ins-activate:%'`;
+    if (bh_prev) {
+      await sql`UPDATE insurance_programs SET activation_code = ${bh_prev.activation_code}, benefit_mode = ${bh_prev.benefit_mode},
+        quality_title = ${bh_prev.quality_title}, quality_items = ${bh_prev.quality_items}, quota_total = ${bh_prev.quota_total},
+        status = ${bh_prev.status} WHERE id = ${bh_prev.id}`;
     }
     if (codes.length) {
       await sql`DELETE FROM insurance_policies WHERE order_code IN ${sql(codes)}`;

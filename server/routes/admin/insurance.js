@@ -3,7 +3,43 @@
 import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
-import { issueForProgram, newToken, parseBenefits } from '../../lib/insurance.js';
+import { issueForProgram, newToken, parseBenefits, parseQualityItems, normalizeActivationCode } from '../../lib/insurance.js';
+
+/** Trường mới (v67): mã chung in trên bao bì, kiểu quyền lợi, bảo hiểm chất lượng gạo. */
+function extraProgramFields(body, existing) {
+  const out = {
+    activationCode: existing ? existing.activation_code || null : null,
+    benefitMode: existing ? (existing.benefit_mode === 'choose' ? 'choose' : 'all') : 'all',
+    qualityTitle: existing ? existing.quality_title || null : null,
+    qualityItems: existing ? existing.quality_items || null : null,
+  };
+  if (body.activationCode !== undefined) {
+    const code = normalizeActivationCode(body.activationCode);
+    if (code && code.length < 4) return { error: 'Mã kích hoạt cần từ 4 đến 24 ký tự (chữ, số, dấu -)' };
+    out.activationCode = code || null;
+  }
+  if (body.benefitMode !== undefined) out.benefitMode = body.benefitMode === 'choose' ? 'choose' : 'all';
+  if (body.qualityTitle !== undefined) out.qualityTitle = cleanText(body.qualityTitle, 120) || null;
+  if (body.qualityItems !== undefined) {
+    const items = parseQualityItems(JSON.stringify(Array.isArray(body.qualityItems) ? body.qualityItems : []));
+    out.qualityItems = items.length ? JSON.stringify(items) : null;
+  }
+  return { data: out };
+}
+
+async function saveExtraFields(env, id, d) {
+  try {
+    await env.DB.prepare(
+      'UPDATE insurance_programs SET activation_code = ?, benefit_mode = ?, quality_title = ?, quality_items = ? WHERE id = ?',
+    ).bind(d.activationCode, d.benefitMode, d.qualityTitle, d.qualityItems, id).run();
+  } catch (error) {
+    if (/duplicate key|unique/i.test(String((error && error.message) || error))) {
+      return bad('Mã kích hoạt này đã dùng cho chương trình khác', 409, { field: 'activationCode' });
+    }
+    throw error;
+  }
+  return null;
+}
 
 const POLICY_STATUSES = ['issued', 'activated', 'expired', 'cancelled'];
 const PREMIUM_STATUSES = ['pending', 'paid'];
@@ -44,6 +80,8 @@ async function listPrograms(request, env) {
         benefitAmount: Number(p.benefit_amount || 0), durationDays: Number(p.duration_days || 0),
         minBags: Number(p.min_bags || 1), minBagKg: Number(p.min_bag_kg || 0), benefits: parseBenefits(p.benefits), startsAt: p.starts_at, endsAt: p.ends_at || 0,
         terms: p.terms || '', createdAt: p.created_at,
+        activationCode: p.activation_code || '', benefitMode: p.benefit_mode === 'choose' ? 'choose' : 'all',
+        qualityTitle: p.quality_title || '', qualityItems: parseQualityItems(p.quality_items),
         issued, activated: Number(p.activated || 0), premium,
         quotaLeft: Math.max(0, quotaTotal - issued),
         budgetLeft: Math.max(0, budgetTotal - premium),
@@ -60,6 +98,8 @@ async function createProgram(request, env) {
 
   const name = cleanText(body.name, 160);
   if (!name) return bad('Vui lòng nhập tên chương trình');
+  const extra = extraProgramFields(body, null);
+  if (extra.error) return bad(extra.error, 400, { field: 'activationCode' });
 
   const id = crypto.randomUUID();
   const now = nowSeconds();
@@ -78,6 +118,11 @@ async function createProgram(request, env) {
     cleanText(body.terms, 4000), now, minBagKgOf(body.minBagKg, 0),
     JSON.stringify(parseBenefits(JSON.stringify(body.benefits || []))),
   ).run();
+  const clash = await saveExtraFields(env, id, extra.data);
+  if (clash) {
+    await env.DB.prepare('DELETE FROM insurance_programs WHERE id = ?').bind(id).run();
+    return clash;
+  }
 
   return json({ ok: true, id }, 201);
 }
@@ -88,6 +133,10 @@ async function updateProgram(request, env, id) {
 
   const existing = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(id).first();
   if (!existing) return bad('Chương trình không tồn tại', 404);
+  const extra = extraProgramFields(body, existing);
+  if (extra.error) return bad(extra.error, 400, { field: 'activationCode' });
+  const clash = await saveExtraFields(env, id, extra.data);
+  if (clash) return clash;
 
   const status = body.status !== undefined && PROGRAM_STATUSES.includes(cleanText(body.status, 20))
     ? cleanText(body.status, 20)
@@ -141,6 +190,8 @@ function policyRow(row) {
     premiumPaidAt: Number(row.premium_paid_at || 0), benefitAmount: Number(row.benefit_amount || 0),
     token: row.qr_token, agentCode: row.agent_code || '',
     issuedAt: row.issued_at, activatedAt: Number(row.activated_at || 0), expiresAt: Number(row.expires_at || 0),
+    source: row.source || 'order', relation: row.beneficiary_relation || '', beneficiaryDob: row.beneficiary_dob || '',
+    consentAt: Number(row.consent_at || 0), consentVersion: row.consent_version || '',
   };
 }
 
@@ -156,9 +207,11 @@ async function listPolicies(request, env, url) {
   if (POLICY_STATUSES.includes(status)) { clauses.push('i.status = ?'); binds.push(status); }
   if (PREMIUM_STATUSES.includes(premium)) { clauses.push('i.premium_status = ?'); binds.push(premium); }
   if (program) { clauses.push('i.program_id = ?'); binds.push(program); }
+  const source = cleanText(url.searchParams.get('source'), 20);
+  if (source === 'order' || source === 'packaging') { clauses.push('i.source = ?'); binds.push(source); }
   if (q) {
-    clauses.push('(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ?)');
-    binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
+    clauses.push('(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ? OR i.beneficiary_name LIKE ?)');
+    binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
   }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 

@@ -1,8 +1,9 @@
-// /bao-hiem — Poster giới thiệu chương trình tặng bảo hiểm khi mua gạo.
+// /bao-hiem — Trang giới thiệu chương trình "Mua gạo Việt Cam tặng bảo hiểm kép".
 //
 // Dựng hoàn toàn bằng HTML/CSS (không dùng ảnh): túi gạo, hoa giấy, ruy băng là CSS; biểu tượng là
 // SVG vector (lucide); mã QR sinh bằng code (qrcode-generator) trỏ về chính trang này. Nội dung
-// (quyền lợi, thời hạn, điều kiện kg) đọc từ chương trình đang chạy — sửa ở /admin/chuong-trinh.
+// (quyền lợi MIC/Bảo Minh, bảo hiểm chất lượng gạo, thời hạn, điều kiện kg) đọc từ chương trình đang chạy —
+// sửa ở /admin/chuong-trinh. Kích hoạt: /kich-hoat (mã in trên bao bì + đăng nhập + CCCD).
 // In được khổ A4 (nút "In poster") để dán tại cửa hàng / đại lý.
 
 import { Icon } from '../../components/icon.tsx';
@@ -14,81 +15,42 @@ import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { loadQrLib, qrSvg } from '../../lib/qr-code.ts';
 import { toast } from '../../features/toast/store.ts';
 
-interface PosterBenefit {
-  icon: string;
-  title: string;
-  amount: number;
-  note: string;
-}
-
-interface PosterProgram {
-  code: string;
-  name: string;
-  partner: string;
-  durationDays: number;
-  minBagKg: number;
-  benefits: PosterBenefit[];
-  terms: string;
-}
+import type { PublicProgram } from '../../types/admin.ts';
 
 /** Cỡ túi Việt Cam đang bán — poster chỉ hiện các cỡ đạt điều kiện kg của chương trình. */
 const BAG_SIZES = [2, 5];
 
-const STEPS = [
-  { icon: 'shopping-bag', title: 'Mua túi gạo', text: 'Túi Việt Cam đủ điều kiện, mỗi túi một suất' },
-  { icon: 'scan-line', title: 'Quét mã QR trên túi', text: 'Mã in trên túi hoặc gửi kèm đơn hàng' },
-  { icon: 'badge-check', title: 'Khai báo & kích hoạt', text: 'Nhập thông tin người được bảo hiểm' },
-];
-
-/** 30.000.000 → { big: '30', unit: 'TRIỆU' }; số lẻ → định dạng đầy đủ. */
-function amountParts(amount: number): { big: string; unit: string } {
-  if (amount >= 1000000000 && amount % 100000000 === 0) return { big: String(amount / 1000000000).replace('.', ','), unit: 'TỶ ĐỒNG' };
-  if (amount >= 1000000 && amount % 100000 === 0) return { big: String(amount / 1000000).replace('.', ','), unit: 'TRIỆU ĐỒNG' };
-  return { big: amount.toLocaleString('vi-VN'), unit: 'ĐỒNG' };
+/** 50000000 → '50.000.000'. */
+function vnd(amount: number): string {
+  return Math.round(amount).toLocaleString('vi-VN');
 }
 
 function durationText(days: number): string {
-  if (days >= 28 && days <= 31) return '1 THÁNG';
-  if (days % 30 === 0) return days / 30 + ' THÁNG';
-  return days + ' NGÀY';
+  if (days >= 28 && days <= 31) return '01 tháng';
+  if (days % 30 === 0) return String(days / 30).padStart(2, '0') + ' tháng';
+  return days + ' ngày';
 }
 
-function Confetti() {
-  // Hoa giấy trang trí: các mảnh CSS xoay ngẫu nhiên cố định (không dùng ảnh).
-  const pieces = [
-    [6, 4, 'r', -20], [18, 9, 'g', 35], [31, 3, 'b', 10], [47, 7, 'y', -40], [62, 2, 'r', 25], [77, 8, 'g', -15],
-    [90, 4, 'b', 50], [12, 20, 'y', 15], [86, 18, 'r', -30], [95, 30, 'y', 20], [3, 34, 'b', -45], [70, 14, 'y', 60],
-  ];
+function RiceBag({ kg, big }: { kg: number; big?: boolean }) {
   return (
-    <div className="ip-confetti" aria-hidden="true">
-      {pieces.map(([left, top, tone, rotate], index) => (
-        <i key={index} className={'c-' + tone} style={{ left: left + '%', top: top + '%', transform: 'rotate(' + rotate + 'deg)' }} />
-      ))}
-    </div>
-  );
-}
-
-function RiceBag({ kg }: { kg: number }) {
-  return (
-    <div className="ip-bag" aria-label={'Túi gạo ' + kg + 'kg'}>
-      <div className="ip-bag-top" />
-      <div className="ip-bag-body">
-        <span className="ip-bag-brand">VIỆT CAM</span>
-        <span className="ip-bag-stripe" />
-        <Icon name="wheat" size={22} className="ip-bag-ico" />
-        <span className="ip-bag-kg">{kg}kg</span>
-      </div>
+    <div className={'bp-bag' + (big ? ' big' : '')} aria-label={'Túi gạo Việt Cam ' + kg + 'kg'}>
+      <span className="bp-bag-seal" />
+      <span className="bp-bag-logo"><Icon name="wheat" size={big ? 26 : 22} /></span>
+      <b className="bp-bag-brand">VIỆT CAM</b>
+      <span className="bp-bag-tag">Gạo Việt cho mọi nhà</span>
+      <span className="bp-bag-field" />
+      <span className="bp-bag-kg">{kg}kg</span>
     </div>
   );
 }
 
 export default function InsurancePosterPage() {
-  const { data, error, loading } = useLoad(() => get<{ program: PosterProgram | null }>('/insurance/program'), []);
+  const { data, error, loading } = useLoad(() => get<{ program: PublicProgram | null }>('/insurance/program'), []);
   const [qr, setQr] = React.useState('');
   const pageUrl = location.origin + '/bao-hiem';
 
   React.useEffect(() => {
-    document.title = 'Mua gạo tặng bảo hiểm — ' + BRAND.name;
+    document.title = 'Mua gạo Việt Cam tặng bảo hiểm kép — ' + BRAND.name;
     let alive = true;
     loadQrLib()
       .then(() => {
@@ -114,10 +76,10 @@ export default function InsurancePosterPage() {
   }
 
   const bags = BAG_SIZES.filter((kg) => kg >= (program.minBagKg || 0));
-  const duration = durationText(program.durationDays);
-  const durationLower = duration === '1 THÁNG' ? '01 tháng' : duration.toLowerCase();
   const bagText = bags.map((kg) => kg + 'kg').join(' hoặc ');
-  const choose = program.benefits.length > 1;
+  const all = program.benefitMode === 'all';
+  const double = all && program.benefits.length === 2;
+  const quality = program.qualityItems.length > 0;
 
   const downloadQr = () => {
     if (!qr) return;
@@ -135,15 +97,18 @@ export default function InsurancePosterPage() {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(pageUrl);
-      toast('Đã chép link poster', 'ok');
+      toast('Đã chép link trang chương trình', 'ok');
     } catch (_) {
       toast(pageUrl, 'ok');
     }
   };
 
   return (
-    <div className="container page ip-page">
+    <div className="container page bp-page">
       <div className="ip-toolbar no-print">
+        <a className="btn btn-sm" href="/kich-hoat" id="bp-activate-top">
+          <Icon name="badge-check" size={15} /> Kích hoạt bảo hiểm
+        </a>
         <a className="btn btn-ghost btn-sm" href="/the-le-bao-hiem">
           <Icon name="file-text" size={15} /> Thể lệ đầy đủ
         </a>
@@ -154,126 +119,120 @@ export default function InsurancePosterPage() {
         <button className="btn btn-ghost btn-sm" type="button" id="ip-download-qr" disabled={!qr} onClick={downloadQr}>
           <Icon name="qr-code" size={15} /> Tải mã QR
         </button>
-        <button className="btn btn-sm" type="button" id="ip-print" onClick={() => window.print()}>
+        <button className="btn btn-ghost btn-sm" type="button" id="ip-print" onClick={() => window.print()}>
           <Icon name="printer" size={15} /> In poster
         </button>
       </div>
 
-      <article className="ip-poster" id="ip-poster">
-        <Confetti />
-        <span className="ip-glow g1" aria-hidden="true" />
-        <span className="ip-glow g2" aria-hidden="true" />
+      <article className="bp-poster" id="ip-poster">
+        <span className="bp-rays" aria-hidden="true" />
 
-        <header className="ip-head">
-          <div className="ip-wordmark">
-            <span className="ip-tri" aria-hidden="true"><i /><i /><i /></span>
-            <b>VIỆT CAM</b>
-          </div>
-          <span className="ip-kicker">Gạo ngon mỗi nhà</span>
+        <header className="bp-head">
+          <h1 className="bp-title">
+            <span className="bp-title-top">Mua gạo Việt Cam</span>
+            <span className="bp-ribbon">{double ? 'Tặng bảo hiểm kép' : 'Tặng bảo hiểm'}</span>
+          </h1>
+          {quality ? (
+            <div className="bp-shield" aria-label={program.qualityTitle || 'Bảo hiểm chất lượng gạo'}>
+              <Icon name="wheat" size={22} />
+              <b>{program.qualityTitle || 'Bảo hiểm chất lượng gạo'}</b>
+              <Icon name="check" size={20} />
+            </div>
+          ) : null}
         </header>
 
-        <section className="ip-hero">
-          <p className="ip-pre">Mua gạo</p>
-          <h1 className="ip-title">
-            Nhận quyền lợi bảo hiểm
-            <span className="ip-duration">{duration}</span>
-          </h1>
-          <p className="ip-lead">
-            Khi mua 01 gói gạo Việt Cam {bagText}, khách hàng được hưởng quyền lợi bảo hiểm trong thời hạn {durationLower}.
-          </p>
+        <section className={'bp-intro' + (quality ? '' : ' solo')}>
+          <div className="bp-bags">
+            {bags.map((kg, index) => <RiceBag key={kg} kg={kg} big={index === bags.length - 1} />)}
+          </div>
+          {quality ? (
+            <ul className="bp-quality">
+              {program.qualityItems.map((item) => (
+                <li key={item}><span className="bp-check"><Icon name="check" size={14} /></span>{item}</li>
+              ))}
+            </ul>
+          ) : null}
         </section>
 
-        <section className="ip-bags">
-          <div className="ip-bag-row">
-            {bags.map((kg, index) => (
-              <React.Fragment key={kg}>
-                {index > 0 ? <span className="ip-or">hoặc</span> : null}
-                <RiceBag kg={kg} />
-              </React.Fragment>
+        <section className="bp-panel">
+          <h2 className="bp-panel-title">Quyền lợi bảo hiểm khi mua gạo</h2>
+          {!all && program.benefits.length > 1 ? <p className="bp-panel-note">{'Chọn 1 trong ' + program.benefits.length + ' gói'}</p> : null}
+          <div className={'bp-cards n' + Math.min(program.benefits.length, 3)}>
+            {program.benefits.map((benefit, index) => (
+              <div className="bp-card" key={benefit.title + index}>
+                <div className="bp-card-brand">
+                  <Icon name={benefit.icon || 'shield-check'} size={26} />
+                  <b>{benefit.title}</b>
+                </div>
+                {benefit.note ? <span className="bp-card-sub">{benefit.note}</span> : null}
+                {benefit.amount > 0 ? (
+                  <div className="bp-card-amount">
+                    <Icon name="shield-check" size={30} />
+                    <div>
+                      <small>Quyền lợi lên đến</small>
+                      <strong>{vnd(benefit.amount)} <em>VNĐ</em></strong>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             ))}
           </div>
-          <div className="ip-equals">
-            <span className="ip-eq-sign"><Icon name="arrow-right" size={22} /></span>
-            <div>
-              <b>1 túi = 1 suất bảo hiểm</b>
-              <span>Mua nhiều túi — bảo vệ được nhiều người thân</span>
+          <div className="bp-equation">
+            <div className="bp-eq-item">
+              <Icon name="shopping-bag" size={26} />
+              <span>Mua <b>01</b> túi gạo<br /><b>{bagText}</b></span>
+            </div>
+            <span className="bp-eq-sign" aria-hidden="true">=</span>
+            <div className="bp-eq-item">
+              <Icon name="shield-check" size={26} />
+              <span>Nhận <b>01 suất</b><br />bảo hiểm</span>
+            </div>
+            <span className="bp-eq-bar" aria-hidden="true" />
+            <div className="bp-eq-item">
+              <Icon name="calendar-days" size={26} />
+              <span>Thời hạn<br /><b>{durationText(program.durationDays)}</b></span>
             </div>
           </div>
         </section>
 
-        <section className="ip-benefits">
-          <div className="ip-ribbon">
-            <span>{choose ? 'Chọn 1 trong ' + program.benefits.length + ' gói bảo hiểm' : 'Quyền lợi bảo hiểm'}</span>
-          </div>
-          <div className="ip-benefit-list">
-            {program.benefits.map((benefit, index) => {
-              const parts = amountParts(benefit.amount);
-              return (
-                <React.Fragment key={benefit.title + index}>
-                {choose && index > 0 ? <div className="ip-or-line"><span>hoặc</span></div> : null}
-                <div className={index % 2 ? 'ip-benefit alt' : 'ip-benefit'}>
-                  <div className="ip-benefit-ico">
-                    <Icon name={benefit.icon || 'shield-plus'} size={30} />
-                  </div>
-                  <div className="ip-benefit-text">
-                    <span className="ip-benefit-tag">{(choose ? 'Gói ' : 'Quyền lợi ') + String.fromCharCode(65 + index)}</span>
-                    <b>{benefit.title}</b>
-                    {benefit.note ? <small>{benefit.note}</small> : null}
-                  </div>
-                  {benefit.amount > 0 ? (
-                    <div className="ip-amount">
-                      <strong>{parts.big}</strong>
-                      <span>{parts.unit}</span>
-                    </div>
-                  ) : null}
-                </div>
-                </React.Fragment>
-              );
-            })}
-          </div>
-          <p className="ip-valid">
-            <Icon name="calendar-check" size={15} /> Hiệu lực {program.durationDays} ngày kể từ khi kích hoạt
-          </p>
-        </section>
-
-        <section className="ip-steps">
-          {STEPS.map((step, index) => (
-            <div className="ip-step" key={step.title}>
-              <span className="ip-step-no">{index + 1}</span>
-              <Icon name={step.icon} size={22} />
-              <b>{step.title}</b>
-              <span>{step.text}</span>
+        <section className="bp-activate">
+          <h2 className="bp-pill">Khai báo &amp; kích hoạt</h2>
+          <p className="bp-activate-sub">Nhập thông tin người được bảo hiểm</p>
+          <div className="bp-activate-body">
+            <div className="bp-qr">
+              {qr ? <div className="bp-qr-svg" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="ip-qr-wait">Đang tạo mã QR…</div>}
+              <span>Quét mã để xem chi tiết &amp; thể lệ</span>
             </div>
-          ))}
-        </section>
-
-        <section className="ip-qr-band">
-          <div className="ip-qr" aria-label="Mã QR xem chương trình">
-            {qr ? <div className="ip-qr-svg" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="ip-qr-wait">Đang tạo mã QR…</div>}
+            <ol className="bp-steps">
+              <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc truy cập <a href="/kich-hoat">{location.host + '/kich-hoat'}</a></div></li>
+              <li><span>2</span><div>Đăng nhập, nhập thông tin và <b>CCCD</b> người được bảo hiểm</div></li>
+              <li><span>3</span><div>Xác nhận để <b>kích hoạt</b> bảo hiểm</div></li>
+            </ol>
           </div>
-          <div className="ip-qr-text">
-            <b>Quét mã để xem chi tiết &amp; thể lệ</b>
-            <span>Mở camera điện thoại, hướng vào mã QR</span>
-            <a className="ip-cta no-print-link" href="/danh-muc/gao-dac-san">
-              Mua gạo ngay <Icon name="arrow-right" size={16} />
-            </a>
-            <span className="ip-url">{location.host + '/bao-hiem'}</span>
+          <div className="bp-ctas">
+            <a className="bp-cta" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
+            <a className="bp-cta alt no-print" href="/kich-hoat">Kích hoạt bảo hiểm</a>
           </div>
         </section>
 
-        <footer className="ip-foot">
-          <a href={HOTLINE_HREF}>
-            <Icon name="phone" size={15} /> Hotline: <b>{BRAND.hotline}</b>
-          </a>
-          <span>
-            <Icon name="globe" size={15} /> {location.host}
-          </span>
+        <footer className="bp-foot">
+          <a href={HOTLINE_HREF}><Icon name="phone" size={15} /> Hotline: <b>{BRAND.hotline}</b></a>
+          <span><Icon name="globe" size={15} /> {location.host}</span>
         </footer>
-        <p className="ip-legal">
+        <p className="bp-legal">
           Quyền lợi theo quy tắc bảo hiểm của đơn vị bảo hiểm và thể lệ chương trình {program.code}. Chương trình có thể kết
-          thúc sớm khi hết hạn mức.
+          thúc sớm khi hết hạn mức. Mỗi số CCCD tối đa 1 suất đang hiệu lực khi kích hoạt bằng mã trên bao bì.
+          <br />*Theo điều kiện, điều khoản bảo hiểm chi tiết.
         </p>
       </article>
+
+      {program.terms ? (
+        <section className="card pad bp-terms no-print">
+          <h2>Thể lệ tóm tắt</h2>
+          <p>{program.terms}</p>
+          <a href="/the-le-bao-hiem">Xem thể lệ đầy đủ <Icon name="arrow-right" size={14} /></a>
+        </section>
+      ) : null}
     </div>
   );
 }

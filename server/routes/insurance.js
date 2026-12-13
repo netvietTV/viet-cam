@@ -2,7 +2,11 @@
 // Không cần đăng nhập: khách quét QR là mở được trang kích hoạt.
 
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
-import { maskName, activeProgram, parseBenefits } from '../lib/insurance.js';
+import {
+  maskName, activeProgram, parseBenefits, parseQualityItems, programByActivationCode, normalizeCccd, cccdHash,
+  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION,
+} from '../lib/insurance.js';
+import { requireUser } from '../lib/auth.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit
   FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id`;
@@ -36,10 +40,12 @@ function publicView(row) {
 async function lookup(request, env, url) {
   const key = identifier(url);
   if (!key) return bad('Thiếu mã suất bảo hiểm');
-
+  // Mã chung in trên bao bì → khách khai báo người được bảo hiểm (cần đăng nhập).
+  const program = await programByActivationCode(env, key);
+  if (program) return json({ mode: 'packaging', program: programView(program) });
   const row = await env.DB.prepare(FIND_POLICY).bind(key, key.toUpperCase()).first();
   if (!row) return bad('Không tìm thấy suất bảo hiểm này', 404);
-  return json({ policy: publicView(row) });
+  return json({ mode: 'policy', policy: publicView(row) });
 }
 
 async function activate(request, env) {
@@ -52,7 +58,8 @@ async function activate(request, env) {
 
   const key = cleanText(body.token, 80) || cleanText(body.code, 40).toUpperCase();
   if (!key) return bad('Thiếu mã suất bảo hiểm');
-
+  const program = await programByActivationCode(env, key);
+  if (program) return activatePackaging(request, env, program, body);
   const name = cleanText(body.name, 120);
   if (name.length < 2) return bad('Vui lòng nhập họ tên người được bảo hiểm');
 
@@ -71,42 +78,175 @@ async function activate(request, env) {
   const durationDays = Number(row.duration_days || 30);
   const expiresAt = now + durationDays * 86400;
 
+  const orderCccd = normalizeCccd(body.idNumber);
   await env.DB.prepare(
     `UPDATE insurance_policies SET status = 'activated', beneficiary_name = ?, beneficiary_id = ?,
-       customer_phone = ?, activated_at = ?, expires_at = ?
+       customer_phone = ?, activated_at = ?, expires_at = ?, id_hash = ?
      WHERE code = ? AND status = 'issued'`,
   ).bind(
     name,
-    cleanText(body.idNumber, 40),
+    orderCccd || cleanText(body.idNumber, 40),
     cleanText(body.phone, 30) || row.customer_phone || '',
-    now, expiresAt, row.code,
+    now, expiresAt, orderCccd ? await cccdHash(orderCccd) : null, row.code,
   ).run();
 
   const updated = await env.DB.prepare(FIND_POLICY).bind(row.qr_token, row.code).first();
   return json({ ok: true, alreadyActivated: false, policy: publicView(updated) });
 }
 
-/** Thông tin công khai của chương trình đang chạy — cho poster giới thiệu /bao-hiem. */
+/** Thông tin công khai của chương trình. KHÔNG trả mã kích hoạt in trên bao bì (chỉ người có bao bì mới biết). */
+function programView(program) {
+  const benefits = parseBenefits(program.benefits);
+  return {
+    code: program.code,
+    name: program.name,
+    partner: program.partner || '',
+    durationDays: Number(program.duration_days || 0),
+    minBagKg: Number(program.min_bag_kg || 0),
+    benefitAmount: Number(program.benefit_amount || 0),
+    benefitMode: program.benefit_mode === 'choose' ? 'choose' : 'all',
+    benefits: benefits.length
+      ? benefits
+      : [{ icon: 'shield-plus', title: 'Quyền lợi bảo hiểm', amount: Number(program.benefit_amount || 0), note: '' }],
+    qualityTitle: program.quality_title || '',
+    qualityItems: parseQualityItems(program.quality_items),
+    terms: program.terms || '',
+    endsAt: program.ends_at ? Number(program.ends_at) : null,
+  };
+}
+
 async function publicProgram(env) {
   const program = await activeProgram(env);
   if (!program) return json({ program: null });
-  const benefits = parseBenefits(program.benefits);
+  return json({ program: programView(program) });
+}
+
+function vnDate(seconds) {
+  return new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })
+    .format(new Date(Number(seconds) * 1000));
+}
+
+function mineView(row) {
+  return {
+    code: row.code,
+    programName: row.program_name || '',
+    source: row.source || 'order',
+    status: row.status,
+    relation: row.beneficiary_relation || '',
+    beneficiaryName: row.beneficiary_name || '',
+    beneficiaryId: maskCccd(row.beneficiary_id),
+    activatedAt: Number(row.activated_at || 0),
+    expiresAt: Number(row.expires_at || 0),
+  };
+}
+
+/**
+ * Kích hoạt bằng MÃ CHUNG in trên bao bì.
+ * Bắt buộc đăng nhập; người được bảo hiểm là chủ tài khoản hoặc người thân (khai CCCD 12 số).
+ * Giới hạn: mỗi CCCD tối đa 1 suất đang hiệu lực — kiểm tra trước, và chỉ mục duy nhất một phần
+ * (idx_policies_pkg_active) chặn hai lần kích hoạt đồng thời. Hạn mức / ngân sách chương trình được
+ * kiểm tra lại trong cùng giao dịch (chia cho 0 → rollback).
+ */
+async function activatePackaging(request, env, program, body) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-pkg:' + user.id, 10, 60))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi một phút', 429);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (program.ends_at && Number(program.ends_at) < now) return bad('Chương trình đã kết thúc', 409);
+
+  const relation = body.relation === 'relative' ? 'relative' : 'self';
+  const name = cleanText(body.name, 120) || (relation === 'self' ? cleanText(user.name, 120) : '');
+  if (name.length < 2) return json({ error: 'Vui lòng nhập họ tên người được bảo hiểm', field: 'name' }, 400);
+  const cccd = normalizeCccd(body.idNumber);
+  if (!cccd) return json({ error: 'Số CCCD phải gồm đúng 12 chữ số', field: 'idNumber' }, 400);
+  const dobRaw = cleanText(body.dob, 20);
+  const dob = normalizeDob(dobRaw);
+  if (relation === 'relative' && !dob) return json({ error: 'Vui lòng nhập ngày sinh hợp lệ của người thân', field: 'dob' }, 400);
+  if (relation === 'self' && dobRaw && !dob) return json({ error: 'Ngày sinh không hợp lệ', field: 'dob' }, 400);
+  const phone = cleanText(body.phone, 20).replace(/[\s.]/g, '') || String(user.phone || '').replace(/[\s.]/g, '');
+  if (!/^\+?[0-9]{9,12}$/.test(phone)) return json({ error: 'Vui lòng nhập số điện thoại liên hệ hợp lệ', field: 'phone' }, 400);
+  if (body.consent !== true) {
+    return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
+  }
+
+  const idHash = await cccdHash(cccd);
+  const busyMessage = (expiresAt) => 'CCCD này đang có suất bảo hiểm còn hiệu lực' +
+    (expiresAt ? ' đến ' + vnDate(expiresAt) : '') + '. Bạn có thể kích hoạt suất mới sau khi suất hiện tại hết hạn.';
+  const active = await env.DB.prepare(
+    `SELECT expires_at FROM insurance_policies
+     WHERE id_hash = ? AND status = 'activated' AND (expires_at IS NULL OR expires_at > ?)
+     ORDER BY expires_at DESC LIMIT 1`,
+  ).bind(idHash, now).first();
+  if (active) return json({ error: busyMessage(active.expires_at), code: 'cccd_active' }, 409);
+
+  const quotaTotal = Number(program.quota_total || 0);
+  const budgetTotal = Number(program.budget_total || 0);
+  const premiumFee = Number(program.premium_fee || 0);
+  const outOfQuota = 'Chương trình đã hết suất bảo hiểm. Cảm ơn bạn đã quan tâm!';
+  const used = await env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ?',
+  ).bind(program.id).first();
+  if (Number(used.n || 0) >= quotaTotal || (premiumFee > 0 && Number(used.s || 0) + premiumFee > budgetTotal)) {
+    return json({ error: outOfQuota, code: 'quota' }, 409);
+  }
+
+  const durationDays = Number(program.duration_days || 30);
+  const expiresAt = now + durationDays * 86400;
+  const code = newPolicyCode(now) + '-P';
+  try {
+    await env.DB.batch([
+      // Suất cũ của CCCD này đã quá hạn nhưng chưa chuyển trạng thái → 'expired' để kích hoạt lại được.
+      env.DB.prepare(
+        "UPDATE insurance_policies SET status = 'expired' WHERE id_hash = ? AND status = 'activated' AND expires_at IS NOT NULL AND expires_at <= ?",
+      ).bind(idHash, now),
+      env.DB.prepare(
+        `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
+           customer_name, customer_phone, customer_email, beneficiary_name, beneficiary_id, beneficiary_dob,
+           status, premium_fee, premium_status, benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
+           source, user_id, beneficiary_relation, id_hash, consent_at, consent_version, consent_ip, consent_ua)
+         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,'activated',?,'pending',?,?,NULL,?,?,?,'packaging',?,?,?,?,?,?,?)`,
+      ).bind(
+        crypto.randomUUID(), code, program.id, 'Mã trên bao bì',
+        cleanText(user.name, 120) || name, phone, user.email || '',
+        name, cccd, dob || null,
+        premiumFee, Number(program.benefit_amount || 0), newToken(), now, now, expiresAt,
+        user.id, relation, idHash, now, CONSENT_VERSION, clientIp(request),
+        cleanText(request.headers.get('user-agent'), 300),
+      ),
+      env.DB.prepare(
+        `SELECT 1 / (CASE WHEN (SELECT COUNT(*) FROM insurance_policies WHERE program_id = ?) <= ?
+             AND (? <= 0 OR (SELECT COALESCE(SUM(premium_fee),0) FROM insurance_policies WHERE program_id = ?) <= ?)
+           THEN 1 ELSE 0 END) AS ok`,
+      ).bind(program.id, quotaTotal, premiumFee, program.id, budgetTotal),
+    ]);
+  } catch (error) {
+    const msg = String((error && error.message) || error);
+    if (/duplicate key|unique/i.test(msg)) return json({ error: busyMessage(0), code: 'cccd_active' }, 409);
+    if (/division by zero/i.test(msg)) return json({ error: outOfQuota, code: 'quota' }, 409);
+    throw error;
+  }
+  const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(code).first();
+  return json({ ok: true, policy: mineView(row) }, 201);
+}
+
+/** Suất bảo hiểm khách đã kích hoạt bằng tài khoản của mình. */
+async function mine(request, env) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  const { results } = await env.DB.prepare(
+    SELECT_POLICY + ' WHERE i.user_id = ? ORDER BY i.activated_at DESC LIMIT 20',
+  ).bind(user.id).all();
+  const now = Math.floor(Date.now() / 1000);
   return json({
-    program: {
-      code: program.code,
-      name: program.name,
-      partner: program.partner || '',
-      durationDays: Number(program.duration_days || 0),
-      minBagKg: Number(program.min_bag_kg || 0),
-      premiumFee: Number(program.premium_fee || 0),
-      benefitAmount: Number(program.benefit_amount || 0),
-      benefits: benefits.length
-        ? benefits
-        : [{ icon: 'shield-plus', title: 'Quyền lợi bảo hiểm', amount: Number(program.benefit_amount || 0), note: '' }],
-      terms: program.terms || '',
-      endsAt: program.ends_at ? Number(program.ends_at) : null,
-    },
-  });
+    policies: (results || []).map((row) => {
+      const view = mineView(row);
+      if (view.status === 'activated' && view.expiresAt && view.expiresAt <= now) view.status = 'expired';
+      return view;
+    }),
+    account: { name: user.name || '', phone: user.phone || '' },
+  }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 export async function handle(request, env, segments, url) {
@@ -115,6 +255,7 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'program' && request.method === 'GET') return publicProgram(env);
   if (segments[1] === 'lookup' && request.method === 'GET') return lookup(request, env, url);
   if (segments[1] === 'activate' && request.method === 'POST') return activate(request, env);
+  if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
 
   return null;
 }
