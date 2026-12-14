@@ -1721,7 +1721,8 @@ button.cr-file-name:hover { text-decoration: underline; }
   .hm-tabs button { flex-shrink: 0; }
 }
 @media (max-width: 760px) {
-  .hm-ins-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hm-ins-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hm-ins-card { min-width: 0; }
   .hm-ins-card { padding: 14px 12px; }
   .hm-ins-logo { height: 34px; }
   .hm-ins-logo img { max-height: 30px; max-width: 110px; }
@@ -1829,7 +1830,7 @@ button.cr-file-name:hover { text-decoration: underline; }
 @media (max-width: 960px) { .hm-layers-box { grid-template-columns: 1fr; } }
 @media (max-width: 640px) {
   .hm-layers-box { padding: 20px 16px; }
-  .hm-layers-list { grid-template-columns: repeat(2, 1fr); }
+  .hm-layers-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hm-layers-list li:last-child { grid-column: 1 / -1; }
 }
 
@@ -1878,3 +1879,28 @@ button.cr-file-name:hover { text-decoration: underline; }
   .ab-cta-actions { width: 100%; }
   .ab-cta-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Trang thông tin: phần tử con của lưới không được nở theo nội dung rộng (bảng 520px, link dài)
+   — nếu không, cả trang bị đẩy rộng hơn màn hình điện thoại (tràn ngang). */
+.ip-body > *,
+.ip-story > *, .ip-split > *, .ab-chain > *, .ab-facts > *, .ab-sides > *,
+.ab-vision > *, .ab-trace > *, .ab-layer-list > *, .ab-layer > * { min-width: 0; }
+.ab-facts dd, .ab-sides li, .ab-layer p, .ip-company dd { overflow-wrap: anywhere; }
+.ab-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+@media (max-width: 560px) {
+  .ab-factory { padding: 16px 12px; }
+  .ab-factory table { min-width: 0; font-size: 13px; }
+  .ab-factory th, .ab-factory td { padding: 8px 6px; }
+  .ab-factory thead th { font-size: 10.5px; letter-spacing: 0.02em; }
+}
+.hm-ins > *, .ip-plans-wrap > *, .ip-plans > * { min-width: 0; }
+.hm-ins-text h2 { overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .ip-plan { min-width: 0; width: 100%; padding: 22px 16px; }
+  .hm-ins-amt { font-size: 15.5px; }
+  .hm-ins-logo img { max-width: 100%; }
+}
+.hm-layers-box > *, .hm-layers-list > * { min-width: 0; }
+.hm-layers-list b { overflow-wrap: anywhere; }
+.ip-center .btn { white-space: normal; max-width: 100%; text-align: center; }
+.hm-layers-head .btn { white-space: normal; max-width: 100%; text-align: center; }
