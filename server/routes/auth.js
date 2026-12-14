@@ -2,6 +2,7 @@
 // Cơ chế token: xem server/lib/auth.js.
 
 import { json, bad, cleanText, checkRateLimit, clientIp, isOwner } from '../lib/http.js';
+import { notify } from '../lib/notify.js';
 import {
   hashPassword, verifyPassword, needsRehash, passwordProblem, currentUser, createSession, rotateRefresh,
   revokeSession, revokeUserSessions, sessionFromRefresh, refreshCookie, clearRefreshCookie, readCookie, csrfOk,
@@ -104,6 +105,7 @@ async function signup(request, env) {
   ).bind(id, email, hash, salt, name, cleanText(body.phone, 20) || null, now, now).run();
   // Đăng ký luôn là KHÁCH LẺ — cấp sỉ / đại lý chỉ có sau khi được duyệt.
   await setUserRoles(env, id, ['customer'], null);
+  await notify(env, { type: 'customer.new', module: 'khach-hang', title: 'Khách hàng mới đăng ký', body: name, link: '/admin/khach-hang', ref: id });
 
   const user = await env.DB.prepare('SELECT * FROM app_users WHERE id = ?').bind(id).first();
   const access = await loadAccess(env, id);

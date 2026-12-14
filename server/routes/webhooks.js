@@ -14,6 +14,7 @@
 // Trả {"success": true} cho mọi giao dịch đã ghi nhận (kể cả trùng / cần xử lý) để SePay không gửi lại.
 
 import { cleanText } from '../lib/http.js';
+import { notify, vnd } from '../lib/notify.js';
 import { sepayConfigured } from '../lib/payments.js';
 
 const ok = (extra = {}) => new Response(JSON.stringify({ success: true, ...extra }), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
@@ -99,6 +100,12 @@ async function sepay(request, env) {
     ).bind(row.id, row.providerTxnId, row.bankAccountId || null, row.gateway || null, row.accountNumber || null, row.subAccount || null,
       row.accountHolder || null, row.bankName || null, row.transferType, row.amount, row.content || null, row.referenceCode || null,
       row.transactionAt, row.paymentCode || null, row.orderId || null, row.orderCode || null, status, reason || null, row.raw, now).run();
+    if (status === 'review' && result.meta && result.meta.changes) {
+      await notify(env, {
+        type: 'payment.review', module: 'thanh-toan', ref: row.id, link: '/admin/thanh-toan',
+        title: 'Tiền về cần xử lý: ' + vnd(row.amount), body: reason + (row.orderCode ? ' · đơn ' + row.orderCode : ''),
+      });
+    }
     return ok({ status, duplicate: !(result.meta && result.meta.changes) });
   };
 
@@ -163,6 +170,10 @@ async function sepay(request, env) {
     if (/division by zero/i.test(msg)) return record('review', 'Đơn hàng vừa được ghi nhận thanh toán bởi giao dịch khác', orderExtra);
     throw error;
   }
+  await notify(env, {
+    type: 'order.paid', module: 'don-hang', ref: order.code, link: '/admin/don-hang',
+    title: 'Đã nhận thanh toán đơn ' + order.code, body: vnd(base.amount) + ' · chuyển khoản qua SePay',
+  });
   return ok({ status: 'matched', order: order.code });
 }
 

@@ -8,6 +8,7 @@
 // Đơn giá do nhân viên lập ở admin; server không bao giờ nhận giá từ phía khách.
 
 import { json, bad, cleanText, checkRateLimit, isOwner } from '../lib/http.js';
+import { notify, vnd } from '../lib/notify.js';
 import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { can } from '../lib/roles.js';
@@ -100,6 +101,10 @@ async function create(request, env, user) {
         ...itemStatements,
       ]);
       const loaded = await loadQuote(env, code);
+      await notify(env, {
+        type: 'quote.new', module: 'bao-gia', ref: code, link: '/admin/bao-gia', title: 'Yêu cầu báo giá mới ' + code,
+        body: [v.contactName, v.companyName, v.province].filter(Boolean).join(' · '),
+      });
       return json({ quotation: formatQuote(loaded.row, loaded.items) }, 201, NO_STORE);
     } catch (error) {
       if (!/code/i.test(String((error && error.message) || error))) throw error; // trùng mã → thử mã khác
@@ -218,6 +223,14 @@ async function accept(request, env, user, code) {
     return bad('Không tạo được đơn hàng, vui lòng thử lại', 500);
   }
   const fresh = await loadQuote(env, row.code);
+  await notify(env, {
+    type: 'quote.accepted', module: 'bao-gia', ref: row.code, link: '/admin/bao-gia',
+    title: 'Khách đồng ý báo giá ' + row.code, body: row.contact_name + ' · đã tạo đơn ' + orderCode,
+  });
+  await notify(env, {
+    type: 'order.new', module: 'don-hang', ref: orderCode, link: '/admin/don-hang',
+    title: 'Đơn sỉ mới ' + orderCode, body: row.contact_name + ' · ' + vnd(row.total) + ' · từ báo giá ' + row.code,
+  });
   return json({ quotation: formatQuote(fresh.row, fresh.items), orderCode }, 201, NO_STORE);
 }
 
@@ -242,6 +255,11 @@ async function respond(request, env, user, code, action) {
     if (!result.meta || !result.meta.changes) return bad('Chỉ huỷ được yêu cầu chưa nhận báo giá', 409);
   }
   const fresh = await loadQuote(env, loaded.row.code);
+  await notify(env, {
+    type: action === 'decline' ? 'quote.declined' : 'quote.cancelled', module: 'bao-gia', ref: loaded.row.code, link: '/admin/bao-gia',
+    title: (action === 'decline' ? 'Khách từ chối báo giá ' : 'Khách huỷ yêu cầu báo giá ') + loaded.row.code,
+    body: [loaded.row.contact_name, reason].filter(Boolean).join(' · '),
+  });
   return json({ quotation: formatQuote(fresh.row, fresh.items) }, 200, NO_STORE);
 }
 

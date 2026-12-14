@@ -1,4 +1,5 @@
 import { json, bad, cleanText, clampInt, number, cacheGet, cacheSet, checkRateLimit } from '../lib/http.js';
+import { notify } from '../lib/notify.js';
 import { requireUser } from '../lib/auth.js';
 import { VOUCHER_AVAILABLE_SQL } from './orders.js';
 import { PRODUCTS_WITH_FLASH, LIVE_FLASH, EFFECTIVE_PRICE, flashOf, nextUpcomingSale } from '../lib/flash.js';
@@ -209,7 +210,7 @@ async function postReview(request, env, productId) {
     return bad('Bạn đã gửi quá nhiều đánh giá, vui lòng thử lại sau', 429);
   }
 
-  const exists = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
+  const exists = await env.DB.prepare('SELECT id, name FROM products WHERE id = ?').bind(productId).first();
   if (!exists) return bad('Sản phẩm không tồn tại', 404);
 
   await env.DB.prepare(
@@ -219,6 +220,10 @@ async function postReview(request, env, productId) {
   await env.DB.prepare(
     'UPDATE products SET review_count = review_count + 1 WHERE id = ?',
   ).bind(productId).run();
+  await notify(env, {
+    type: 'review.new', module: 'san-pham', ref: productId, link: '/admin/san-pham',
+    title: 'Đánh giá mới ' + rating + '★ · ' + exists.name, body: (user.name || 'Khách hàng') + ': ' + content.slice(0, 120),
+  });
 
   return json({ ok: true });
 }

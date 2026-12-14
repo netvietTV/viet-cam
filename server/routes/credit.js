@@ -11,6 +11,7 @@
 // Gửi hồ sơ KHÔNG cấp quyền gì: chỉ khi được duyệt (routes/admin/credit.js) tài khoản mới có chính sách công nợ.
 
 import { json, bad, cleanText, checkRateLimit, isOwner } from '../lib/http.js';
+import { notify, vnd } from '../lib/notify.js';
 import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { can, STAFF_ROLES } from '../lib/roles.js';
@@ -125,6 +126,11 @@ async function submit(request, env, user) {
       ]);
       const row = await env.DB.prepare('SELECT * FROM credit_applications WHERE id = ?').bind(id).first();
       const grouped = await filesFor(env, [id]);
+      await notify(env, {
+        type: 'credit.new', module: 'cong-no', ref: code, link: '/admin/cong-no',
+        title: 'Hồ sơ mua hàng công nợ mới ' + code,
+        body: v.businessName + ' · đề nghị hạn mức ' + vnd(v.requestedLimit),
+      });
       return json({ application: formatApplication(row, grouped[id] || []) }, 201, NO_STORE);
     } catch (error) {
       const message = String((error && error.message) || error);
@@ -170,6 +176,10 @@ async function resubmit(request, env, user, id) {
     if (/division by zero/i.test(String(error && error.message))) return bad('Hồ sơ vừa thay đổi trạng thái, vui lòng tải lại trang', 409);
     throw error;
   }
+  await notify(env, {
+    type: 'credit.resubmitted', module: 'cong-no', ref: id, link: '/admin/cong-no',
+    title: 'Khách đã bổ sung hồ sơ công nợ', body: v.businessName,
+  });
   return mine(env, user);
 }
 

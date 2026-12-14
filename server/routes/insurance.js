@@ -2,6 +2,7 @@
 // Không cần đăng nhập: khách quét QR là mở được trang kích hoạt.
 
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
+import { notify } from '../lib/notify.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer,
@@ -254,6 +255,11 @@ async function activatePackaging(request, env, program, body) {
     throw error;
   }
   const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(code).first();
+  await notify(env, {
+    type: 'insurance.activated', module: 'qr', ref: code, link: '/admin/qr',
+    title: 'Kích hoạt bảo hiểm từ bao bì ' + code,
+    body: (cleanText(user.name, 120) || 'Khách hàng') + ' · ' + (relation === 'relative' ? 'cho người thân' : 'cho bản thân'),
+  });
   return json({ ok: true, policy: mineView(row) }, 201);
 }
 

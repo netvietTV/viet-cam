@@ -837,3 +837,38 @@
 .kpi-link .kpi { height: 100%; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .kpi-link:hover .kpi, .kpi-link:focus-visible .kpi { border-color: var(--brand); box-shadow: 0 4px 14px rgba(196, 23, 15, .10); transform: translateY(-1px); }
 .dash-sub { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 10px; }
+
+/* ===== Chuông thông báo (src/admin/notifications.tsx) ===== */
+.adm-bell-wrap { position: relative; }
+.adm-bell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--navy); cursor: pointer; }
+.adm-bell:hover { background: #f6f7f9; }
+.adm-bell.has-unread svg { animation: adm-bell-ring 2.8s ease-in-out infinite; transform-origin: 50% 10%; }
+.adm-bell-count { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+@keyframes adm-bell-ring { 0%, 80%, 100% { transform: rotate(0); } 84% { transform: rotate(14deg); } 88% { transform: rotate(-12deg); } 92% { transform: rotate(8deg); } 96% { transform: rotate(-4deg); } }
+.adm-notif { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: 380px; max-height: min(560px, calc(100vh - 110px)); display: flex; flex-direction: column;
+  border-radius: 16px; border: 1px solid var(--line); background: #fff; box-shadow: 0 18px 50px rgba(23, 32, 47, 0.18); overflow: hidden; animation: adm-notif-in .16s ease-out; }
+@keyframes adm-notif-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.adm-notif-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.adm-notif-head b { font-size: 15px; color: var(--navy); }
+.adm-notif-sound { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #f1f3f6; color: var(--muted); cursor: pointer; }
+.adm-notif-sound.on { background: #e8f6ee; color: #0d7a35; }
+.adm-notif-perm { display: flex; align-items: center; gap: 8px; margin: 10px 12px 0; padding: 9px 12px; border-radius: 10px; border: 1px dashed var(--brand); background: #fff5f4; color: var(--brand); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.adm-notif-list { overflow-y: auto; padding: 6px; display: grid; gap: 2px; }
+.adm-notif-empty { margin: 0; padding: 26px 18px; text-align: center; color: var(--muted); font-size: 13.5px; }
+.adm-notif-item { position: relative; display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px; border: 0; border-radius: 12px; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.adm-notif-item:hover { background: #f6f7f9; }
+.adm-notif-item.is-new { background: #f3f7ff; }
+.adm-notif-item.is-new::after { content: ''; position: absolute; top: 16px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.adm-notif-ico { flex: 0 0 34px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #eaf1ff; color: #2456c7; }
+.tone-brand .adm-notif-ico { background: #fdecea; color: var(--brand); }
+.tone-ok .adm-notif-ico { background: #e8f6ee; color: #0d7a35; }
+.tone-warn .adm-notif-ico { background: #fff4dc; color: #a15c00; }
+.tone-muted .adm-notif-ico { background: #f1f3f6; color: var(--muted); }
+.adm-notif-text { display: grid; gap: 2px; min-width: 0; padding-right: 14px; }
+.adm-notif-text b { font-size: 13.5px; color: var(--ink); line-height: 1.35; }
+.adm-notif-text span { font-size: 12.5px; color: var(--muted); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.adm-notif-text small { font-size: 11.5px; color: #8a94a6; }
+@media (max-width: 720px) {
+  .adm-notif { position: fixed; left: 10px; right: 10px; top: 64px; width: auto; max-height: calc(100vh - 80px); z-index: 80; }
+}
+@media (prefers-reduced-motion: reduce) { .adm-bell.has-unread svg, .adm-notif { animation: none; } }

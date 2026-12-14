@@ -552,3 +552,24 @@ export const setFlashSaleStatus = (id: string, action: 'pause' | 'resume' | 'end
 
 export const deleteFlashSale = (id: string): Promise<{ ok: boolean }> =>
   del<{ ok: boolean }>('/admin/flash-sales/' + encodeURIComponent(id));
+
+// ---- Thông báo khu quản trị (server/routes/admin/notifications.js) ----
+export interface AdminNotification {
+  id: string;
+  type: string;
+  module: string;
+  title: string;
+  body: string;
+  link: string;
+  createdAt: number;
+}
+export interface AdminNotificationsResponse {
+  items: AdminNotification[];
+  unread: number;
+  seenAt: number;
+  now: number;
+}
+export const fetchNotifications = (after = 0): Promise<AdminNotificationsResponse> =>
+  get<AdminNotificationsResponse>('/admin/notifications' + (after > 0 ? '?after=' + after : ''));
+export const markNotificationsSeen = (): Promise<{ ok: boolean; seenAt: number }> =>
+  post<{ ok: boolean; seenAt: number }>('/admin/notifications/seen', {});

@@ -1032,6 +1032,28 @@ const EXTRA_MIGRATIONS = [
       CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_pkg_active ON insurance_policies (id_hash)
         WHERE source = 'packaging' AND status = 'activated';`,
   },
+  {
+    id: 68,
+    // v68 — Thông báo cho khu quản trị (khách đăng ký, đặt hàng, thanh toán, báo giá, hồ sơ đại lý / công nợ, bảo hiểm…).
+    //  - admin_notifications.module: phân hệ được xem thông báo (lọc theo quyền của nhân viên).
+    //  - admin_notification_state.seen_at: mốc 'đã xem đến' của từng nhân viên → số chưa đọc = thông báo mới hơn mốc này.
+    sql: `CREATE TABLE IF NOT EXISTS admin_notifications (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        module TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT,
+        link TEXT,
+        ref TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_notif_created ON admin_notifications (created_at DESC);
+      CREATE TABLE IF NOT EXISTS admin_notification_state (
+        user_id TEXT PRIMARY KEY,
+        seen_at INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

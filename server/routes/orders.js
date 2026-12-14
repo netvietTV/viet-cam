@@ -3,6 +3,7 @@ import { orderInsuranceOffer, orderPolicies } from '../lib/insurance.js';
 import { can } from '../lib/roles.js';
 import { loadAccess } from '../lib/rbac.js';
 import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
+import { notify, vnd } from '../lib/notify.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
@@ -320,6 +321,12 @@ async function createOrder(request, env) {
     console.error('[orders] create failed', msg);
     return bad('Không tạo được đơn hàng, vui lòng thử lại', 500);
   }
+
+  await notify(env, {
+    type: 'order.new', module: 'don-hang', ref: code, link: '/admin/don-hang',
+    title: (orderType === 'b2b' ? 'Đơn sỉ mới ' : 'Đơn hàng mới ') + code,
+    body: name + ' · ' + vnd(total) + ' · ' + ({ cod: 'Thanh toán khi nhận hàng', bank: 'Chuyển khoản', credit: 'Mua công nợ' }[payment] || payment),
+  });
 
   const order = {
     id, code, name, phone, email, address, note,

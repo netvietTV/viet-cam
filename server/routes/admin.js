@@ -26,6 +26,7 @@ import * as pricing from './admin/pricing.js';
 import * as quotations from './admin/quotations.js';
 import * as credit from './admin/credit.js';
 import * as payments from './admin/payments.js';
+import * as notifications from './admin/notifications.js';
 
 const MODULES = [reports, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
 
@@ -40,6 +41,9 @@ export async function handle(request, env, segments, url) {
 
   const rest = segments.slice(1);
   if (!rest.length) return null;
+
+  // Thông báo: mọi nhân viên đều gọi được; server tự lọc theo phân hệ được xem. Đánh dấu đã xem không ghi nhật ký.
+  if (rest[0] === 'notifications') return notifications.handle(request, env, rest, url, guard);
 
   const method = request.method;
   const level = method === 'GET' ? 'r' : 'w';

@@ -8,6 +8,7 @@ import { AvatarEditor, UserAvatar } from '../components/avatar.tsx';
 import { logout } from '../features/auth/store.ts';
 import { BRAND } from '../lib/brand.ts';
 import { navigate } from '../lib/router.ts';
+import { NotificationBell } from './notifications.tsx';
 import { DashboardModule } from '../features/admin/dashboard.tsx';
 import { ProductsModule } from '../features/admin/products.tsx';
 import { InventoryModule } from '../features/admin/inventory.tsx';
@@ -192,6 +193,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
             <a className="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">
               <Icon name="external-link" size={14} /> Cửa hàng
             </a>
+            <NotificationBell />
             {user ? (
               <button type="button" className="adm-me" id="adm-me" onClick={() => setEditAvatar(true)} title="Đổi ảnh đại diện">
                 <UserAvatar user={user} size={34} />

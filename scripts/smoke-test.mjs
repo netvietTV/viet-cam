@@ -22,6 +22,7 @@ const BASE = (process.env.BASE_URL || 'http://localhost:3333').replace(/\/+$/, '
 }
 const sql = postgres(process.env.DATABASE_URL, { prepare: false, onnotice: () => {} });
 const run = Date.now().toString(36);
+const runStartSec = Math.floor(Date.now() / 1000) - 1;
 const results = [];
 let token = '';
 // Dọn dữ liệu tài khoản ngân hàng kiểm thử (khối finally).
@@ -388,6 +389,16 @@ try {
   await call('kho xem tồn kho', 'GET', '/admin/inventory');
   await call('kho nhập kho', 'POST', '/admin/inventory', { productId, kind: 'import', qty: 5, note: 'smoke kho' });
   await call('kho xem đơn hàng', 'GET', '/admin/orders');
+  {
+    // Thông báo: kho chỉ thấy thông báo của phân hệ mình được xem (đơn hàng), không thấy khách hàng mới / báo giá.
+    const kn = await call('kho xem thông báo', 'GET', '/admin/notifications');
+    const kTypes = new Set((kn.items || []).map((n) => n.module));
+    check('thông báo: kho thấy đơn hàng mới ' + orderCode, (kn.items || []).some((n) => n.type === 'order.new' && n.title.includes(orderCode)), JSON.stringify(kn).slice(0, 160));
+    check('thông báo: kho KHÔNG thấy phân hệ không có quyền (khách hàng, báo giá, công nợ)', !kTypes.has('khach-hang') && !kTypes.has('bao-gia') && !kTypes.has('cong-no'), [...kTypes].join(','));
+    await call('kho đánh dấu đã xem thông báo', 'POST', '/admin/notifications/seen', {});
+    const kn2 = await call('kho xem lại thông báo', 'GET', '/admin/notifications');
+    check('thông báo: sau khi đánh dấu đã xem → 0 chưa đọc', kn2.unread === 0, String(kn2.unread));
+  }
   await call('kho đổi trạng thái đơn → 403', 'PATCH', '/admin/orders/' + orderCode, { status: 'completed' }, { expect: [403] });
   await call('kho xác nhận thanh toán → 403', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid' }, { expect: [403] });
   await call('kho xem nhân viên → 403', 'GET', '/admin/staff', undefined, { expect: [403] });
@@ -395,6 +406,17 @@ try {
   await call('kho sửa banner → 403', 'POST', '/admin/banners', { placement: 'side', title: 'x' }, { expect: [403] });
 
   token = adminToken;
+  {
+    const an = await call('admin xem thông báo', 'GET', '/admin/notifications');
+    const items = an.items || [];
+    check('thông báo: admin thấy khách đăng ký, đơn hàng, đánh giá', ['customer.new', 'order.new', 'review.new'].every((t) => items.some((n) => n.type === t)), items.map((n) => n.type).join(','));
+    check('thông báo: đặt lại cùng idempotencyKey không tạo thông báo trùng', items.filter((n) => n.type === 'order.new' && n.title.includes(orderCode)).length === 1);
+    check('thông báo: có số chưa đọc', an.unread > 0, String(an.unread));
+    const since = await call('admin hỏi thông báo mới theo mốc', 'GET', '/admin/notifications?after=' + (Math.floor(Date.now() / 1000) + 3600));
+    check('thông báo: hỏi theo mốc tương lai → rỗng', (since.items || []).length === 0);
+    const anon = await fetch(BASE + '/api/admin/notifications');
+    check('thông báo: chưa đăng nhập → 401', anon.status === 401, String(anon.status));
+  }
   const denied = await call('admin xem nhật ký bị từ chối', 'GET', '/admin/audit?denied=1&q=' + encodeURIComponent(staffEmail));
   check('nhật ký ghi thao tác bị từ chối của kho', (denied.logs || []).length >= 3, JSON.stringify(denied).slice(0, 140));
   const okLogs = await call('admin xem nhật ký', 'GET', '/admin/audit?q=' + encodeURIComponent(staffEmail));
@@ -1269,6 +1291,8 @@ try {
     await sql`DELETE FROM agents WHERE name IN ('Đại lý Smoke', 'Đại lý Smoke Web')`;
     await sql`DELETE FROM marketing_campaigns WHERE name = ${'Smoke ' + run}`;
     await sql`DELETE FROM reconciliations WHERE note = 'smoke'`;
+    if (!process.env.SMOKE_KEEP_NOTIF) await sql`DELETE FROM admin_notifications WHERE created_at >= ${runStartSec}`.catch(() => {});
+    if (ids.length) await sql`DELETE FROM admin_notification_state WHERE user_id IN ${sql(ids)}`.catch(() => {});
     if (ids.length) await sql`DELETE FROM app_users WHERE id IN ${sql(ids)}`;
     await sql`DELETE FROM _rate_limits WHERE key LIKE ${'%smoke-%'}`;
     if (/localhost|127\.0\.0\.1/.test(BASE)) await sql`DELETE FROM _rate_limits WHERE key LIKE 'login-ip:%' OR key LIKE 'signup:%'`;

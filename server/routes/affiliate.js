@@ -1,5 +1,6 @@
 import { PRODUCTS_WITH_FLASH } from '../lib/flash.js';
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
+import { notify } from '../lib/notify.js';
 import { requireUser, makeRefCode } from '../lib/auth.js';
 
 const CLICK_TTL = 180 * 24 * 60 * 60;
@@ -38,6 +39,11 @@ async function join(request, env) {
   await env.DB.prepare(
     'UPDATE app_users SET is_affiliate = 1, ref_code = ?, tier = ?, commission_rate = ?, social = ? WHERE id = ?',
   ).bind(refCode, tier, rate, social || null, user.id).run();
+  await notify(env, {
+    type: 'affiliate.new', module: 'dai-ly', ref: refCode, link: '/admin/dai-ly',
+    title: (tier === 'koc' ? 'KOC' : 'Cộng tác viên') + ' mới đăng ký · mã ' + refCode,
+    body: [user.name, social].filter(Boolean).join(' · '),
+  });
 
   return json({ ok: true, refCode, tier, commissionRate: rate });
 }

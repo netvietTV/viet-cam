@@ -5,6 +5,7 @@
 // Gửi hồ sơ KHÔNG cấp quyền gì: quyền chỉ có khi Việt Cam duyệt (server/routes/admin/partners.js).
 
 import { json, bad, checkRateLimit } from '../lib/http.js';
+import { notify } from '../lib/notify.js';
 import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { PARTNER_TYPES, applicationCode, formatApplication, parseApplication } from '../lib/partners.js';
@@ -59,6 +60,11 @@ async function submit(request, env, user) {
       ).bind(id, code, user.id, v.requestedType, v.legalName, v.storeName, v.representative, v.phone, v.email,
         v.businessAddress, v.province, v.taxCode, v.businessArea, v.demand, v.monthlyKg, v.note, now, now).run();
       const row = await env.DB.prepare('SELECT * FROM partner_applications WHERE id = ?').bind(id).first();
+      await notify(env, {
+        type: 'partner.new', module: 'doi-tac', ref: code, link: '/admin/doi-tac',
+        title: 'Hồ sơ đăng ký ' + (TYPE_LABELS[v.requestedType] || 'đối tác').toLowerCase() + ' mới ' + code,
+        body: [v.storeName || v.legalName, v.province].filter(Boolean).join(' · '),
+      });
       return json({ application: formatApplication(row) }, 201);
     } catch (error) {
       const message = String((error && error.message) || error);
