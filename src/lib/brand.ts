@@ -15,10 +15,13 @@ export const LOGO_RATIO = { width: 1024, height: 1024 } as const;
 
 export const BRAND = BRAND_DATA as {
   readonly name: string; readonly wordmark: string; readonly tagline: string; readonly slogan: string;
-  readonly hotline: string; readonly email: string; readonly officeLabel: string; readonly address: string;
+  readonly hotline: string; readonly email: string; readonly zalo: string; readonly officeLabel: string; readonly address: string;
   readonly addressLines: readonly string[]; readonly workHours: string; readonly taxId: string;
   readonly companyLabel: string; readonly companyAddress: string; readonly companyAddressLines: readonly string[];
 };
 
 /** Số hotline dạng bấm gọi được (tel:). */
 export const HOTLINE_HREF = 'tel:' + BRAND.hotline.replace(/\s/g, '');
+
+/** Link mở chat Zalo (rỗng nếu chưa cấu hình số Zalo). */
+export const ZALO_HREF = BRAND.zalo ? 'https://zalo.me/' + BRAND.zalo.replace(/\D/g, '') : '';

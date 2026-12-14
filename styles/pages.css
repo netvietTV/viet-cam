@@ -1010,7 +1010,7 @@ table.tbl tr:last-child td { border-bottom: 0; }
   .pd-buybar-add { width: 46px; padding: 0; justify-content: center; }
   .pd-buybar-buy { padding: 0 18px; font-weight: 700; white-space: nowrap; }
   /* Nút bảo hiểm nổi + chân trang nhường chỗ cho thanh mua */
-  body.has-buybar .ins-fab { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body.has-buybar .fab-dock { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   body.has-buybar .site-footer { padding-bottom: 72px; }
 }
 @media print { .pd-buybar { display: none !important; } }

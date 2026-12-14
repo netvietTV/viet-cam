@@ -11,6 +11,8 @@ export const BRAND_DATA = {
   // Thông tin doanh nghiệp chính thức do chủ thương hiệu cung cấp.
   hotline: '0333 992 369',
   email: 'vietcam.office@gmail.com',
+  /** Số Zalo nhận chat (chủ doanh nghiệp xác nhận: dùng chính số hotline). Để trống = ẩn nút Zalo. */
+  zalo: '0333992369',
   /** Nhãn loại địa điểm — dùng chung cho footer, trang liên hệ, hoá đơn. */
   officeLabel: 'Văn phòng đại diện',
   /** Địa chỉ đầy đủ, một dòng (dùng cho footer, hoá đơn, structured data). */

@@ -4,7 +4,7 @@
 import { Header } from '../components/header.tsx';
 import { Footer } from '../components/footer.tsx';
 import { Toasts } from '../components/toasts.tsx';
-import { InsuranceFab } from '../components/insurance-fab.tsx';
+import { FloatingDock } from '../components/floating-dock.tsx';
 import { LoadingRow } from '../components/loading-row.tsx';
 import { ErrorBoundary } from '../components/error-boundary.tsx';
 import { RouteView } from './routes.tsx';
@@ -72,7 +72,7 @@ export function RootLayout() {
         )}
       </main>
       {standalone ? null : <Footer />}
-      {booted ? <InsuranceFab path={route.path} /> : null}
+      {booted ? <FloatingDock path={route.path} /> : null}
       <Toasts />
     </>
   );

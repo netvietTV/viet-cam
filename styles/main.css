@@ -756,3 +756,31 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 .dp-compact { width: 168px; }
 
 @media (max-width: 480px) { .dtp { grid-template-columns: minmax(0, 1fr) 104px; } }
+
+/* ===== Cụm nút nổi: Zalo, gọi hotline, bảo hiểm (components/floating-dock.tsx) ===== */
+.fab-dock { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+.fab-dock > * { pointer-events: auto; }
+.fab-dock .ins-fab { position: relative; right: auto; bottom: auto; }
+.fab-dock .ins-fab-card { position: absolute; right: 0; bottom: calc(100% + 12px); }
+.fab-contacts { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-right: 6px; }
+.fab-c { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; color: #fff; text-decoration: none;
+  box-shadow: 0 8px 20px rgba(23, 32, 47, 0.22), 0 0 0 3px #fff; transition: transform .18s ease, box-shadow .18s ease; }
+.fab-c:hover { transform: translateY(-2px) scale(1.04); }
+.fab-c:focus-visible { outline: 3px solid var(--gold-300); outline-offset: 3px; }
+.fab-zalo { background: #0068ff; }
+.fab-zalo::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: rgba(0, 104, 255, 0.18); z-index: -1; animation: fab-ring 2.4s ease-out infinite; }
+.fab-call { background: linear-gradient(135deg, #16a34a, #0d7a35); }
+.fab-call svg { animation: fab-shake 2.6s ease-in-out infinite; transform-origin: 50% 50%; }
+.fab-call::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: rgba(22, 163, 74, 0.18); z-index: -1; animation: fab-ring 2.4s ease-out .8s infinite; }
+.fab-tip { position: absolute; right: calc(100% + 12px); top: 50%; transform: translate(6px, -50%); white-space: nowrap; padding: 6px 12px; border-radius: 999px;
+  background: var(--navy); color: #fff; font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .16s ease, transform .16s ease; }
+.fab-c:hover .fab-tip, .fab-c:focus-visible .fab-tip { opacity: 1; transform: translate(0, -50%); }
+@keyframes fab-ring { 0% { transform: scale(.85); opacity: 1; } 75% { transform: scale(1.35); opacity: 0; } 100% { opacity: 0; } }
+@keyframes fab-shake { 0%, 70%, 100% { transform: rotate(0); } 74% { transform: rotate(-14deg); } 78% { transform: rotate(14deg); } 82% { transform: rotate(-10deg); } 86% { transform: rotate(10deg); } 90% { transform: rotate(0); } }
+@media (max-width: 640px) {
+  .fab-dock { right: 12px; bottom: 12px; gap: 10px; }
+  .fab-contacts { margin-right: 4px; gap: 10px; }
+  .fab-c { width: 48px; height: 48px; }
+  .fab-tip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fab-zalo::before, .fab-call::before, .fab-call svg { animation: none; } }

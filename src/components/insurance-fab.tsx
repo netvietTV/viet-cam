@@ -15,6 +15,7 @@ interface FabBenefit {
 interface FabProgram {
   durationDays: number;
   minBagKg: number;
+  benefitMode?: 'all' | 'choose';
   benefits: FabBenefit[];
 }
 
@@ -99,7 +100,7 @@ export function InsuranceFab({ path }: { path: string }) {
           <ul className="ins-fab-list">
             {program.benefits.map((benefit, index) => (
               <li key={benefit.title + index}>
-                {index > 0 ? <em>hoặc</em> : null}
+                {index > 0 ? <em>{program.benefitMode === 'choose' ? 'hoặc' : 'và'}</em> : null}
                 <span>
                   <Icon name="shield-check" size={16} /> {benefit.title}
                 </span>
