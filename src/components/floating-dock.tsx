@@ -1,5 +1,5 @@
-// Cụm nút nổi góc phải dưới mọi trang cửa hàng: chat Zalo, gọi hotline và nút "Mua gạo tặng bảo hiểm".
-// Xếp dọc trong một khối cố định để các nút không chồng nhau khi một nút bị ẩn.
+// Nút nổi trên mọi trang cửa hàng: góc phải dưới là chat Zalo + gọi hotline;
+// góc trái dưới là nút "Mua gạo tặng bảo hiểm".
 
 import { Icon } from './icon.tsx';
 import { InsuranceFab } from './insurance-fab.tsx';
@@ -15,6 +15,7 @@ function ZaloMark() {
 
 export function FloatingDock({ path }: { path: string }) {
   return (
+    <>
     <div className="fab-dock">
       <div className="fab-contacts">
         {ZALO_HREF ? (
@@ -28,7 +29,9 @@ export function FloatingDock({ path }: { path: string }) {
           <span className="fab-tip">Gọi {BRAND.hotline}</span>
         </a>
       </div>
-      <InsuranceFab path={path} />
     </div>
+    {/* Nút bảo hiểm nằm góc trái dưới, tách khỏi cụm liên hệ bên phải */}
+    <InsuranceFab path={path} />
+    </>
   );
 }
