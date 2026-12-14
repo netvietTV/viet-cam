@@ -553,10 +553,11 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 }
 
 /* ===== Nút nổi "Mua gạo tặng bảo hiểm" (components/insurance-fab.tsx) ===== */
-.toast-wrap { bottom: 160px; }
-.ins-fab { position: fixed; left: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.toast-wrap { bottom: 236px; }
+/* Nằm cuối cụm .fab-dock (góc phải): biểu tượng ở mép phải để thẳng hàng với Zalo/Gọi */
+.ins-fab { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
 .ins-fab-btn {
-  display: flex; align-items: center; gap: 10px; padding: 6px 18px 6px 6px; border: 0; border-radius: 999px;
+  display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; padding: 6px 6px 6px 18px; border: 0; border-radius: 999px;
   background: linear-gradient(135deg, var(--brand) 0%, var(--brand-700) 100%); color: #fff;
   box-shadow: 0 10px 26px rgba(158, 19, 14, 0.38), 0 0 0 3px rgba(255, 255, 255, 0.9);
   transition: transform .18s ease, box-shadow .18s ease;
@@ -573,13 +574,13 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
   position: absolute; top: -5px; right: -7px; padding: 1px 5px; border-radius: 6px; font-style: normal;
   font-size: 10px; font-weight: 900; letter-spacing: .04em; background: var(--gold-300); color: var(--navy); box-shadow: 0 2px 6px rgba(0,0,0,.25);
 }
-.ins-fab-label { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
+.ins-fab-label { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
 .ins-fab-label small { font-size: 11px; font-weight: 600; opacity: .9; }
 .ins-fab-label b { font-size: 16px; font-weight: 800; letter-spacing: .01em; }
 @keyframes ins-fab-pulse { 0% { transform: scale(1); opacity: .9; } 70% { transform: scale(1.45); opacity: 0; } 100% { opacity: 0; } }
 
 .ins-fab-card {
-  position: relative; width: 320px; max-width: calc(100vw - 36px); padding: 18px 16px 16px; border-radius: 20px;
+  position: absolute; right: 0; bottom: calc(100% + 14px); z-index: 2; width: 320px; max-width: calc(100vw - 36px); padding: 18px 16px 16px; border-radius: 20px;
   background: #fff; color: var(--ink); box-shadow: var(--shadow-lg); overflow: hidden;
   animation: ins-fab-in .18s ease-out;
 }
@@ -604,11 +605,11 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 .ins-fab-card .btn { display: flex; justify-content: center; align-items: center; gap: 6px; width: 100%; text-decoration: none; }
 
 @media (max-width: 640px) {
-  .ins-fab { left: 12px; bottom: 12px; }
+  .ins-fab-card { max-width: calc(100vw - 24px); }
   .ins-fab-btn { padding: 5px; }
   .ins-fab-label { display: none; }
   .ins-fab-ico { width: 50px; height: 50px; }
-  .toast-wrap { bottom: 132px; }
+  .toast-wrap { bottom: 204px; }
 }
 @media (prefers-reduced-motion: reduce) { .ins-fab-ico::after, .ins-fab-card { animation: none; } }
 @media print { .ins-fab { display: none !important; } }
@@ -758,9 +759,10 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 @media (max-width: 480px) { .dtp { grid-template-columns: minmax(0, 1fr) 104px; } }
 
 /* ===== Cụm nút nổi: Zalo, gọi hotline, bảo hiểm (components/floating-dock.tsx) ===== */
-.fab-dock { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+.fab-dock { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 16px; pointer-events: none; }
 .fab-dock > * { pointer-events: auto; }
-.fab-contacts { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-right: 6px; }
+/* margin-right: tâm nút tròn trùng tâm biểu tượng bảo hiểm (cách mép phải 30px) */
+.fab-contacts { display: flex; flex-direction: column; align-items: center; gap: 16px; margin-right: 3px; }
 .fab-c { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; color: #fff; text-decoration: none;
   box-shadow: 0 8px 20px rgba(23, 32, 47, 0.22), 0 0 0 3px #fff; transition: transform .18s ease, box-shadow .18s ease; }
 .fab-c:hover { transform: translateY(-2px) scale(1.04); }
@@ -776,8 +778,8 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 @keyframes fab-ring { 0% { transform: scale(.85); opacity: 1; } 75% { transform: scale(1.35); opacity: 0; } 100% { opacity: 0; } }
 @keyframes fab-shake { 0%, 70%, 100% { transform: rotate(0); } 74% { transform: rotate(-14deg); } 78% { transform: rotate(14deg); } 82% { transform: rotate(-10deg); } 86% { transform: rotate(10deg); } 90% { transform: rotate(0); } }
 @media (max-width: 640px) {
-  .fab-dock { right: 12px; bottom: 12px; gap: 10px; }
-  .fab-contacts { margin-right: 4px; gap: 10px; }
+  .fab-dock { right: 12px; bottom: 12px; gap: 14px; }
+  .fab-contacts { margin-right: 6px; gap: 14px; }
   .fab-c { width: 48px; height: 48px; }
   .fab-tip { display: none; }
 }
