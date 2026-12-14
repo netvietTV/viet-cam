@@ -445,10 +445,18 @@ function infoBodyHtml(slug, page) {
   const B = BRAND_DATA;
   let html = '';
   if (slug === 've-chung-toi') {
-    html += h2('Hạt Ngọc Gia Đình Việt') + page.story.map(p).join('');
-    html += h2('Gạo của chúng tôi') + '<ul>' + ABOUT_PRODUCTS.map((x) => '<li><a href="' + x.href + '">' + escapeHtml(x.name + ' — ' + x.spec) + '</a>: ' + escapeHtml(x.text) + '</li>').join('') + '</ul>';
+    html += h2(page.storyTitle) + page.story.map(p).join('');
+    html += h2(page.ecosystem.title) + p(page.ecosystem.intro) + '<ol>' + page.ecosystem.steps.map((x) => '<li>' + escapeHtml(x.text) + '</li>').join('') + '</ol>' + p(page.ecosystem.goal);
+    html += h2('5 lớp bảo vệ của Việt Cam') + '<ol>' + page.layers.items.map((x) => '<li>' + escapeHtml(x.title + ': ' + x.text) + '</li>').join('') + '</ol>' + p(page.layers.note);
+    html += h2(page.partner.title) + p(page.partner.intro) + page.partner.sides.map((x) => '<h3>' + escapeHtml(x.name) + '</h3>' + list(x.items)).join('') + p(page.partner.closing);
+    html += h2('Sản phẩm gạo Việt Cam') + p(page.productLines.intro) + '<ul>' + ABOUT_PRODUCTS.map((x) => '<li><a href="' + x.href + '">' + escapeHtml(x.name + ' — ' + x.spec) + '</a>: ' + escapeHtml(x.text) + '</li>').join('') + '</ul>';
+    html += list(page.productLines.lines) + p(page.productLines.packs + ' ' + page.productLines.note);
+    html += h2(page.trace.title + ' (' + page.trace.status.toLowerCase() + ')') + p(page.trace.intro) + list(page.trace.fields);
+    html += h2(page.program.title) + p(page.program.intro) + list(page.program.points) + '<p><a href="/bao-hiem">Xem chương trình đang áp dụng</a></p>';
+    html += h2('Tầm nhìn') + p(page.vision) + h2('Sứ mệnh') + p(page.mission) + h2('Giá trị cốt lõi') + list(page.coreValues);
     html += h2('Vì sao chọn Việt Cam?') + list(page.values.map((v) => v.title + ': ' + v.text));
-    html += h2('Thông tin doanh nghiệp') + list([B.companyLabel + ': ' + B.companyAddress, 'Mã số thuế: ' + B.taxId, B.officeLabel + ': ' + B.address, 'Hotline: ' + B.hotline, 'Email: ' + B.email]);
+    html += h2(page.message.title) + page.message.lines.map(p).join('');
+    html += h2('Thông tin doanh nghiệp') + list(['Tên doanh nghiệp: ' + page.legalName, B.companyLabel + ': ' + B.companyAddress, 'Mã số thuế: ' + B.taxId, B.officeLabel + ': ' + B.address, 'Hotline: ' + B.hotline, 'Email: ' + B.email]);
   } else if (slug === 'chuong-trinh-bao-hiem') {
     html += p(page.planNote) + list(page.plans.map((x) => x.name + ': ' + x.amount));
     html += h2('Cách nhận quyền lợi') + '<ol>' + page.steps.map((x) => '<li>' + escapeHtml(x.title + ' — ' + x.text) + '</li>').join('') + '</ol>';

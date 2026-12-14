@@ -8,7 +8,7 @@ import { useLoad } from '../hooks/use-load.ts';
 import { fetchHome, fetchNavInfo, fetchProducts } from '../services/catalog.ts';
 import { fetchPosts } from '../services/posts.ts';
 import { api } from '../lib/api.ts';
-import { InsuranceBand, NewsStrip, PartnerBand, ProductShowcase, TrustDocs, shortVnd } from './home-sections.tsx';
+import { InsuranceBand, NewsStrip, PartnerBand, ProductShowcase, TrustDocs, ProtectionLayers, shortVnd } from './home-sections.tsx';
 import type { HomeProgram } from './home-sections.tsx';
 import { FLASH_TICK_MS, TRUST_ITEMS } from '../constants/home-content.ts';
 import { CategoryIcon, RiceIcon } from '../components/rice-icons.tsx';
@@ -234,6 +234,8 @@ export default function HomePage() {
       <ProductShowcase products={data.products.length ? data.products : home.bestsellers || []} categories={data.navCategories} />
 
       <InsuranceBand program={program} />
+
+      <ProtectionLayers />
 
       <TrustDocs />
 

@@ -103,11 +103,18 @@ function Steps({ steps }: { steps: { title: string; text: string }[] }) {
 
 // ------------------------------------------------------------------ từng trang
 function About({ page }: { page: AnyPage }) {
+  const eco = page.ecosystem;
+  const layers = page.layers;
+  const partner = page.partner;
+  const lines = page.productLines;
+  const trace = page.trace;
+  const program = page.program;
   return (
     <>
       <section className="ip-story">
         <div className="ip-story-text">
-          <h2>Hạt Ngọc Gia Đình Việt</h2>
+          <span className="ab-kicker">Việt Cam 360</span>
+          <h2>{page.storyTitle}</h2>
           {page.story.map((p: string) => <p key={p}>{p}</p>)}
         </div>
         <div className="ip-story-bags" aria-hidden="true">
@@ -117,8 +124,63 @@ function About({ page }: { page: AnyPage }) {
         </div>
       </section>
 
-      <section>
-        <h2 className="ip-h2">Gạo của chúng tôi</h2>
+      <section id="he-sinh-thai" className="ab-eco">
+        <h2 className="ip-h2">{eco.title}</h2>
+        <p className="ab-sub">{eco.intro}</p>
+        <ol className="ab-chain">
+          {eco.steps.map((st: AnyPage, i: number) => (
+            <li key={st.title}>
+              <span className="ab-num">{i + 1}</span>
+              <RiceIcon name={st.icon} size={46} />
+              <h3>{st.title}</h3>
+              <p>{st.text}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="ab-goal"><Icon name="circle-check" size={18} /> {eco.goal}</p>
+      </section>
+
+      <section id="5-lop-bao-ve" className="ab-layers">
+        <div className="ab-layers-head">
+          <span className="ab-kicker light">Từ vùng trồng đến người tiêu dùng</span>
+          <h2>5 lớp bảo vệ của Việt Cam</h2>
+        </div>
+        <ol className="ab-layer-list">
+          {layers.items.map((it: AnyPage, i: number) => (
+            <li key={it.title} className={'ab-layer l' + (i + 1)}>
+              <span className="ab-layer-no">{String(i + 1).padStart(2, '0')}</span>
+              <RiceIcon name={it.icon} size={44} />
+              <div>
+                <h3>{it.title}</h3>
+                <p>{it.text}</p>
+                {it.href ? <a className="ab-layer-link" href={it.href}>Xem chương trình đang áp dụng <Icon name="arrow-right" size={14} /></a> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="ab-layers-note"><Icon name="info" size={16} /> {layers.note}</p>
+      </section>
+
+      <section id="doi-tac-san-xuat" className="ab-partner">
+        <div className="ab-partner-head">
+          <span className="ab-badge">{partner.badge}</span>
+          <h2 className="ip-h2">{partner.title}</h2>
+          <p className="ab-sub">{partner.intro}</p>
+        </div>
+        <div className="ab-sides">
+          {partner.sides.map((side: AnyPage, i: number) => (
+            <div key={side.name} className={'ab-side' + (i === 0 ? ' vc' : '')}>
+              <h3>{side.name}</h3>
+              <ul>{side.items.map((t: string) => <li key={t}><Icon name="check" size={16} /> {t}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+        <p className="ab-closing">{partner.closing}</p>
+      </section>
+
+      <section id="san-pham">
+        <h2 className="ip-h2">Sản phẩm gạo Việt Cam</h2>
+        <p className="ab-sub">{lines.intro}</p>
         <div className="ip-products">
           {ABOUT_PRODUCTS.map((p: AnyPage) => (
             <a key={p.href} href={p.href} className="ip-product">
@@ -131,6 +193,51 @@ function About({ page }: { page: AnyPage }) {
               </div>
             </a>
           ))}
+        </div>
+        <div className="ab-lines">
+          <h3>Danh mục sản phẩm</h3>
+          <ul>{lines.lines.map((t: string) => <li key={t}><RiceIcon name="sack" size={20} /> {t}</li>)}</ul>
+          <p><b>{lines.packs}</b> {lines.note}</p>
+        </div>
+      </section>
+
+      <section id="truy-xuat-nguon-goc" className="ab-trace">
+        <div className="ab-trace-text">
+          <h2 className="ip-h2">{trace.title} <span className="ab-status">{trace.status}</span></h2>
+          <p className="ab-sub">{trace.intro}</p>
+          <ul className="ab-fields">{trace.fields.map((t: string) => <li key={t}><Icon name="check" size={15} /> {t}</li>)}</ul>
+        </div>
+        <div className="ab-trace-art" aria-hidden="true"><Icon name="scan-qr-code" size={96} /></div>
+      </section>
+
+      <section className="ip-split">
+        <a className="ip-promo ip-promo-red" href="/bao-hiem">
+          <RiceIcon name="shield" size={56} />
+          <div>
+            <h2>{program.title}</h2>
+            <p>{program.intro}</p>
+            <ul className="ab-points">{program.points.map((t: string) => <li key={t}>{t}</li>)}</ul>
+            <span className="ip-more">Xem chương trình đang áp dụng <Icon name="arrow-right" size={14} /></span>
+          </div>
+        </a>
+        <a className="ip-promo" href="/affiliate">
+          <RiceIcon name="invest" size={56} />
+          <div>
+            <h2>Chương trình KOC & Cộng tác viên</h2>
+            <p>{page.koc}</p>
+            <span className="ip-more">Tìm hiểu thêm <Icon name="arrow-right" size={14} /></span>
+          </div>
+        </a>
+      </section>
+
+      <section className="ab-vision">
+        <div className="ab-vm">
+          <div><span className="ab-kicker">Tầm nhìn</span><p>{page.vision}</p></div>
+          <div><span className="ab-kicker">Sứ mệnh</span><p>{page.mission}</p></div>
+        </div>
+        <div className="ab-core">
+          <span className="ab-kicker">Giá trị cốt lõi</span>
+          <ul>{page.coreValues.map((t: string) => <li key={t}>{t}</li>)}</ul>
         </div>
       </section>
 
@@ -147,28 +254,15 @@ function About({ page }: { page: AnyPage }) {
         </div>
       </section>
 
-      <section className="ip-split">
-        <a className="ip-promo ip-promo-red" href="/bao-hiem">
-          <RiceIcon name="shield" size={56} />
-          <div>
-            <h2>Mua gạo – nhận quyền lợi bảo hiểm</h2>
-            <p>Túi 2kg hoặc 5kg · hiệu lực 01 tháng · MIC 30 triệu và Bảo Minh 80 triệu.</p>
-            <span className="ip-more">Xem chương trình <Icon name="arrow-right" size={14} /></span>
-          </div>
-        </a>
-        <a className="ip-promo" href="/affiliate">
-          <RiceIcon name="invest" size={56} />
-          <div>
-            <h2>Chương trình KOC & Cộng tác viên</h2>
-            <p>{page.koc}</p>
-            <span className="ip-more">Tìm hiểu thêm <Icon name="arrow-right" size={14} /></span>
-          </div>
-        </a>
+      <section className="ab-message">
+        <h2>{page.message.title}</h2>
+        {page.message.lines.map((t: string) => <p key={t}>{t}</p>)}
       </section>
 
       <section className="ip-company">
         <h2 className="ip-h2">Thông tin doanh nghiệp</h2>
         <dl>
+          <div className="wide"><dt>Tên doanh nghiệp</dt><dd>{page.legalName}</dd></div>
           <div><dt>{BRAND.companyLabel}</dt><dd>{BRAND.companyAddress}</dd></div>
           <div><dt>Mã số thuế</dt><dd>{BRAND.taxId}</dd></div>
           <div><dt>{BRAND.officeLabel}</dt><dd>{BRAND.address}</dd></div>
@@ -552,6 +646,17 @@ export default function InfoPage({ params }: PageProps) {
 
   React.useEffect(() => {
     setSeo({ title: page.seoTitle, description: page.description, image: page.image, path: infoPath(slug) });
+  }, [slug]);
+
+  // Link có #mục (vd. /gioi-thieu#5-lop-bao-ve, /chung-nhan#kiem-nghiem): cuộn tới mục sau khi trang dựng xong.
+  React.useEffect(() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id || id.startsWith('/')) return;
+    const t = window.setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+    }, 80);
+    return () => window.clearTimeout(t);
   }, [slug]);
 
   return (

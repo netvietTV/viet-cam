@@ -2,6 +2,7 @@
 // hoặc từ giấy tờ thật đã đăng ở trang Chứng nhận (INFO_PAGES['chung-nhan']) — không tự đặt số liệu.
 
 import { Icon } from '../components/icon.tsx';
+import { RiceIcon } from '../components/rice-icons.tsx';
 import { ProductGrid } from '../components/product-card.tsx';
 import { EmptyState } from '../components/empty-state.tsx';
 import { INFO_PAGES, certImage, viDate } from '../constants/info-content.js';
@@ -116,6 +117,34 @@ type CertDoc = { id: string; title: string; issuer: string; date: string; pages:
 type CertGroup = { id: string; title: string; docs: CertDoc[] };
 
 /** Ba bằng chứng đã đăng nguyên bản ở trang Chứng nhận: vùng trồng, kiểm nghiệm, đối tác. */
+/** Trang chủ: tóm tắt 5 lớp bảo vệ (nội dung dùng chung với trang Giới thiệu). */
+export function ProtectionLayers() {
+  const layers = INFO_PAGES['ve-chung-toi'].layers;
+  return (
+    <section className="section hm-layers">
+      <div className="container">
+        <div className="hm-layers-box">
+          <div className="hm-layers-head">
+            <span className="hm-kicker">Việt Cam 360 · Gạo ngon mỗi nhà</span>
+            <h2>5 lớp bảo vệ – từ vùng trồng đến người tiêu dùng</h2>
+            <p>Chất lượng trong từng hạt gạo – An tâm trong mỗi bữa cơm.</p>
+            <a className="btn" href="/gioi-thieu#5-lop-bao-ve">Tìm hiểu hệ sinh thái Việt Cam <Icon name="arrow-right" size={16} /></a>
+          </div>
+          <ol className="hm-layers-list">
+            {layers.items.map((it: any, i: number) => (
+              <li key={it.title}>
+                <span>{String(i + 1).padStart(2, '0')}</span>
+                <RiceIcon name={it.icon} size={34} />
+                <b>{it.title}</b>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function TrustDocs() {
   const groups: CertGroup[] = ((INFO_PAGES as any)['chung-nhan'] || {}).groups || [];
   const byId = (id: string) => groups.find((g) => g.id === id);
