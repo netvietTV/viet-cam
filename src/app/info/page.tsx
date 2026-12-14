@@ -167,6 +167,14 @@ function About({ page }: { page: AnyPage }) {
           <h2 className="ip-h2">{partner.title}</h2>
           <p className="ab-sub">{partner.intro}</p>
         </div>
+        <dl className="ab-facts">
+          {partner.facts.map((x: AnyPage) => (
+            <div key={x.label}>
+              <dt>{x.label}</dt>
+              <dd>{x.value}{x.href ? <> · <a href={x.href} {...(x.href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}>{x.cta}</a></> : null}</dd>
+            </div>
+          ))}
+        </dl>
         <div className="ab-sides">
           {partner.sides.map((side: AnyPage, i: number) => (
             <div key={side.name} className={'ab-side' + (i === 0 ? ' vc' : '')}>
@@ -198,6 +206,21 @@ function About({ page }: { page: AnyPage }) {
           <h3>Danh mục sản phẩm</h3>
           <ul>{lines.lines.map((t: string) => <li key={t}><RiceIcon name="sack" size={20} /> {t}</li>)}</ul>
           <p><b>{lines.packs}</b> {lines.note}</p>
+        </div>
+        <div className="ab-factory">
+          <h3>{lines.factory.title}</h3>
+          <p>{lines.factory.intro}</p>
+          <div className="ab-table-wrap">
+            <table>
+              <thead><tr><th>Dòng gạo</th><th>Tỉ lệ tấm</th><th>Độ ẩm</th><th>Chiều dài hạt</th></tr></thead>
+              <tbody>
+                {lines.factory.rows.map((r: string[], i: number) => (
+                  <tr key={i}>{r.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{c}</td>))}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <small>Nguồn: <a href={lines.factory.source} target="_blank" rel="noopener">congthanhuthanh.com</a></small>
         </div>
       </section>
 

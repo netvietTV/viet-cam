@@ -1832,3 +1832,30 @@ button.cr-file-name:hover { text-decoration: underline; }
   .hm-layers-list { grid-template-columns: repeat(2, 1fr); }
   .hm-layers-list li:last-child { grid-column: 1 / -1; }
 }
+
+/* Giới thiệu: thông tin nhà máy đối tác + bảng dòng gạo */
+.ab-facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; margin: 0 0 16px; background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.ab-facts > div { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.ab-facts > div:nth-child(odd) { border-right: 1px solid var(--line); }
+.ab-facts > div:first-child { grid-column: 1 / -1; border-right: 0; background: #fffaf0; }
+.ab-facts > div:first-child dd { font-size: 16px; font-weight: 800; color: #0f2b4c; }
+.ab-facts > div:nth-child(n+2):nth-child(even) { border-right: 1px solid var(--line); }
+.ab-facts > div:nth-child(n+2):nth-child(odd) { border-right: 0; }
+.ab-facts dt { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+.ab-facts dd { margin: 0; font-size: 14.5px; line-height: 1.55; }
+.ab-facts a { color: var(--blue); font-weight: 700; }
+.ab-factory { margin-top: 18px; padding: 20px 22px; border-radius: 16px; background: #fff; border: 1px solid var(--line); }
+.ab-factory h3 { margin: 0 0 6px; font-size: 16.5px; }
+.ab-factory > p { margin: 0 0 12px; font-size: 14px; color: #4a5565; line-height: 1.6; }
+.ab-table-wrap { overflow-x: auto; }
+.ab-factory table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
+.ab-factory th, .ab-factory td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.ab-factory thead th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: #f7f9fc; }
+.ab-factory tbody th { font-weight: 700; }
+.ab-factory small { display: block; margin-top: 10px; color: var(--muted); }
+.ab-factory small a { color: var(--blue); }
+@media (max-width: 640px) {
+  .ab-facts { grid-template-columns: 1fr; }
+  .ab-facts > div, .ab-facts > div:nth-child(n+2):nth-child(even) { border-right: 0; }
+  .ab-factory { padding: 16px 14px; }
+}
