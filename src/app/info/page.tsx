@@ -35,6 +35,13 @@ function InfoHero({ page, slug }: { page: AnyPage; slug: string }) {
         <span className="ip-kicker">{page.kicker}</span>
         <h1>{page.title}</h1>
         <p className="ip-lead">{page.lead}</p>
+        {slug === 've-chung-toi' ? (
+          <div className="ab-hero-ctas">
+            <a className="btn" href={HOTLINE_HREF}><Icon name="phone" size={16} /> Gọi {BRAND.hotline}</a>
+            <a className="btn ab-btn-light" href="/yeu-cau-bao-gia"><Icon name="file-text" size={16} /> Yêu cầu báo giá</a>
+            <a className="btn ab-btn-glass" href="/lien-he"><Icon name="mail" size={16} /> Liên hệ Việt Cam</a>
+          </div>
+        ) : null}
       </div>
     </header>
   );
@@ -82,8 +89,30 @@ function HelpBand() {
         <a className="btn btn-ghost" href={'mailto:' + BRAND.email}>
           <Icon name="mail" size={16} /> {BRAND.email}
         </a>
+        <a className="btn btn-ghost" href="/lien-he">
+          <Icon name="map-pin" size={16} /> Địa chỉ &amp; liên hệ
+        </a>
       </div>
     </section>
+  );
+}
+
+/** Dải kêu gọi liên hệ ngắn đặt giữa các khối nội dung. */
+function ContactStrip({ title, text, actions }: { title: string; text: string; actions: { href: string; label: string; icon: string; primary?: boolean }[] }) {
+  return (
+    <div className="ab-cta">
+      <div>
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </div>
+      <div className="ab-cta-actions">
+        {actions.map((a) => (
+          <a key={a.href} className={'btn btn-sm' + (a.primary ? '' : ' btn-ghost')} href={a.href}>
+            <Icon name={a.icon} size={15} /> {a.label}
+          </a>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -184,6 +213,15 @@ function About({ page }: { page: AnyPage }) {
           ))}
         </div>
         <p className="ab-closing">{partner.closing}</p>
+        <ContactStrip
+          title="Cần gạo số lượng lớn hoặc muốn hợp tác phân phối?"
+          text={'Nhà hàng, bếp ăn, cửa hàng, đại lý — Việt Cam hỗ trợ trong giờ làm việc: ' + BRAND.workHours + '.'}
+          actions={[
+            { href: '/yeu-cau-bao-gia', label: 'Yêu cầu báo giá', icon: 'file-text', primary: true },
+            { href: '/dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'store' },
+            { href: HOTLINE_HREF, label: BRAND.hotline, icon: 'phone' },
+          ]}
+        />
       </section>
 
       <section id="san-pham">
@@ -221,6 +259,11 @@ function About({ page }: { page: AnyPage }) {
             </table>
           </div>
           <small>Nguồn: <a href={lines.factory.source} target="_blank" rel="noopener">congthanhuthanh.com</a></small>
+          <div className="ab-factory-cta">
+            <span>Cần một dòng gạo trong bảng, quy cách 50kg hoặc quy cách riêng?</span>
+            <a className="btn btn-sm" href="/yeu-cau-bao-gia"><Icon name="file-text" size={15} /> Gửi yêu cầu báo giá</a>
+            <a className="btn btn-sm btn-ghost" href={HOTLINE_HREF}><Icon name="phone" size={15} /> Gọi tư vấn</a>
+          </div>
         </div>
       </section>
 
@@ -280,6 +323,11 @@ function About({ page }: { page: AnyPage }) {
       <section className="ab-message">
         <h2>{page.message.title}</h2>
         {page.message.lines.map((t: string) => <p key={t}>{t}</p>)}
+        <div className="ab-message-ctas">
+          <a className="btn ab-btn-light" href="/tim-kiem"><Icon name="shopping-bag" size={16} /> Mua gạo ngay</a>
+          <a className="btn ab-btn-glass" href={HOTLINE_HREF}><Icon name="phone" size={16} /> {BRAND.hotline}</a>
+          <a className="btn ab-btn-glass" href={'mailto:' + BRAND.email}><Icon name="mail" size={16} /> Gửi email</a>
+        </div>
       </section>
 
       <section className="ip-company">

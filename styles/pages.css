@@ -1859,3 +1859,22 @@ button.cr-file-name:hover { text-decoration: underline; }
   .ab-facts > div, .ab-facts > div:nth-child(n+2):nth-child(even) { border-right: 0; }
   .ab-factory { padding: 16px 14px; }
 }
+
+/* Giới thiệu: các nút liên hệ */
+.ab-hero-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; max-width: 640px; }
+.ab-btn-light { background: #fff; color: var(--brand); border-color: #fff; }
+.ab-btn-light:hover { background: #fff5f4; }
+.ab-btn-glass { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.ab-btn-glass:hover { background: rgba(255, 255, 255, 0.2); }
+.ab-cta { display: flex; justify-content: space-between; align-items: center; gap: 14px 20px; flex-wrap: wrap; margin-top: 18px; padding: 16px 20px; border-radius: 14px; background: #f1f6fc; border: 1px solid #d5e5f6; }
+.ab-cta strong { display: block; font-size: 15.5px; color: #0f2b4c; }
+.ab-cta span { font-size: 13.5px; color: #4a5565; }
+.ab-cta-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ab-factory-cta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.ab-factory-cta span { flex: 1 1 260px; font-size: 14px; font-weight: 600; color: #0f2b4c; }
+.ab-message-ctas { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+@media (max-width: 640px) {
+  .ab-hero-ctas .btn, .ab-message-ctas .btn { flex: 1 1 100%; justify-content: center; }
+  .ab-cta-actions { width: 100%; }
+  .ab-cta-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
