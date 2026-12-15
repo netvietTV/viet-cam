@@ -662,7 +662,7 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
   const current = TABS.find((t) => t.key === tab) || TABS[0];
 
   return (
-    <div className="container page">
+    <div className="container page acc-page">
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <a href="/">Trang chủ</a> <span>/</span> <a href="/tai-khoan">Tài khoản</a>
         {tab !== 'tong-quan' ? <><span>/</span> <span>{current.label}</span></> : null}

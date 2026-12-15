@@ -1921,3 +1921,7 @@ button.cr-file-name:hover { text-decoration: underline; }
   .ins-reg-body .btn { justify-self: stretch; justify-content: center; }
   .ins-reg-title { justify-content: center; }
 }
+
+/* Trang Tài khoản không có thanh danh mục → chừa khoảng dưới header cho breadcrumb. */
+.acc-page { padding-top: 30px; }
+@media (max-width: 720px) { .acc-page { padding-top: 22px; } }

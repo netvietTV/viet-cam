@@ -187,7 +187,7 @@ function AuthCard({ initialTab, next }: { initialTab: string; next: string }) {
   const [tab, setTab] = React.useState(initialTab === 'signup' ? 'signup' : 'login');
 
   return (
-    <div className="container page">
+    <div className="container page acc-page">
       <div className="auth-shell">
         <div className="card pad" style={{ display: 'grid', gap: 16 }}>
           <div className="center" style={{ display: 'grid', gap: 6, justifyItems: 'center' }}>
