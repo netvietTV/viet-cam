@@ -13,7 +13,7 @@ import { PARTNER_MAX_QTY, partnerUnitPrice, usePartnerPrices } from '../../featu
 import type { PartnerProductPrice } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
+import { useShipping, mainOption } from '../../lib/shipping.ts';
 import { formatDate, initials, navigate, pad2, stars } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { BrandMark } from '../../components/brand-logo.tsx';
@@ -65,6 +65,7 @@ function PartnerPriceBox({ price, qty, groups }: { price: PartnerProductPrice; q
 }
 
 export default function ProductPage({ params }: PageProps) {
+  const shipInfo = useShipping();
   const id = params.id || '';
   const { data, error, loading, reload } = useLoad(() => fetchProduct(id), [id]);
   const session = useStore(subscribeSession, getSession);
@@ -112,7 +113,8 @@ export default function ProductPage({ params }: PageProps) {
   const current = images[Math.min(imageIndex, images.length - 1)] || product.thumb;
   const price = product.finalPrice;
   const off = product.discountPercent;
-  const freeShip = price >= FREE_SHIP_THRESHOLD;
+  const shipMain = mainOption(shipInfo);
+  const freeShip = !!(shipMain && shipMain.freeFrom && price >= shipMain.freeFrom);
   const stock = Number(product.stock) || 0;
   // Đang Flash Sale: không cho chọn quá số suất còn lại / giới hạn mỗi đơn (server cũng kiểm tra lại).
   const flash = product.flash || null;
@@ -248,7 +250,7 @@ export default function ProductPage({ params }: PageProps) {
             <div className="row" style={{ gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: '#35404f' }}>
               <span className="row" style={{ gap: 5 }}>
                 <Icon name="truck" size={15} style={{ color: 'var(--green)' }} />
-                {freeShip ? 'Miễn phí vận chuyển' : 'Phí ship ' + money(STANDARD_SHIPPING_FEE) + ' · freeship từ 500K'}
+                {!shipMain ? 'Giao hàng toàn quốc' : freeShip ? 'Miễn phí vận chuyển' : 'Phí ship ' + money(shipMain.fee) + (shipMain.freeFrom ? ' · miễn phí từ ' + money(shipMain.freeFrom) : '')}
               </span>
               <span className="row" style={{ gap: 5 }}>
                 <Icon name="rotate-ccw" size={15} style={{ color: 'var(--blue)' }} />

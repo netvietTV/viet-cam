@@ -14,14 +14,11 @@ import { fetchMyCredit } from '../../services/credit.ts';
 import type { CreditLedger } from '../../services/credit.ts';
 import {
   CREDIT_PAY_OPTION,
-  EXPRESS_SHIPPING_FEE,
-  FREE_SHIP_THRESHOLD,
   PAY_HINTS,
   PAY_OPTIONS,
   PROVINCES,
-  SHIP_OPTIONS,
-  STANDARD_SHIPPING_FEE,
 } from '../../constants/index.ts';
+import { useShipping, shippingFeeOf } from '../../lib/shipping.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
@@ -29,6 +26,7 @@ import { addAddress, fetchAddresses } from '../../services/account.ts';
 import type { Address } from '../../services/account.ts';
 
 export default function CheckoutPage() {
+  const shipInfo = useShipping();
   const session = useStore(subscribeSession, getSession);
   const user = session.user;
 
@@ -98,6 +96,10 @@ export default function CheckoutPage() {
   }, [user && user.id]);
 
   const [shipping, setShipping] = React.useState('standard');
+  // Hình thức đang chọn bị tắt trong Admin → chọn hình thức đầu tiên còn bật.
+  React.useEffect(() => {
+    if (shipInfo.options.length && !shipInfo.options.some((o) => o.key === shipping)) setShipping(shipInfo.options[0].key);
+  }, [shipInfo.options, shipping]);
   const [payment, setPayment] = React.useState('cod');
   // Công nợ (GĐ6): chỉ tài khoản đã được duyệt mới thấy lựa chọn này; hạn mức / quá hạn do server quyết định.
   const [credit, setCredit] = React.useState<{ ledger: CreditLedger; active: boolean; note: string } | null>(null);
@@ -164,7 +166,7 @@ export default function CheckoutPage() {
   }
 
   const subtotal = items.reduce((sum, item) => sum + unitOf(item.id, item.price) * item.qty, 0);
-  const shippingFee = shipping === 'express' ? EXPRESS_SHIPPING_FEE : subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+  const shippingFee = shippingFeeOf(shipInfo, shipping, subtotal);
   const total = Math.max(0, subtotal + shippingFee - (noVoucher ? 0 : discount));
   const payOptions = credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS;
   let creditBlock = '';
@@ -359,9 +361,10 @@ export default function CheckoutPage() {
               <Icon name="truck" size={16} /> Phương thức vận chuyển
             </b>
             <div className="radio-list" id="ship-options">
-              {SHIP_OPTIONS.map((option) => {
+              {!shipInfo.loaded ? <span className="tiny muted">Đang tải phí giao hàng…</span> : null}
+              {shipInfo.options.map((option) => {
                 const selected = shipping === option.key;
-                const fee = option.key === 'standard' && subtotal >= FREE_SHIP_THRESHOLD ? 0 : option.fee;
+                const fee = shippingFeeOf(shipInfo, option.key, subtotal);
                 return (
                   <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
                     <input
@@ -373,7 +376,7 @@ export default function CheckoutPage() {
                     />
                     <span style={{ flex: 1 }}>
                       <b>{option.label}</b>
-                      <span>{option.desc}</span>
+                      <span>{option.desc + (option.freeFrom ? ' · miễn phí từ ' + money(option.freeFrom) : '')}</span>
                     </span>
                     <b style={{ color: 'var(--red)' }}>{money(fee)}</b>
                   </label>
@@ -482,7 +485,7 @@ export default function CheckoutPage() {
           </div>
           <div className="summary-row">
             <span>Phí vận chuyển</span>
-            <b id="sum-ship">{shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
+            <b id="sum-ship">{!shipInfo.loaded ? '…' : shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
           </div>
           <div className="summary-row" id="discount-row" style={{ display: discount && !noVoucher ? 'flex' : 'none', color: '#0c7a37' }}>
             <span>Giảm giá</span>

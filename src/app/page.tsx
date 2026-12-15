@@ -11,6 +11,7 @@ import { api } from '../lib/api.ts';
 import { InsuranceBand, NewsStrip, PartnerBand, ProductShowcase, TrustDocs, ProtectionLayers, shortVnd } from './home-sections.tsx';
 import type { HomeProgram } from './home-sections.tsx';
 import { FLASH_TICK_MS, TRUST_ITEMS } from '../constants/home-content.ts';
+import { useShipping, mainOption } from '../lib/shipping.ts';
 import { CategoryIcon, RiceIcon } from '../components/rice-icons.tsx';
 import { FALLBACK_SIDE, HeroBanner } from '../components/hero-banner.tsx';
 import { money } from '../lib/money.ts';
@@ -28,6 +29,7 @@ interface HomeBundle {
 }
 
 export default function HomePage() {
+  const ship = mainOption(useShipping());
   const { data, error, loading } = useLoad<HomeBundle>(async () => {
     // Trang chủ chỉ chặn chờ /home; các khối phụ lỗi thì ẩn khối đó, không làm hỏng cả trang.
     const [home, list, nav, prog, news, dealers] = await Promise.all([
@@ -104,8 +106,8 @@ export default function HomePage() {
               <RiceIcon name={item.icon} size={40} />
             </div>
             <div>
-              <strong>{item.title}</strong>
-              <span>{item.sub}</span>
+              <strong>{item.sub === 'shipping' && ship && ship.freeFrom ? 'Freeship từ ' + money(ship.freeFrom) : item.title}</strong>
+              <span>{item.sub === 'shipping' ? (ship ? ship.desc : 'Giao tận nơi') : item.sub}</span>
             </div>
           </div>
         ))}

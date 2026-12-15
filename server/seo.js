@@ -16,6 +16,7 @@ import { PRODUCTS_WITH_FLASH } from './lib/flash.js';
 import { listPublicDealers } from './routes/dealers.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
+import { loadShipping, shippingRates } from './lib/shipping.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
@@ -467,7 +468,7 @@ function infoBodyHtml(slug, page) {
   } else if (slug === 'tro-giup') {
     html += page.groups.map((g) => h2(g.name) + g.items.map((it) => '<h3>' + escapeHtml(it[0]) + '</h3>' + p(it[1])).join('')).join('');
   } else if (slug === 'van-chuyen') {
-    html += h2('Phí vận chuyển') + list(page.rates.map((r) => r.name + ': ' + r.price + ' (' + r.time + ') — ' + r.note));
+    html += h2('Phí vận chuyển') + list((page.rates || []).map((r) => r.name + ': ' + r.price + ' (' + r.time + ')' + (r.note ? ' — ' + r.note : '')));
     html += h2('Hành trình đơn hàng') + '<ol>' + page.timeline.map((t) => '<li>' + escapeHtml(t) + '</li>').join('') + '</ol>';
     html += page.sections.map((x) => h2(x.h) + p(x.p)).join('');
   } else if (slug === 'doi-tra') {
@@ -497,9 +498,11 @@ function infoBodyHtml(slug, page) {
   return html;
 }
 
-function infoPage(origin, template, slug) {
-  const page = INFO_PAGES[slug];
-  if (!page) return null;
+async function infoPage(env, origin, template, slug) {
+  const base = INFO_PAGES[slug];
+  if (!base) return null;
+  // Chính sách vận chuyển: bảng phí theo cấu hình Admin (không ghi cứng trong nội dung).
+  const page = slug === 'van-chuyen' ? { ...base, rates: shippingRates(await loadShipping(env)) } : base;
   const canonical = origin + infoPath(slug);
   const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: page.title, path: infoPath(slug) }];
   const ld = [jsonLd(breadcrumb(origin, crumbs))];
@@ -578,7 +581,7 @@ export async function handleSeo(request, env, url) {
     else if ((m = path.match(/^\/tin-tuc\/([^/]+)$/))) response = await blogPostPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/san-pham\/([^/]+)$/))) response = await productPage(env, origin, template, decodeURIComponent(m[1]));
     else if ((m = path.match(/^\/danh-muc\/([^/]+)$/))) response = await categoryPage(env, origin, template, decodeURIComponent(m[1]));
-    else if (infoKey) response = infoPage(origin, template, infoKey);
+    else if (infoKey) response = await infoPage(env, origin, template, infoKey);
     if (response) return response;
     // Không tìm thấy: trả mã 404 thật cho Google, giao diện React vẫn hiện trang "không tìm thấy".
     return htmlResponse(render(template, {

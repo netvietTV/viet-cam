@@ -4,6 +4,8 @@ import { BrandLockup } from './brand-logo.tsx';
 import { useLoad } from '../hooks/use-load.ts';
 import { fetchNavInfo } from '../services/catalog.ts';
 import type { NavInfo } from '../services/catalog.ts';
+import { useShipping, mainOption } from '../lib/shipping.ts';
+import { money } from '../lib/money.ts';
 
 // Footer cửa hàng: 3 tầng
 //  1. Dải cam kết (giao hàng · kiểm tra trước khi trả · bảo hiểm · hotline)
@@ -12,7 +14,7 @@ import type { NavInfo } from '../services/catalog.ts';
 // Mọi liên kết đều trỏ tới trang có thật trong routes — không thêm nút mạng xã hội khi chưa có địa chỉ chính thức.
 
 const PROMISES = [
-  { icon: 'truck', title: 'Giao 1–3 ngày', text: 'Toàn quốc · miễn phí từ 500.000₫' },
+  { icon: 'truck', title: 'Giao hàng toàn quốc', text: 'shipping' },
   { icon: 'package-check', title: 'Kiểm tra khi nhận', text: 'Xem túi gạo rồi mới thanh toán' },
   { icon: 'shield-check', title: 'Mua gạo tặng bảo hiểm', text: 'Túi 2kg hoặc 5kg · hiệu lực 01 tháng', href: '/bao-hiem' },
   { icon: 'phone', title: BRAND.hotline, text: BRAND.workHours, href: HOTLINE_HREF },
@@ -63,6 +65,9 @@ export function Footer() {
   const year = new Date().getFullYear();
   const { data: nav } = useLoad<NavInfo>(() => fetchNavInfo(), []);
   const columns = [{ title: 'Mua gạo', links: shopLinks(nav) }, ...COLUMNS];
+  // Dòng giao hàng lấy theo cấu hình Admin → Vận chuyển → Phí giao hàng.
+  const ship = mainOption(useShipping());
+  const shipText = ship ? ship.desc + (ship.freeFrom ? ' · miễn phí từ ' + money(ship.freeFrom) : '') : 'Giao tận nơi';
   return (
     <footer className="site-footer">
       <div className="footer-promises">
@@ -75,7 +80,7 @@ export function Footer() {
                 </span>
                 <span className="fp-text">
                   <b>{item.title}</b>
-                  <small>{item.text}</small>
+                  <small>{item.text === 'shipping' ? shipText : item.text}</small>
                 </span>
               </>
             );

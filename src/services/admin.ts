@@ -573,3 +573,27 @@ export const fetchNotifications = (after = 0): Promise<AdminNotificationsRespons
   get<AdminNotificationsResponse>('/admin/notifications' + (after > 0 ? '?after=' + after : ''));
 export const markNotificationsSeen = (): Promise<{ ok: boolean; seenAt: number }> =>
   post<{ ok: boolean; seenAt: number }>('/admin/notifications/seen', {});
+
+// Cài đặt phí giao hàng khách lẻ (server tính phí từ cấu hình này khi tạo đơn).
+export interface ShippingOptionConfig {
+  enabled: boolean;
+  label: string;
+  desc: string;
+  fee: number;
+}
+export interface ShippingConfig {
+  freeThreshold: number;
+  standard: ShippingOptionConfig;
+  express: ShippingOptionConfig;
+}
+export interface ShippingSettingsResponse {
+  shipping: ShippingConfig;
+  updatedAt: number | null;
+  updatedBy: string | null;
+}
+
+export const fetchShippingSettings = (): Promise<ShippingSettingsResponse> =>
+  get<ShippingSettingsResponse>('/admin/shipping-settings');
+
+export const saveShippingSettings = (shipping: ShippingConfig): Promise<{ ok: boolean; shipping: ShippingConfig }> =>
+  put<{ ok: boolean; shipping: ShippingConfig }>('/admin/shipping-settings', shipping);

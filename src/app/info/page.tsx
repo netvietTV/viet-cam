@@ -16,6 +16,9 @@ import {
 } from '../../constants/info-content.js';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { setSeo } from '../../lib/seo.ts';
+import { useShipping } from '../../lib/shipping.ts';
+import { money } from '../../lib/money.ts';
+import { LoadingRow } from '../../components/loading-row.tsx';
 import type { PageProps } from '../../types/index.ts';
 
 type AnyPage = any;
@@ -429,10 +432,17 @@ function Faq({ page }: { page: AnyPage }) {
 }
 
 function Shipping({ page }: { page: AnyPage }) {
+  // Bảng phí theo cấu hình Admin → Vận chuyển → Phí giao hàng.
+  const info = useShipping();
+  const rates = info.options.map((o) => ({
+    name: o.label, price: money(o.fee), time: o.desc, highlight: o.key === 'standard',
+    note: o.freeFrom ? 'Miễn phí cho đơn từ ' + money(o.freeFrom) : '',
+  }));
   return (
     <>
       <section className="ip-rates">
-        {page.rates.map((r: AnyPage) => (
+        {!info.loaded ? <LoadingRow text="Đang tải phí giao hàng…" /> : null}
+        {rates.map((r: AnyPage) => (
           <div key={r.name} className={'ip-rate' + (r.highlight ? ' on' : '')}>
             <RiceIcon name="truck" size={56} />
             <h2>{r.name}</h2>

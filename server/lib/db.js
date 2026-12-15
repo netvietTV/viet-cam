@@ -1060,6 +1060,21 @@ const EXTRA_MIGRATIONS = [
     //  trang /kich-hoat và màn hình sau thanh toán đưa khách thẳng tới link này (kèm mã QR), không qua form.
     sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS register_url TEXT;`,
   },
+  {
+    id: 70,
+    // v70 — Cài đặt chung dạng khoá → JSON. Khoá 'shipping': phí giao hàng (Admin → Vận chuyển → Phí giao hàng).
+    //  Khởi tạo đúng mức đang áp dụng trước đây (30.000₫ tiêu chuẩn, 45.000₫ giao nhanh, miễn phí từ 500.000₫).
+    sql: `CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT
+      );
+      INSERT INTO app_settings (key, value, updated_at, updated_by)
+      VALUES ('shipping', '{"freeThreshold":500000,"standard":{"enabled":true,"label":"Giao tiêu chuẩn","desc":"2–4 ngày · toàn quốc","fee":30000},"express":{"enabled":true,"label":"Giao nhanh nội thành","desc":"Trong 24h · Hà Nội & TP.HCM","fee":45000}}',
+        EXTRACT(EPOCH FROM NOW())::INTEGER, 'migration')
+      ON CONFLICT (key) DO NOTHING;`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

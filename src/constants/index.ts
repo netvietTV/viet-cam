@@ -1,8 +1,5 @@
 // Shared constants — values that used to be duplicated inside individual views.
 
-export const FREE_SHIP_THRESHOLD = 500000;
-export const STANDARD_SHIPPING_FEE = 30000;
-export const EXPRESS_SHIPPING_FEE = 45000;
 
 export const STORAGE_KEYS = {
   token: 'vietcam.token',
@@ -16,18 +13,6 @@ export const PROVINCES: string[] = [
   'Bắc Ninh', 'Hải Dương', 'Nam Định', 'Thái Bình', 'Nghệ An', 'Thanh Hoá', 'Huế', 'Quảng Nam',
   'Quảng Ngãi', 'Bình Định', 'Khánh Hoà', 'Ninh Bình', 'Vĩnh Phúc', 'Thái Nguyên', 'Lâm Đồng',
   'Đắk Lắk', 'Gia Lai', 'Bà Rịa - Vũng Tàu', 'Long An', 'Tiền Giang', 'An Giang', 'Kiên Giang',
-];
-
-export interface ShipOption {
-  key: string;
-  label: string;
-  desc: string;
-  fee: number;
-}
-
-export const SHIP_OPTIONS: ShipOption[] = [
-  { key: 'standard', label: 'Giao tiêu chuẩn', desc: '1–3 ngày · miễn phí từ 500K', fee: STANDARD_SHIPPING_FEE },
-  { key: 'express', label: 'Giao nhanh nội thành', desc: 'Trong 24h · áp dụng Hà Nội & TP.HCM', fee: EXPRESS_SHIPPING_FEE },
 ];
 
 export interface PayOption {

@@ -109,6 +109,7 @@ export function modulesForEndpoint(rest, method) {
       return ['don-hang'];
     case 'customers': return ['khach-hang'];
     case 'shipments': return ['van-chuyen'];
+    case 'shipping-settings': return ['van-chuyen'];
     case 'campaigns':
     case 'vouchers': return ['marketing'];
     // Danh sách sản phẩm (để chọn) dùng chung /products → màn Flash Sale cần đọc được sản phẩm.

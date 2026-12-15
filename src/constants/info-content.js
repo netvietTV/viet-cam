@@ -152,7 +152,7 @@ export const INFO_PAGES = {
     },
     values: [
       { icon: 'ear', title: 'Một người bán', text: 'Một hoá đơn, một chính sách đổi trả, một đầu mối hỗ trợ cho toàn bộ đơn hàng.' },
-      { icon: 'truck', title: 'Giao toàn quốc', text: 'Giao 1–3 ngày, miễn phí vận chuyển cho đơn từ 500.000₫.' },
+      { icon: 'truck', title: 'Giao toàn quốc', text: 'Giao tận nơi trên toàn quốc; phí và mức miễn phí xem tại Chính sách vận chuyển.' },
       { icon: 'home', title: 'Kiểm tra khi nhận', text: 'Xem túi gạo trước khi thanh toán; không đúng mô tả là đổi.' },
       { icon: 'shield', title: 'Kèm quyền lợi bảo hiểm', text: 'Túi 2kg hoặc 5kg được hưởng quyền lợi bảo hiểm trong 01 tháng.' },
     ],
@@ -364,15 +364,12 @@ export const INFO_PAGES = {
     title: 'Chính sách vận chuyển',
     nav: 'Vận chuyển',
     seoTitle: 'Chính sách vận chuyển — Giao gạo toàn quốc | Việt Cam',
-    description: 'Việt Cam giao gạo toàn quốc: phí 30.000₫, miễn phí cho đơn từ 500.000₫; giao nhanh nội thành 24h 45.000₫. Theo dõi đơn theo từng bước, hỗ trợ khi thất lạc hư hỏng.',
+    description: 'Việt Cam giao gạo toàn quốc: giao tiêu chuẩn và giao nhanh nội thành, có mức miễn phí vận chuyển. Theo dõi đơn theo từng bước, hỗ trợ khi thất lạc hư hỏng.',
     kicker: 'Giao hàng',
     lead: 'Việt Cam giao hàng toàn quốc thông qua đối tác vận chuyển, có theo dõi hành trình và chịu trách nhiệm khi hàng thất lạc, hư hỏng.',
     image: '/images/hero-2.jpg',
     imageAlt: 'Cánh đồng lúa chín',
-    rates: [
-      { name: 'Giao tiêu chuẩn', price: '30.000₫', time: '2–4 ngày', note: 'Miễn phí cho đơn từ 500.000₫', highlight: true },
-      { name: 'Giao nhanh nội thành', price: '45.000₫', time: 'Trong 24h', note: 'Hà Nội, TP.HCM — đơn đặt trước 12h trưa' },
-    ],
+    // Bảng phí lấy từ cấu hình Admin → Vận chuyển → Phí giao hàng (API /api/shipping), không ghi cứng ở đây.
     timeline: ['Chờ xác nhận', 'Đã xác nhận', 'Đang giao', 'Hoàn thành'],
     sections: [
       { h: 'Thời gian xử lý đơn', p: 'Đơn được xác nhận trong giờ hành chính và đóng gói trong ngày. Đơn đặt sau 17h sẽ được xử lý vào sáng hôm sau.' },

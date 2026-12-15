@@ -5,7 +5,7 @@ import { getCart, getCartMaxQty, removeItem, setQty, subscribeCart } from '../..
 import { useQuote } from '../../features/pricing/hooks.ts';
 import type { QuoteLine } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
-import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE } from '../../constants/index.ts';
+import { useShipping, shippingFeeOf } from '../../lib/shipping.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import type { CartItem } from '../../types/index.ts';
@@ -67,6 +67,7 @@ function CartRow({ item, line }: { item: CartItem; line?: QuoteLine }) {
 }
 
 export default function CartPage() {
+  const shipInfo = useShipping();
   const items = useStore(subscribeCart, getCart);
   const quote = useQuote(items);
   const lineOf = (id: string) => (quote ? quote.lines.find((l) => l.id === id) : undefined);
@@ -91,9 +92,11 @@ export default function CartPage() {
   }
 
   const subtotal = items.reduce((sum, item) => sum + (lineOf(item.id) ? (lineOf(item.id) as QuoteLine).unitPrice : item.price) * item.qty, 0);
-  const shipping = subtotal >= FREE_SHIP_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-  const missing = Math.max(0, FREE_SHIP_THRESHOLD - subtotal);
-  const progress = Math.min(100, Math.round((subtotal / FREE_SHIP_THRESHOLD) * 100));
+  // Phí giao tiêu chuẩn theo cấu hình Admin (xem trước; server tính lại khi đặt hàng).
+  const shipping = shippingFeeOf(shipInfo, 'standard', subtotal);
+  const threshold = shipInfo.freeThreshold;
+  const missing = threshold > 0 ? Math.max(0, threshold - subtotal) : 0;
+  const progress = threshold > 0 ? Math.min(100, Math.round((subtotal / threshold) * 100)) : 0;
 
   return (
     <div className="container page">
@@ -120,7 +123,7 @@ export default function CartPage() {
 
         <aside className="summary card pad" style={{ display: 'grid', gap: 8 }}>
           <b style={{ fontSize: 15 }}>Tóm tắt đơn hàng</b>
-          {missing > 0 ? (
+          {!shipInfo.loaded || threshold <= 0 ? null : missing > 0 ? (
             <>
               <p className="tiny muted">
                 Mua thêm <b style={{ color: 'var(--red)' }}>{money(missing)}</b> để được miễn phí vận chuyển
@@ -140,7 +143,7 @@ export default function CartPage() {
           </div>
           <div className="summary-row">
             <span>Phí vận chuyển</span>
-            <b id="sum-ship">{shipping ? money(shipping) : 'Miễn phí'}</b>
+            <b id="sum-ship">{!shipInfo.loaded ? '…' : shipping ? money(shipping) : 'Miễn phí'}</b>
           </div>
           <div className="summary-row summary-total">
             <span>Tổng cộng</span>

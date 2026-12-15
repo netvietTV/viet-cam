@@ -7,7 +7,9 @@ import { useLoad } from '../../hooks/use-load.ts';
 import {
   fetchPendingShipments,
   fetchShipments,
+  fetchShippingSettings,
   saveShipment,
+  saveShippingSettings,
   updateShipment,
 } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -18,6 +20,8 @@ import { PROVINCES } from '../../constants/index.ts';
 import { SHIPMENT_STATUS, labelOf } from './labels.ts';
 import { compactMoney } from './format.ts';
 import { EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager } from './ui.tsx';
+import { canWrite } from '../../admin/perms.ts';
+import type { ShippingConfig, ShippingSettingsResponse } from '../../services/admin.ts';
 import type { PendingShipmentsResponse, Shipment, ShipmentsResponse } from '../../types/admin.ts';
 
 const STATUS_OPTIONS = ['pending', 'picked', 'in_transit', 'delivered', 'returned', 'cancelled'];
@@ -123,6 +127,186 @@ function ShipmentForm({
   );
 }
 
+const SHIP_KEYS: Array<{ key: 'standard' | 'express'; name: string }> = [
+  { key: 'standard', name: 'Giao tiêu chuẩn' },
+  { key: 'express', name: 'Giao nhanh' },
+];
+
+/** Form sửa phí giao hàng khách lẻ — đơn đã đặt giữ nguyên phí đã lưu, chỉ đơn mới áp dụng mức mới. */
+function ShippingFeeForm({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: ShippingConfig;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = React.useState({
+    freeThreshold: String(initial.freeThreshold),
+    standard: { ...initial.standard, fee: String(initial.standard.fee) },
+    express: { ...initial.express, fee: String(initial.express.fee) },
+  });
+  const [error, setError] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+
+  const setOption = (key: 'standard' | 'express', patch: Record<string, any>) =>
+    setForm((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    try {
+      const option = (key: 'standard' | 'express') => ({
+        enabled: form[key].enabled,
+        label: form[key].label.trim(),
+        desc: form[key].desc.trim(),
+        fee: Number(form[key].fee),
+      });
+      await saveShippingSettings({
+        freeThreshold: Number(form.freeThreshold),
+        standard: option('standard'),
+        express: option('express'),
+      });
+      toast('Đã cập nhật phí giao hàng', 'ok');
+      onSaved();
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Cài đặt phí giao hàng"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost" type="button" onClick={onClose}>Huỷ</button>
+          <button className="btn" type="button" id="shipfee-save" disabled={saving} onClick={save}>
+            {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label htmlFor="shipfee-free">Miễn phí giao tiêu chuẩn cho đơn từ (₫)</label>
+        <input
+          className="input"
+          id="shipfee-free"
+          type="number"
+          min={0}
+          step={1000}
+          value={form.freeThreshold}
+          onChange={(event: any) => setForm((current) => ({ ...current, freeThreshold: event.target.value }))}
+        />
+        <div className="tiny muted" style={{ marginTop: 4 }}>Nhập 0 nếu không áp dụng miễn phí giao hàng.</div>
+      </div>
+      {SHIP_KEYS.map(({ key, name }) => (
+        <fieldset key={key} style={{ border: '1px solid var(--line, #e5e5e5)', borderRadius: 10, padding: '10px 14px 4px', margin: '0 0 14px' }}>
+          <legend style={{ padding: '0 6px', fontWeight: 600 }}>
+            <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                id={'shipfee-' + key + '-on'}
+                checked={form[key].enabled}
+                onChange={(event: any) => setOption(key, { enabled: event.target.checked })}
+              />
+              {name}
+            </label>
+          </legend>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor={'shipfee-' + key + '-label'}>Tên hiển thị</label>
+              <input className="input" id={'shipfee-' + key + '-label'} maxLength={60} value={form[key].label} disabled={!form[key].enabled} onChange={(event: any) => setOption(key, { label: event.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor={'shipfee-' + key + '-fee'}>Phí (₫)</label>
+              <input className="input" id={'shipfee-' + key + '-fee'} type="number" min={0} step={1000} value={form[key].fee} disabled={!form[key].enabled} onChange={(event: any) => setOption(key, { fee: event.target.value })} />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor={'shipfee-' + key + '-desc'}>Mô tả (thời gian, khu vực)</label>
+            <input className="input" id={'shipfee-' + key + '-desc'} maxLength={120} value={form[key].desc} disabled={!form[key].enabled} onChange={(event: any) => setOption(key, { desc: event.target.value })} />
+          </div>
+        </fieldset>
+      ))}
+      <div className="tiny muted">Mức mới áp dụng cho đơn đặt sau khi lưu. Đơn đã đặt giữ nguyên phí giao hàng đã ghi nhận.</div>
+      {error ? <div className="form-error">{error}</div> : null}
+    </Modal>
+  );
+}
+
+/** Khung "Phí giao hàng khách lẻ" trên trang Vận chuyển. */
+function ShippingFeePanel() {
+  const { data, error, loading, reload } = useLoad<ShippingSettingsResponse>(() => fetchShippingSettings(), []);
+  const [editing, setEditing] = React.useState(false);
+  const editable = canWrite('van-chuyen');
+
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head">
+        <h2>Phí giao hàng khách lẻ</h2>
+        {editable && data ? (
+          <button className="btn btn-ghost btn-sm" type="button" id="shipfee-edit" onClick={() => setEditing(true)}>
+            <Icon name="edit" size={15} /> Sửa phí
+          </button>
+        ) : null}
+      </div>
+      <div style={{ padding: '12px 16px' }}>
+        {loading && !data ? <LoadingRow text="Đang tải phí giao hàng…" /> : null}
+        {error ? <div className="form-error">{error}</div> : null}
+        {data ? (
+          <>
+            <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Hình thức</th>
+                    <th>Mô tả</th>
+                    <th>Phí</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SHIP_KEYS.map(({ key }) => {
+                    const option = data.shipping[key];
+                    const free = key === 'standard' && data.shipping.freeThreshold > 0;
+                    return (
+                      <tr key={key}>
+                        <td><b>{option.label}</b></td>
+                        <td className="tiny">{option.desc}</td>
+                        <td>
+                          {money(option.fee)}
+                          {free ? <div className="tiny muted">Miễn phí từ {money(data.shipping.freeThreshold)}</div> : null}
+                        </td>
+                        <td>{option.enabled ? <span className="chip chip-green">Đang áp dụng</span> : <span className="chip chip-grey">Tắt</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="tiny muted" style={{ marginTop: 8 }}>
+              {data.shipping.freeThreshold > 0 ? 'Miễn phí giao tiêu chuẩn cho đơn từ ' + money(data.shipping.freeThreshold) + '. ' : 'Không áp dụng miễn phí giao hàng. '}
+              {data.updatedBy && data.updatedBy !== 'migration' && data.updatedAt
+                ? 'Cập nhật lần cuối ' + formatDate(data.updatedAt, true) + ' bởi ' + data.updatedBy + '.'
+                : 'Đang dùng mức mặc định ban đầu.'}
+            </div>
+          </>
+        ) : null}
+      </div>
+      {editing && data ? (
+        <ShippingFeeForm
+          initial={data.shipping}
+          onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); reload(); }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function ShippingModule() {
   const [status, setStatus] = React.useState('');
   const [page, setPage] = React.useState(1);
@@ -208,6 +392,8 @@ export function ShippingModule() {
         <Kpi label="Đã giao" value={data.summary.delivered} tone="green" icon="circle-check" />
         <Kpi label="Chờ tạo vận đơn" value={pendingOrders.length} sub={compactMoney(data.summary.fee) + ' phí VC'} tone="dark" icon="clock" />
       </div>
+
+      <ShippingFeePanel />
 
       <section className="adm-panel">
         <div className="adm-panel-head">

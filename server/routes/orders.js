@@ -8,20 +8,10 @@ import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
 import { paymentTarget, snapshotStatement, transferInfo } from '../lib/payments.js';
-
-const FREE_SHIP_THRESHOLD = 500000;
-const SHIPPING_OPTIONS = {
-  standard: { label: 'Giao tiêu chuẩn (2–4 ngày)', fee: 30000 },
-  express: { label: 'Giao nhanh nội thành (24h)', fee: 45000 },
-};
+import { loadShipping, publicShipping, shippingFeeOf, shippingMethodOf } from '../lib/shipping.js';
 // 'credit' = mua hàng công nợ: chỉ tài khoản có chính sách công nợ đang áp dụng (GĐ5/GĐ6).
 const PAYMENT_METHODS = ['cod', 'bank', 'vnpay', 'credit'];
 const STATUSES = ['pending', 'confirmed', 'shipping', 'completed', 'cancelled'];
-
-export function shippingFeeFor(method, subtotal) {
-  if (method === 'express') return SHIPPING_OPTIONS.express.fee;
-  return subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_OPTIONS.standard.fee;
-}
 
 /** Điều kiện SQL "mã đang dùng được": bật, trong khung thời gian, còn lượt. Dùng chung cho danh sách công khai. */
 export const VOUCHER_AVAILABLE_SQL =
@@ -152,7 +142,9 @@ async function createOrder(request, env) {
     return bad('Vui lòng nhập đầy đủ địa chỉ nhận hàng');
   }
 
-  const shippingMethod = SHIPPING_OPTIONS[body.shipping] ? body.shipping : 'standard';
+  // Phí giao hàng theo cấu hình Admin → Vận chuyển → Phí giao hàng (không tin phí do trình duyệt gửi lên).
+  const shippingConfig = await loadShipping(env);
+  const shippingMethod = shippingMethodOf(shippingConfig, body.shipping);
   const payment = PAYMENT_METHODS.includes(body.payment) ? body.payment : 'cod';
   const note = cleanText(body.note, 300);
   const email = cleanText(body.email, 120);
@@ -207,7 +199,7 @@ async function createOrder(request, env) {
     return bad('Mã giảm giá không dùng chung với sản phẩm đang Flash Sale.', 422);
   }
 
-  const shippingFee = shippingFeeFor(shippingMethod, subtotal);
+  const shippingFee = shippingFeeOf(shippingConfig, shippingMethod, subtotal);
   const voucher = await validateVoucher(env, body.voucher, subtotal, user.id);
   if (cleanText(body.voucher, 30) && !voucher.ok) {
     // Khách đã nhập mã nhưng mã không còn hợp lệ (hết hạn/hết lượt giữa lúc thanh toán) → báo lại,
@@ -411,9 +403,7 @@ export async function handle(request, env, segments, url) {
     return json({ code: result.code, discount: result.discount, label: result.label });
   }
   if (segments[0] === 'shipping' && request.method === 'GET') {
-    return json({
-      options: Object.entries(SHIPPING_OPTIONS).map(([key, v]) => ({ key, ...v, freeFrom: key === 'standard' ? FREE_SHIP_THRESHOLD : null })),
-    });
+    return json(publicShipping(await loadShipping(env)), 200, { 'Cache-Control': 'public, max-age=60' });
   }
   return null;
 }
