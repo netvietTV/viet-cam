@@ -299,7 +299,7 @@ export const INFO_PAGES = {
     title: 'Chương trình quyền lợi bảo hiểm',
     nav: 'Quyền lợi bảo hiểm',
     seoTitle: 'Mua gạo nhận quyền lợi bảo hiểm 01 tháng — Thể lệ | Việt Cam',
-    description: 'Mua 01 túi gạo Việt Cam 2kg hoặc 5kg, nhận quyền lợi bảo hiểm 01 tháng: Bảo hiểm MIC 30 triệu đồng và Bảo Minh 80 triệu đồng. Xem quyền lợi, cách nhận và điều kiện.',
+    description: 'Mua 01 túi gạo Việt Cam 2kg hoặc 5kg, nhận quyền lợi bảo hiểm 01 tháng: chọn Bảo hiểm MIC 30 triệu đồng hoặc Bảo Minh 80 triệu đồng. Xem quyền lợi, cách nhận và điều kiện.',
     kicker: 'Mua gạo – nhận quyền lợi',
     lead: 'Mua gạo chất lượng — nhận thêm quyền lợi bảo vệ bản thân và gia đình. Chương trình của Việt Cam dành cho khách mua gạo đủ điều kiện.',
     image: '/images/hero-3.jpg',
@@ -308,7 +308,7 @@ export const INFO_PAGES = {
       { name: 'Bảo hiểm MIC', amount: '30 triệu đồng', note: 'Số tiền bảo hiểm' },
       { name: 'Bảo hiểm Bảo Minh', amount: '80 triệu đồng', note: 'Số tiền bảo hiểm' },
     ],
-    planNote: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg được hưởng đồng thời hai quyền lợi bảo hiểm trong thời hạn 01 tháng.',
+    planNote: 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg tương ứng một suất bảo hiểm thời hạn 01 tháng — khách chọn 1 trong 2 gói (MIC hoặc Bảo Minh) khi đăng ký.',
     steps: [
       { title: 'Mua túi gạo đủ điều kiện', text: 'Túi gạo Việt Cam 2kg hoặc 5kg — mỗi túi tương ứng một suất.' },
       { title: 'Đơn hàng được xác nhận', text: 'Hệ thống ghi nhận số suất tương ứng cho đơn hàng.' },

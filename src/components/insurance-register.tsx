@@ -39,6 +39,7 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
           </div>
         </div>
 
+        {choose ? <b className="ins-reg-sub ins-reg-choose">{'Chọn 1 trong ' + offer.benefits.length + ' gói bảo hiểm khi đăng ký'}</b> : null}
         {offer.benefits.length ? (
           <ul className="ins-reg-benefits" aria-label="Quyền lợi bảo hiểm">
             {offer.benefits.map((b, i) => (
@@ -63,7 +64,7 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
             <b className="ins-reg-sub">Đăng ký trong 3 bước</b>
             <ol className="ins-reg-steps">
               <li><span>1</span><div><b>Quét mã QR</b> hoặc bấm nút bên dưới</div></li>
-              <li><span>2</span><div>Điền <b>thông tin người được bảo hiểm</b> trên trang của đơn vị bảo hiểm</div></li>
+              <li><span>2</span><div>{choose ? <><b>Chọn 1 gói bảo hiểm</b>, điền thông tin người được bảo hiểm</> : <>Điền <b>thông tin người được bảo hiểm</b> trên trang của đơn vị bảo hiểm</>}</div></li>
               <li><span>3</span><div><b>Gửi đăng ký</b> — giấy chứng nhận được gửi về cho bạn</div></li>
             </ol>
             <div className="ins-reg-actions">
@@ -164,6 +165,7 @@ export function InsuranceQrModal({
           <p className="insqr-hint insqr-hint-desk"><Icon name="smartphone" size={15} /> Mở camera điện thoại và hướng vào mã</p>
           <p className="insqr-hint insqr-hint-mobile"><Icon name="smartphone" size={15} /> Trên điện thoại? Bấm nút bên dưới</p>
 
+          {choose ? <b className="insqr-choose">{'Chọn 1 trong ' + offer.benefits.length + ' gói khi đăng ký'}</b> : null}
           {offer.benefits.length ? (
             <ul className="insqr-benefits" aria-label="Quyền lợi bảo hiểm">
               {offer.benefits.map((b, i) => (

@@ -2043,3 +2043,7 @@ button.cr-file-name:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) { .insqr, .insqr-backdrop, .insqr-scan { animation: none; } .insqr-scan { display: none; } }
 .insqr .nowrap { white-space: nowrap; }
+.ins-reg-choose { display: block; margin-bottom: -6px; color: var(--brand, #d7261e); }
+.insqr-choose { margin-top: 14px; font-size: 13px; color: var(--brand, #d7261e); }
+.insqr-choose + .insqr-benefits { margin-top: 6px; }
+.insqr-plus, .ins-reg-plus { text-transform: none; }
