@@ -511,7 +511,8 @@ export function Header({ path }: { path: string }) {
         </div>
       </header>
 
-      <CatNav path={path} />
+      {/* Trang Tài khoản đã có menu riêng bên trái → không hiện thanh danh mục cho gọn. */}
+      {path === '/tai-khoan' || path.indexOf('/tai-khoan/') === 0 ? null : <CatNav path={path} />}
     </>
   );
 }
