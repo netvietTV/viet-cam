@@ -1,4 +1,5 @@
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
+import { InsuranceRegisterCard } from '../../components/insurance-register.tsx';
 import { DatePicker, todayIso } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
@@ -256,7 +257,9 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
   const list = order.insurance || [];
   const [open, setOpen] = React.useState('');
   if (!list.length) return null;
-  const missing = list.filter((p) => p.needsInfo).length;
+  // Có link đăng ký của đơn vị bảo hiểm → khách đăng ký ở đó (thẻ QR phía trên), không khai CCCD trên web.
+  const external = !!(order.insuranceOffer && order.insuranceOffer.registerUrl);
+  const missing = external ? 0 : list.filter((p) => p.needsInfo).length;
   return (
     <section className="card pad od-ins" id="order-insurance">
       <b style={{ fontSize: 15 }}><Icon name="shield-check" size={16} /> {'Bảo hiểm của đơn (' + list.length + ' suất)'}</b>
@@ -273,8 +276,8 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
                 <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ' · ' + p.code}</span>
               </div>
               <div className="od-ins-right">
-                {p.needsInfo ? <span className="chip chip-amber">Cần bổ sung CCCD</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
-                {p.needsInfo && open !== p.code ? (
+                {p.needsInfo && !external ? <span className="chip chip-amber">Cần bổ sung CCCD</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
+                {p.needsInfo && !external && open !== p.code ? (
                   <button className="btn btn-ghost btn-sm" type="button" data-declare={p.seq} onClick={() => setOpen(p.code)}>Khai thông tin</button>
                 ) : null}
               </div>
@@ -285,6 +288,14 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
       </ul>
     </section>
   );
+}
+
+/** Link đăng ký bảo hiểm hiện sau khi thanh toán: chuyển khoản → khi tiền đã về; COD / công nợ → ngay khi đặt. */
+function registerUrlOf(order: Order): string {
+  const offer = order.insuranceOffer;
+  if (!offer || !offer.registerUrl || order.status === 'cancelled') return '';
+  if (order.paymentMethod === 'bank' && order.paymentStatus !== 'paid') return '';
+  return offer.registerUrl;
 }
 
 function OrderDetail({ order: initial }: { order: Order }) {
@@ -313,6 +324,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
           {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
+          {registerUrlOf(order) ? <InsuranceRegisterCard url={registerUrlOf(order)} bags={order.insuranceOffer ? order.insuranceOffer.bags : 0} /> : null}
           <InsuranceCard order={order} onChanged={() => fetchOrder(initial.code).then((r) => setOrder(r.order)).catch(() => null)} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>

@@ -129,6 +129,7 @@ function ProgramForm({
     benefitMode: program ? program.benefitMode || 'all' : 'all',
     qualityTitle: program ? program.qualityTitle || '' : 'Bảo hiểm chất lượng gạo',
     qualityItems: program ? (program.qualityItems || []).join('\n') : '',
+    registerUrl: program ? program.registerUrl || '' : '',
   });
   const [benefits, setBenefits] = React.useState<BenefitRow[]>(() =>
     (program && program.benefits ? program.benefits : []).map((b: ProgramBenefit) => ({ icon: b.icon, title: b.title, amount: String(b.amount || ''), note: b.note || '', logo: b.logo || '' })),
@@ -160,6 +161,7 @@ function ProgramForm({
       benefitMode: form.benefitMode,
       qualityTitle: form.qualityTitle.trim(),
       qualityItems: form.qualityItems.split('\n').map((line) => line.trim()).filter(Boolean),
+      registerUrl: form.registerUrl.trim(),
       benefits: benefits
         .filter((row) => row.title.trim())
         .map((row) => ({ icon: row.icon, title: row.title.trim(), amount: Number(row.amount) || 0, note: row.note.trim(), logo: row.logo })),
@@ -261,6 +263,14 @@ function ProgramForm({
         </select>
       </div>
       <BenefitsEditor rows={benefits} onChange={setBenefits} />
+      <div className="field">
+        <label htmlFor="pg-register">Link đăng ký bảo hiểm (QR)</label>
+        <input className="input" id="pg-register" type="url" inputMode="url" placeholder="https://…" maxLength={500} {...field('registerUrl')} />
+        <div className="tiny muted">
+          Trang đăng ký của đơn vị bảo hiểm (vd. link MIC). Có link: sau khi thanh toán, trang đơn hàng hiện mã QR của link này;
+          nút "Kích hoạt bảo hiểm" và trang /kich-hoat đưa khách thẳng tới đây, không qua form trên web. Để trống = khách khai CCCD trên web như cũ.
+        </div>
+      </div>
       <div className="grid-2">
         <div className="field">
           <label htmlFor="pg-qtitle">Bảo hiểm chất lượng gạo — tiêu đề</label>

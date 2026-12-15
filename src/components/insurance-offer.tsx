@@ -29,7 +29,9 @@ export function InsuranceOfferNote({ offer, context = 'order' }: { offer: Insura
         </div>
       ) : null}
       <p className="bt-ins-foot">
-        {context === 'cart' ? 'Bảo hiểm tự có hiệu lực khi Việt Cam xác nhận đơn — bạn bổ sung CCCD ở trang đơn hàng sau đó.' : 'Bảo hiểm tự có hiệu lực khi Việt Cam xác nhận đơn; bạn bổ sung CCCD tại trang này sau đó.'} <a href="/bao-hiem" target="_blank" rel="noopener">Xem thể lệ</a>
+        {offer.registerUrl
+          ? (context === 'cart' ? 'Thanh toán xong, bạn quét mã QR ở trang đơn hàng để đăng ký nhận bảo hiểm.' : 'Thanh toán xong, mã QR đăng ký nhận bảo hiểm sẽ hiện ngay tại trang này.')
+          : context === 'cart' ? 'Bảo hiểm tự có hiệu lực khi Việt Cam xác nhận đơn — bạn bổ sung CCCD ở trang đơn hàng sau đó.' : 'Bảo hiểm tự có hiệu lực khi Việt Cam xác nhận đơn; bạn bổ sung CCCD tại trang này sau đó.'} <a href="/bao-hiem" target="_blank" rel="noopener">Xem thể lệ</a>
       </p>
     </aside>
   );

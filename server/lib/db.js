@@ -1054,6 +1054,12 @@ const EXTRA_MIGRATIONS = [
         updated_at INTEGER NOT NULL
       );`,
   },
+  {
+    id: 69,
+    // v69 — Link đăng ký bảo hiểm của đơn vị bảo hiểm (vd. trang MIC). Có link → nút "Kích hoạt bảo hiểm",
+    //  trang /kich-hoat và màn hình sau thanh toán đưa khách thẳng tới link này (kèm mã QR), không qua form.
+    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS register_url TEXT;`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

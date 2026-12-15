@@ -479,6 +479,7 @@ export interface InsuranceProgram {
   benefitMode: 'all' | 'choose';
   qualityTitle: string;
   qualityItems: string[];
+  registerUrl?: string;
   startsAt: number;
   endsAt: number;
   terms: string;
@@ -692,6 +693,8 @@ export interface PublicProgram {
   qualityTitle: string;
   qualityItems: string[];
   terms: string;
+  /** Link đăng ký bảo hiểm của đơn vị bảo hiểm — có thì nút "Kích hoạt" và /kich-hoat đưa thẳng tới đây. */
+  registerUrl?: string;
   endsAt: number | null;
   /** Ảnh bao bì thật (sản phẩm đang bán, mỗi cỡ túi một ảnh) — chỉ có ở /insurance/program. */
   bags?: { kg: number; name: string; image: string; href: string }[];

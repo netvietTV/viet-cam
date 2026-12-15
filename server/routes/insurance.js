@@ -113,6 +113,7 @@ function programView(program) {
     qualityTitle: program.quality_title || '',
     qualityItems: parseQualityItems(program.quality_items),
     terms: program.terms || '',
+    registerUrl: program.register_url || '',
     endsAt: program.ends_at ? Number(program.ends_at) : null,
   };
 }

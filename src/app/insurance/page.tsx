@@ -112,7 +112,7 @@ export default function InsurancePosterPage() {
           <b>VIỆT CAM</b>
         </a>
         <div className="bp-tools">
-          <a className="bp-tool strong" href="/kich-hoat" id="bp-activate-top"><Icon name="badge-check" size={15} /> <span>Kích hoạt</span></a>
+          <a className="bp-tool strong" href={program.registerUrl || '/kich-hoat'} id="bp-activate-top" {...(program.registerUrl ? { target: '_blank', rel: 'noopener noreferrer' } : {})}><Icon name="badge-check" size={15} /> <span>Kích hoạt</span></a>
           <a className="bp-tool" href="/the-le-bao-hiem"><Icon name="file-text" size={15} /> <span>Thể lệ</span></a>
           <button className="bp-tool" type="button" onClick={copyLink} aria-label="Chép link"><Icon name="link" size={15} /></button>
           <button className="bp-tool" type="button" id="ip-download-qr" disabled={!qr} onClick={downloadQr} aria-label="Tải mã QR"><Icon name="qr-code" size={15} /></button>
@@ -208,7 +208,9 @@ export default function InsurancePosterPage() {
               <ol className="bp-steps">
                 <li><span>1</span><div>Đặt mua gạo tại <b>{location.host}</b></div></li>
                 <li><span>2</span><div>Bảo hiểm <b>tự có hiệu lực</b> khi Việt Cam xác nhận đơn</div></li>
-                <li><span>3</span><div>Bổ sung <b>CCCD</b> người được bảo hiểm tại trang đơn hàng</div></li>
+                {program.registerUrl
+                  ? <li><span>3</span><div>Thanh toán xong, <b>quét mã QR</b> hiện ở trang đơn hàng để đăng ký bảo hiểm</div></li>
+                  : <li><span>3</span><div>Bổ sung <b>CCCD</b> người được bảo hiểm tại trang đơn hàng</div></li>}
               </ol>
               <a className="bp-cta no-print" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
             </div>
@@ -216,10 +218,19 @@ export default function InsurancePosterPage() {
               <span className="bp-way-tag"><Icon name="store" size={16} /> Mua tại cửa hàng, đại lý</span>
               <ol className="bp-steps">
                 <li><span>1</span><div>Quét mã QR <b>trên bao bì</b> hoặc vào <b>{location.host + '/bao-hiem'}</b></div></li>
-                <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
-                <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
+                {program.registerUrl ? (
+                  <>
+                    <li><span>2</span><div>Bấm <b>Kích hoạt bảo hiểm</b> để mở trang đăng ký</div></li>
+                    <li><span>3</span><div>Điền thông tin người được bảo hiểm và <b>gửi đăng ký</b></div></li>
+                  </>
+                ) : (
+                  <>
+                    <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
+                    <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
+                  </>
+                )}
               </ol>
-              <a className="bp-cta alt no-print" href="/kich-hoat">Kích hoạt bảo hiểm</a>
+              <a className="bp-cta alt no-print" href={program.registerUrl || '/kich-hoat'} {...(program.registerUrl ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>Kích hoạt bảo hiểm</a>
             </div>
           </div>
           {/* Mã QR chỉ có ích trên poster in dán tại cửa hàng (dẫn về trang này); xem trên web thì ẩn. */}

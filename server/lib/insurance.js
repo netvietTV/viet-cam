@@ -273,6 +273,7 @@ function offerFromBags(program, bags) {
     durationDays: Number(program.duration_days || 30),
     benefitMode: program.benefit_mode === 'choose' ? 'choose' : 'all',
     benefits: parseBenefits(program.benefits).map((b) => ({ title: b.title, note: b.note, amount: b.amount, logo: b.logo })),
+    registerUrl: program.register_url || '',
   };
 }
 

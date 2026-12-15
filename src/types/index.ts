@@ -379,4 +379,6 @@ export interface InsuranceOffer {
   durationDays: number;
   benefitMode: 'all' | 'choose';
   benefits: { title: string; note: string; amount: number; logo?: string }[];
+  /** Link đăng ký bảo hiểm của đơn vị bảo hiểm (rỗng = dùng luồng khai CCCD trên web). */
+  registerUrl?: string;
 }

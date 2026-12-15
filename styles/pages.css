@@ -1904,3 +1904,20 @@ button.cr-file-name:hover { text-decoration: underline; }
 .hm-layers-list b { overflow-wrap: anywhere; }
 .ip-center .btn { white-space: normal; max-width: 100%; text-align: center; }
 .hm-layers-head .btn { white-space: normal; max-width: 100%; text-align: center; }
+
+/* Đăng ký nhận bảo hiểm sau thanh toán (QR → trang đơn vị bảo hiểm) */
+.ins-reg { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 18px; align-items: center; border: 1px solid #f3d38a; background: linear-gradient(135deg, #fffaf0, #fff); }
+.ins-reg-qr { width: 168px; aspect-ratio: 1; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.ins-reg-qr svg { width: 100%; height: auto; display: block; }
+.ins-reg-body { display: grid; gap: 8px; min-width: 0; }
+.ins-reg-title { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--ink, #1a1a1a); }
+.ins-reg-title .icon, .ins-reg-title svg { color: var(--green); }
+.ins-reg-body p { margin: 0; color: var(--muted); font-size: 14px; }
+.ins-reg-steps { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13.5px; }
+.ins-reg-body .btn { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) {
+  .ins-reg { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .ins-reg-steps { text-align: left; justify-self: center; }
+  .ins-reg-body .btn { justify-self: stretch; justify-content: center; }
+  .ins-reg-title { justify-content: center; }
+}

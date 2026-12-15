@@ -317,7 +317,18 @@ export default function ActivatePage({ query }: PageProps) {
 
   // Có ?code → mã suất riêng (QR cũ theo đơn web); không có → khai báo khi mua ngoài.
   const lookup = useLoad(async () => (code ? lookupPolicy({ token: code }) : null), [code]);
-  const program = useLoad(async () => (code ? null : get<{ program: PublicProgram | null }>('/insurance/program')), [code]);
+  const program = useLoad(async () => get<{ program: PublicProgram | null }>('/insurance/program'), []);
+  // Chương trình có link đăng ký của đơn vị bảo hiểm → đưa khách thẳng tới đó, không qua form trên web.
+  const registerUrl = (program.data && program.data.program && program.data.program.registerUrl) || '';
+  React.useEffect(() => { if (registerUrl) location.replace(registerUrl); }, [registerUrl]);
+  if (registerUrl || (program.loading && !program.data)) {
+    return (
+      <div className="container page" style={{ maxWidth: 720 }}>
+        <LoadingRow text="Đang mở trang đăng ký bảo hiểm…" />
+        {registerUrl ? <p className="tiny muted" style={{ textAlign: 'center' }}>Nếu trang không tự mở, <a href={registerUrl} id="activate-register-link">bấm vào đây</a>.</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="container page" style={{ maxWidth: 720 }}>

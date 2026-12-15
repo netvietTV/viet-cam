@@ -11,6 +11,7 @@ function extraProgramFields(body, existing) {
     benefitMode: existing ? (existing.benefit_mode === 'choose' ? 'choose' : 'all') : 'all',
     qualityTitle: existing ? existing.quality_title || null : null,
     qualityItems: existing ? existing.quality_items || null : null,
+    registerUrl: existing ? existing.register_url || null : null,
   };
   if (body.benefitMode !== undefined) out.benefitMode = body.benefitMode === 'choose' ? 'choose' : 'all';
   if (body.qualityTitle !== undefined) out.qualityTitle = cleanText(body.qualityTitle, 120) || null;
@@ -18,13 +19,22 @@ function extraProgramFields(body, existing) {
     const items = parseQualityItems(JSON.stringify(Array.isArray(body.qualityItems) ? body.qualityItems : []));
     out.qualityItems = items.length ? JSON.stringify(items) : null;
   }
+  if (body.registerUrl !== undefined) {
+    const raw = cleanText(body.registerUrl, 500);
+    if (raw && !safeHttpsUrl(raw)) return { error: 'Link đăng ký bảo hiểm phải là địa chỉ https:// hợp lệ' };
+    out.registerUrl = raw || null;
+  }
   return { data: out };
+}
+
+function safeHttpsUrl(value) {
+  try { return new URL(value).protocol === 'https:'; } catch (_) { return false; }
 }
 
 async function saveExtraFields(env, id, d) {
   await env.DB.prepare(
-    'UPDATE insurance_programs SET benefit_mode = ?, quality_title = ?, quality_items = ? WHERE id = ?',
-  ).bind(d.benefitMode, d.qualityTitle, d.qualityItems, id).run();
+    'UPDATE insurance_programs SET benefit_mode = ?, quality_title = ?, quality_items = ?, register_url = ? WHERE id = ?',
+  ).bind(d.benefitMode, d.qualityTitle, d.qualityItems, d.registerUrl, id).run();
 }
 
 const POLICY_STATUSES = ['issued', 'activated', 'expired', 'cancelled'];
@@ -68,6 +78,7 @@ async function listPrograms(request, env) {
         terms: p.terms || '', createdAt: p.created_at,
         benefitMode: p.benefit_mode === 'choose' ? 'choose' : 'all',
         qualityTitle: p.quality_title || '', qualityItems: parseQualityItems(p.quality_items),
+        registerUrl: p.register_url || '',
         issued, activated: Number(p.activated || 0), premium,
         quotaLeft: Math.max(0, quotaTotal - issued),
         budgetLeft: Math.max(0, budgetTotal - premium),
@@ -85,6 +96,7 @@ async function createProgram(request, env) {
   const name = cleanText(body.name, 160);
   if (!name) return bad('Vui lòng nhập tên chương trình');
   const extra = extraProgramFields(body, null);
+  if (extra.error) return bad(extra.error);
 
   const id = crypto.randomUUID();
   const now = nowSeconds();
@@ -114,7 +126,9 @@ async function updateProgram(request, env, id) {
 
   const existing = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(id).first();
   if (!existing) return bad('Chương trình không tồn tại', 404);
-  await saveExtraFields(env, id, extraProgramFields(body, existing).data);
+  const extra = extraProgramFields(body, existing);
+  if (extra.error) return bad(extra.error);
+  await saveExtraFields(env, id, extra.data);
 
   const status = body.status !== undefined && PROGRAM_STATUSES.includes(cleanText(body.status, 20))
     ? cleanText(body.status, 20)
