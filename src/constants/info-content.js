@@ -164,13 +164,29 @@ export const INFO_PAGES = {
     nav: 'Chứng nhận & đối tác',
     seoTitle: 'Giấy chứng nhận đối tác & kết quả kiểm nghiệm gạo | Việt Cam',
     description:
-      'Giấy chứng nhận đối tác chiến lược của Việt Cam với Bảo hiểm MIC Đông Sài Gòn, Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
+      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo hiểm MIC Đông Sài Gòn, Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
     kicker: 'Minh bạch',
-    lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo, vùng trồng và nhà máy đóng gói.',
+    lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo, vùng trồng và nhà máy đóng gói.',
     image: '/images/hero-3.jpg',
     imageAlt: 'Bông lúa chín trĩu hạt',
     company: 'Công ty Cổ phần Xuất nhập khẩu Đầu tư Thương mại Dịch vụ Việt Cam',
     groups: [
+      {
+        id: 'giay-phep',
+        title: 'Giấy phép của Việt Cam',
+        intro: 'Giấy phép do cơ quan nhà nước cấp cho Công ty Cổ phần Xuất nhập khẩu Đầu tư Thương mại Dịch vụ Việt Cam.',
+        docs: [
+          {
+            id: 'viet-cam-buon-ban-phan-bon',
+            kind: 'Giấy chứng nhận đủ điều kiện buôn bán phân bón',
+            title: 'Công ty CP XNK Đầu tư TM DV Việt Cam',
+            issuer: 'Sở Nông nghiệp và Phát triển nông thôn TP. Hồ Chí Minh (Chi cục Trồng trọt và Bảo vệ thực vật) · Số 88-24/GCN-BBP',
+            date: '2024-05-03',
+            summary: 'Chứng nhận Việt Cam đủ điều kiện buôn bán phân bón. Mã số doanh nghiệp 0311243171. Thông tin cá nhân của người đại diện đã được che.',
+            pages: ['vietcam-phanbon-1'],
+          },
+        ],
+      },
       {
         id: 'doi-tac',
         title: 'Đối tác chiến lược',
