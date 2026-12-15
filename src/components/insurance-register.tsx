@@ -82,3 +82,109 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
     </section>
   );
 }
+
+/**
+ * Popup "Quét mã nhận bảo hiểm" — mở sau khi thanh toán xong (đơn chuyển khoản vừa nhận tiền, hoặc lần đầu
+ * khách mở đơn đã đủ điều kiện). Mã QR to, khung ngắm, nút mở thẳng trang đăng ký của đơn vị bảo hiểm.
+ */
+export function InsuranceQrModal({
+  offer,
+  orderCode,
+  heading,
+  amount,
+  onClose,
+}: {
+  offer: InsuranceOffer;
+  orderCode: string;
+  heading: string;
+  amount?: number;
+  onClose: () => void;
+}) {
+  const url = offer.registerUrl || '';
+  const [svg, setSvg] = React.useState('');
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const goRef = React.useRef<HTMLAnchorElement | null>(null);
+
+  React.useEffect(() => {
+    let alive = true;
+    if (url) loadQrLib().then(() => { if (alive) setSvg(qrSvg(url, 8, 2)); }).catch(() => null);
+    return () => { alive = false; };
+  }, [url]);
+
+  React.useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    if (goRef.current) goRef.current.focus({ preventScroll: true });
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = previous; };
+  }, []);
+
+  if (!url) return null;
+  const choose = offer.benefitMode === 'choose' && offer.benefits.length > 1;
+  const double = !choose && offer.benefits.length > 1;
+
+  return (
+    <div
+      className="insqr-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="insqr-title"
+      onClick={(event: any) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="insqr" id="insurance-qr-modal">
+        <button className="insqr-x" type="button" onClick={onClose} aria-label="Đóng">
+          <Icon name="x" size={18} />
+        </button>
+
+        <div className="insqr-top">
+          <span className="insqr-check" aria-hidden="true"><Icon name="check" size={22} /></span>
+          <div>
+            <b>{heading}</b>
+            <span>{'Đơn ' + orderCode + (amount ? ' · ' + money(amount) : '')}</span>
+          </div>
+        </div>
+
+        <div className="insqr-body">
+          <span className="insqr-gift"><Icon name="shield-check" size={15} /> Quà tặng kèm đơn hàng</span>
+          <h2 id="insqr-title">Quét mã để nhận bảo hiểm</h2>
+          <p className="insqr-lead">
+            {'Bạn được tặng '}<b className="nowrap">{offer.bags + ' suất bảo hiểm' + (double ? ' kép' : '')}</b>
+            {' · '}<span className="nowrap">{'thời hạn '}<b>{durationText(offer.durationDays)}</b></span>
+          </p>
+
+          <div className="insqr-frame">
+            <i className="c1" /><i className="c2" /><i className="c3" /><i className="c4" />
+            {svg
+              ? <div className="insqr-svg" dangerouslySetInnerHTML={{ __html: svg }} />
+              : <span className="tiny muted">Đang tạo mã QR…</span>}
+            <span className="insqr-scan" aria-hidden="true" />
+          </div>
+          <p className="insqr-hint insqr-hint-desk"><Icon name="smartphone" size={15} /> Mở camera điện thoại và hướng vào mã</p>
+          <p className="insqr-hint insqr-hint-mobile"><Icon name="smartphone" size={15} /> Trên điện thoại? Bấm nút bên dưới</p>
+
+          {offer.benefits.length ? (
+            <ul className="insqr-benefits" aria-label="Quyền lợi bảo hiểm">
+              {offer.benefits.map((b, i) => (
+                <React.Fragment key={b.title + i}>
+                  {i > 0 ? <li className="insqr-plus" aria-hidden="true">{choose ? 'hoặc' : '+'}</li> : null}
+                  <li className="insqr-benefit">
+                    {b.logo ? <img src={b.logo} alt={b.title} /> : <b>{b.title}</b>}
+                    {b.amount > 0 ? <span>{'đến ' + money(b.amount)}</span> : null}
+                  </li>
+                </React.Fragment>
+              ))}
+            </ul>
+          ) : null}
+
+          <a ref={goRef} className="btn insqr-go" id="insurance-qr-go" href={url} target="_blank" rel="noopener noreferrer">
+            Mở trang đăng ký bảo hiểm <Icon name="external-link" size={16} />
+          </a>
+          <button className="insqr-later" type="button" onClick={onClose}>Để sau</button>
+          <p className="insqr-foot">Mã QR luôn có trong trang chi tiết đơn hàng này, bạn có thể đăng ký bất cứ lúc nào.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

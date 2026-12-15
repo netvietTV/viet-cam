@@ -1,5 +1,5 @@
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
-import { InsuranceRegisterCard } from '../../components/insurance-register.tsx';
+import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
 import { DatePicker, todayIso } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
@@ -320,10 +320,26 @@ function registerUrlOf(order: Order): string {
   return offer.registerUrl;
 }
 
+/** Popup QR bảo hiểm tự mở một lần cho mỗi đơn (ghi nhớ trên máy khách, không phải dữ liệu nhạy cảm). */
+const QR_SEEN_KEY = 'vc_insqr_seen_';
+function qrSeen(code: string): boolean {
+  try { return localStorage.getItem(QR_SEEN_KEY + code) === '1'; } catch (_) { return false; }
+}
+function markQrSeen(code: string): void {
+  try { localStorage.setItem(QR_SEEN_KEY + code, '1'); } catch (_) { /* trình duyệt chặn lưu trữ: bỏ qua */ }
+}
+
 function OrderDetail({ order: initial }: { order: Order }) {
   const [order, setOrder] = React.useState(initial);
   const [justPaid, setJustPaid] = React.useState(false);
+  const [qrOpen, setQrOpen] = React.useState(false);
   const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); toast('Thanh toán thành công — Việt Cam đã nhận được tiền cho đơn ' + initial.code, 'ok'); };
+  const canRegister = !!registerUrlOf(order);
+  React.useEffect(() => {
+    // Tự mở khi vừa nhận tiền, hoặc lần đầu khách mở đơn đã đủ điều kiện đăng ký bảo hiểm.
+    if (canRegister && (justPaid || !qrSeen(order.code))) { markQrSeen(order.code); setQrOpen(true); }
+  }, [canRegister, justPaid, order.code]);
+  const qrHeading = order.paymentMethod === 'bank' ? 'Thanh toán thành công' : 'Đặt hàng thành công';
   return (
     <div className="container page">
       <nav className="breadcrumb">
@@ -347,6 +363,9 @@ function OrderDetail({ order: initial }: { order: Order }) {
         <div style={{ display: 'grid', gap: 14 }}>
           {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
           {registerUrlOf(order) && order.paymentMethod !== 'bank' && order.insuranceOffer ? <InsuranceRegisterCard offer={order.insuranceOffer} /> : null}
+          {qrOpen && order.insuranceOffer ? (
+            <InsuranceQrModal offer={order.insuranceOffer} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
+          ) : null}
           <InsuranceCard order={order} onChanged={() => fetchOrder(initial.code).then((r) => setOrder(r.order)).catch(() => null)} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
