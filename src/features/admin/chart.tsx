@@ -23,22 +23,33 @@ export function BarChart({
     return <p className="tiny muted center" style={{ padding: 24 }}>Chưa có dữ liệu trong khoảng thời gian này.</p>;
   }
 
+  const n = points.length;
+  // Nhiều cột (30–90 ngày): chỉ ghi nhãn ngày cách quãng và chỉ ghi số trên cột cao nhất, tránh chữ đè nhau.
+  const labelStep = Math.max(1, Math.ceil(n / 10));
+  const showAllValues = n <= 14;
+  const peakIndex = points.findIndex((point) => point.value === max && max > 0);
+
   return (
-    <div className="adm-bars">
-      {points.map((point) => {
-        const height = max > 0 ? Math.max(2, Math.round((point.value / max) * 100)) : 2;
-        return (
-          <div
-            className={'bar' + (tone ? ' ' + tone : '')}
-            key={point.label}
-            title={formatValue(point.value) + (point.hint ? ' · ' + point.hint : '')}
-          >
-            <b>{point.value > 0 ? formatValue(point.value) : ''}</b>
-            <i style={{ height: height + '%' }} />
-            <span>{point.label}</span>
-          </div>
-        );
-      })}
+    <div className={'adm-bars-wrap' + (max === 0 ? ' is-empty' : '')}>
+      <div className={'adm-bars' + (n > 14 ? ' dense' : '')}>
+        {points.map((point, index) => {
+          const height = max > 0 ? Math.max(2, Math.round((point.value / max) * 100)) : 0;
+          const showLabel = index % labelStep === 0;
+          const showValue = point.value > 0 && (showAllValues || index === peakIndex);
+          return (
+            <div
+              className={'bar' + (tone ? ' ' + tone : '') + (point.value > 0 ? '' : ' zero')}
+              key={point.label + index}
+              title={point.label + ': ' + formatValue(point.value) + (point.hint ? ' · ' + point.hint : '')}
+            >
+              <b>{showValue ? formatValue(point.value) : ''}</b>
+              <i style={{ height: height + '%' }} />
+              <span>{showLabel ? point.label : ''}</span>
+            </div>
+          );
+        })}
+      </div>
+      {max === 0 ? <p className="adm-bars-empty">Chưa có doanh thu trong khoảng thời gian này.</p> : null}
     </div>
   );
 }

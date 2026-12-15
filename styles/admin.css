@@ -872,3 +872,16 @@
   .adm-notif { position: fixed; left: 10px; right: 10px; top: 64px; width: auto; max-height: calc(100vh - 80px); z-index: 80; }
 }
 @media (prefers-reduced-motion: reduce) { .adm-bell.has-unread svg, .adm-notif { animation: none; } }
+
+/* Biểu đồ cột: nhiều ngày, ngày không có doanh thu, khoảng trống */
+.adm-bars-wrap { position: relative; }
+.adm-bars { border-bottom: 1px solid var(--line); padding-bottom: 0; }
+.adm-bars .bar { position: relative; }
+.adm-bars .bar span { position: absolute; top: 100%; margin-top: 6px; left: 50%; transform: translateX(-50%); line-height: 1; }
+.adm-bars-wrap { padding-bottom: 20px; }
+.adm-bars .bar.zero i { min-height: 0; height: 0 !important; }
+.adm-bars.dense { gap: 3px; }
+.adm-bars.dense .bar i { border-radius: 3px 3px 1px 1px; }
+.adm-bars .bar:hover i { filter: brightness(1.08); }
+.adm-bars-wrap.is-empty .adm-bars { opacity: .55; }
+.adm-bars-empty { position: absolute; inset: 0 0 20px; display: grid; place-items: center; margin: 0; font-size: 13px; color: var(--muted); pointer-events: none; }
