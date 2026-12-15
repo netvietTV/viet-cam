@@ -358,7 +358,7 @@ table.tbl tr:last-child td { border-bottom: 0; }
 }
 
 @media (max-width: 640px) {
-  .page { padding-top: 14px; }
+  .page { padding-top: 16px; }
   .hero-copy { padding: 22px 18px 46px; gap: 12px; }
   .hero-main { min-height: 0; }
   .hero-cta { gap: 8px; }
@@ -1905,23 +1905,52 @@ button.cr-file-name:hover { text-decoration: underline; }
 .ip-center .btn { white-space: normal; max-width: 100%; text-align: center; }
 .hm-layers-head .btn { white-space: normal; max-width: 100%; text-align: center; }
 
-/* Đăng ký nhận bảo hiểm sau thanh toán (QR → trang đơn vị bảo hiểm) */
-.ins-reg { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 18px; align-items: center; border: 1px solid #f3d38a; background: linear-gradient(135deg, #fffaf0, #fff); }
-.ins-reg-qr { width: 168px; aspect-ratio: 1; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
-.ins-reg-qr svg { width: 100%; height: auto; display: block; }
-.ins-reg-body { display: grid; gap: 8px; min-width: 0; }
-.ins-reg-title { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--ink, #1a1a1a); }
-.ins-reg-title .icon, .ins-reg-title svg { color: var(--green); }
-.ins-reg-body p { margin: 0; color: var(--muted); font-size: 14px; }
-.ins-reg-steps { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13.5px; }
-.ins-reg-body .btn { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
-@media (max-width: 560px) {
-  .ins-reg { grid-template-columns: 1fr; justify-items: center; text-align: center; }
-  .ins-reg-steps { text-align: left; justify-self: center; }
-  .ins-reg-body .btn { justify-self: stretch; justify-content: center; }
-  .ins-reg-title { justify-content: center; }
+/* Nhận bảo hiểm sau thanh toán: chính sách + QR → trang đăng ký của đơn vị bảo hiểm */
+.ins-reg { padding: 0; overflow: hidden; border: 1.5px solid #f3cf6b; }
+.ins-reg-success { display: flex; gap: 14px; align-items: center; padding: 16px 20px; background: #eefaf2; border-bottom: 1px solid #cdebd7; }
+.ins-reg-success p { margin: 3px 0 0; }
+.ins-reg-success .bt-paid-icon { width: 48px; height: 48px; }
+.ins-reg-main { display: grid; gap: 16px; padding: 20px; background: linear-gradient(160deg, #fffaf0 0%, #fff 55%); }
+.ins-reg-head { display: flex; gap: 12px; align-items: center; }
+.ins-reg-badge { width: 46px; height: 46px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, #ffd25e, #e0a100); box-shadow: 0 3px 0 #b97a06; }
+.ins-reg-title { margin: 0; font-size: 19px; color: #8a2a00; }
+.ins-reg-head p { margin: 3px 0 0; font-size: 13.5px; color: #6b4b00; }
+.ins-reg-head p b { color: #8a2a00; }
+.ins-reg-benefits { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; align-items: stretch; }
+.ins-reg-benefit { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 6px; padding: 14px 10px; border-radius: 14px; background: #fff; border: 1px solid #f6e2b0; box-shadow: 0 2px 0 rgba(185, 122, 6, .18); text-align: center; }
+.ins-reg-benefit img { height: 30px; width: auto; max-width: 150px; object-fit: contain; }
+.ins-reg-bname { font-size: 15px; color: var(--red); }
+.ins-reg-bnote { font-size: 12.5px; color: var(--muted); }
+.ins-reg-bamount { display: grid; font-size: 19px; font-weight: 800; color: var(--red); line-height: 1.15; }
+.ins-reg-bamount small { font-size: 11.5px; font-weight: 600; color: #6b4b00; }
+.ins-reg-plus { align-self: center; font-weight: 900; color: #b97a06; font-size: 18px; }
+.ins-reg-do { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 20px; align-items: center; padding: 16px; border-radius: 16px; background: #fff; border: 1px dashed #e9c46a; }
+.ins-reg-qr { display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--muted); text-align: center; }
+.ins-reg-qr-svg { width: 184px; aspect-ratio: 1; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.ins-reg-qr-svg svg { width: 100%; height: 100%; display: block; }
+.ins-reg-steps-wrap { display: grid; gap: 10px; min-width: 0; }
+.ins-reg-sub { font-size: 15px; }
+.ins-reg-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ins-reg-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.ins-reg-steps li > span { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 800; color: #5a3b00; background: #ffd25e; }
+.ins-reg-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.ins-reg-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.ins-reg-go { box-shadow: 0 3px 0 #a3150f; }
+.ins-reg-foot { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.ins-reg-foot svg { flex: none; margin-top: 2px; }
+@media (max-width: 640px) {
+  .ins-reg-success { padding: 14px 16px; align-items: flex-start; }
+  .ins-reg-main { padding: 16px; gap: 14px; }
+  .ins-reg-title { font-size: 17px; }
+  .ins-reg-benefits { gap: 6px; }
+  .ins-reg-benefit { padding: 12px 6px; gap: 4px; }
+  .ins-reg-benefit img { height: 22px; max-width: 100%; }
+  .ins-reg-bnote { font-size: 11.5px; }
+  .ins-reg-bamount { font-size: 15.5px; }
+  .ins-reg-plus { font-size: 15px; }
+  .ins-reg-do { grid-template-columns: 1fr; justify-items: center; padding: 14px; gap: 14px; }
+  .ins-reg-qr-svg { width: 200px; }
+  .ins-reg-steps-wrap { width: 100%; }
+  .ins-reg-actions .btn { flex: 1 1 100%; justify-content: center; }
 }
 
-/* Trang Tài khoản không có thanh danh mục → chừa khoảng dưới header cho breadcrumb. */
-.acc-page { padding-top: 30px; }
-@media (max-width: 720px) { .acc-page { padding-top: 22px; } }

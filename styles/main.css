@@ -74,7 +74,7 @@ button { font-family: inherit; font-size: inherit; cursor: pointer; }
 input, select, textarea { font-family: inherit; font-size: inherit; }
 ul { margin: 0; padding: 0; list-style: none; }
 
-.container { width: 100%; max-width: var(--container); margin: 0 auto; padding: 0 16px; }
+.container { width: 100%; max-width: var(--container); margin: 0 auto; padding-left: 16px; padding-right: 16px; }
 .tricolor { background: var(--tri); }
 .muted { color: var(--muted); }
 .tiny { font-size: 12px; }
@@ -310,7 +310,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 /* ------------------------------------------------------------------ layout */
 main { min-height: 60vh; padding-bottom: 56px; }
-.page { padding-top: 20px; }
+.page { padding-top: 22px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .page-head h1 { font-size: 22px; }
 .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-bottom: 14px; flex-wrap: wrap; }
@@ -494,7 +494,7 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
 
 /* ------------------------------------------------------------- responsive */
-@media (min-width: 640px) { .container { padding: 0 20px; } }
+@media (min-width: 640px) { .container { padding-left: 20px; padding-right: 20px; } }
 
 @media (max-width: 1023px) {
   /* Màn vừa: bớt link phụ trên thanh trên cùng (vẫn có ở menu Đại lý và chân trang) */
@@ -527,7 +527,7 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 
 @media (max-width: 640px) {
   body { font-size: 14.5px; }
-  .container { padding: 0 12px; }
+  .container { padding-left: 12px; padding-right: 12px; }
   .topbar .container { height: 32px; font-size: 11.5px; gap: 8px; }
   .topbar-left { gap: 14px; }
   /* Neo menu tài khoản vào mép phải header để không tràn màn hình */

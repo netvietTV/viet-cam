@@ -177,16 +177,38 @@ function BankTransferCard({ order, onPaid }: { order: Order; onPaid: (fresh: Ord
 /** Thông báo thanh toán thành công cho đơn chuyển khoản (hiện khi đơn đã được ghi nhận thanh toán). */
 function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
   const ref = React.useRef<HTMLElement | null>(null);
+  const withInsurance = !!registerUrlOf(order);
   React.useEffect(() => {
     if (justPaid && ref.current) { ref.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); ref.current.focus(); }
   }, [justPaid]);
   const paidAt = order.paidAt;
+  const message = 'Việt Cam đã nhận được ' + money(order.total) + ' cho đơn ' + order.code + (paidAt ? ' lúc ' + formatDate(paidAt, true) : '') + '.';
+  if (withInsurance && order.insuranceOffer) {
+    // Đơn có bảo hiểm: gộp báo thanh toán thành công + chính sách bảo hiểm + QR đăng ký trong một khối.
+    return (
+      <div ref={ref as any} tabIndex={-1} style={{ outline: 'none' }} id="payment-success" role="status" aria-live="polite">
+        <InsuranceRegisterCard
+          offer={order.insuranceOffer}
+          success={(
+            <div className={'ins-reg-success' + (justPaid ? ' bt-paid-new' : '')}>
+              <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={26} /></span>
+              <div>
+                <b className="bt-paid-title">Thanh toán thành công</b>
+                <p>{message}</p>
+                <p className="tiny muted">Đơn hàng đang được chuẩn bị — theo dõi trạng thái giao hàng bên dưới. Đăng ký bảo hiểm ngay để nhận quyền lợi.</p>
+              </div>
+            </div>
+          )}
+        />
+      </div>
+    );
+  }
   return (
     <section ref={ref} tabIndex={-1} className={'card pad bt-paid' + (justPaid ? ' bt-paid-new' : '')} id="payment-success" role="status" aria-live="polite">
       <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={30} /></span>
       <div>
         <b className="bt-paid-title">Thanh toán thành công</b>
-        <p>{'Việt Cam đã nhận được ' + money(order.total) + ' cho đơn ' + order.code + (paidAt ? ' lúc ' + formatDate(paidAt, true) : '') + '.'}</p>
+        <p>{message}</p>
         <p className="tiny muted">Đơn hàng đang được chuẩn bị. Bạn có thể theo dõi trạng thái giao hàng ngay bên dưới.</p>
       </div>
     </section>
@@ -324,7 +346,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
           {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
-          {registerUrlOf(order) ? <InsuranceRegisterCard url={registerUrlOf(order)} bags={order.insuranceOffer ? order.insuranceOffer.bags : 0} /> : null}
+          {registerUrlOf(order) && order.paymentMethod !== 'bank' && order.insuranceOffer ? <InsuranceRegisterCard offer={order.insuranceOffer} /> : null}
           <InsuranceCard order={order} onChanged={() => fetchOrder(initial.code).then((r) => setOrder(r.order)).catch(() => null)} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
