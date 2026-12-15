@@ -133,11 +133,14 @@ function RequestForm({ query }: { query: Record<string, string> }) {
     const n = Math.max(1, Math.min(MAX_QTY, Math.floor(Number(value)) || 1));
     setLines(lines.map((l) => (l.id === id ? { ...l, qty: n } : l)));
   };
-  const add = () => {
-    const p = products.find((x) => x.id === pick);
+  // Chọn trong danh sách là thêm luôn (không cần bấm thêm nút): trước đây khách chọn xong
+  // tưởng đã có sản phẩm, bấm gửi thì bị báo chưa chọn.
+  const add = (id: string) => {
+    const p = products.find((x) => x.id === id);
+    setPick('');
     if (!p || lines.some((l) => l.id === p.id)) return;
     setLines([...lines, toLine(p, 1)]);
-    setPick('');
+    setError('');
   };
   const totalKg = lines.reduce((sum, l) => sum + (l.weightKg ? l.weightKg * l.qty : 0), 0);
   const totalBags = lines.reduce((sum, l) => sum + l.qty, 0);
@@ -146,7 +149,12 @@ function RequestForm({ query }: { query: Record<string, string> }) {
   const submit = async (event: Event) => {
     event.preventDefault();
     setError('');
-    if (!lines.length) { setError('Vui lòng chọn ít nhất một sản phẩm cần báo giá.'); return; }
+    if (!lines.length) {
+      setError('Vui lòng chọn ít nhất một sản phẩm cần báo giá.');
+      const el = document.getElementById('qt-pick');
+      if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); (el as HTMLElement).focus(); }
+      return;
+    }
     setSaving(true);
     const input: QuoteRequestInput = { ...form, items: lines.map((l) => ({ id: l.id, qty: l.qty })) };
     try {
@@ -186,15 +194,14 @@ function RequestForm({ query }: { query: Record<string, string> }) {
               </li>
             ))}
           </ul>
-        ) : <p className="muted qt-empty">Chưa có sản phẩm nào. Chọn sản phẩm bên dưới.</p>}
+        ) : <p className="muted qt-empty">Chưa có sản phẩm nào. Chọn sản phẩm ở ô bên dưới, sản phẩm sẽ được thêm vào danh sách.</p>}
         {lines.length < MAX_LINES && available.length ? (
           <div className="qt-add">
             <label className="qt-sr" htmlFor="qt-pick">Chọn sản phẩm</label>
-            <select className="select" id="qt-pick" value={pick} onChange={(e: any) => setPick(e.target.value)}>
-              <option value="">Chọn sản phẩm cần báo giá…</option>
+            <select className="select" id="qt-pick" value={pick} onChange={(e: any) => add(e.target.value)}>
+              <option value="">{lines.length ? '+ Thêm sản phẩm khác…' : 'Chọn sản phẩm cần báo giá…'}</option>
               {available.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <button type="button" className="btn btn-outline" onClick={add} disabled={!pick}><Icon name="plus" size={15} /> Thêm</button>
           </div>
         ) : null}
         {query.tu !== 'gio-hang' && getCart().length ? (
