@@ -103,6 +103,30 @@ interface ShellProps {
 /** Vị trí cuộn của menu trái — giữ qua các lần đổi phân hệ (khung được dựng lại mỗi lần điều hướng). */
 let navScrollTop = 0;
 
+/** Các mục trên thanh tab dưới đáy (điện thoại) — lấy theo thứ tự này, bỏ mục không có quyền xem. */
+const TAB_KEYS = ['dashboard', 'don-hang', 'san-pham', 'khach-hang', 'bao-gia', 'bao-cao'];
+
+/**
+ * Trên điện thoại, bảng dữ liệu hiện thành từng thẻ: mỗi ô cần biết tên cột của nó.
+ * Gắn data-label = tiêu đề cột cho mọi ô (kể cả dòng thêm sau khi tải thêm / lọc). Bảng có class tbl-keep giữ dạng bảng.
+ */
+function labelTableCells(root: HTMLElement) {
+  root.querySelectorAll('table.tbl:not(.tbl-keep)').forEach((table: any) => {
+    const headRow = table.querySelector(':scope > thead > tr:last-child');
+    if (!headRow) return;
+    const heads = Array.from(headRow.children).map((th: any) => (th.textContent || '').trim());
+    table.querySelectorAll(':scope > tbody > tr').forEach((tr: any) => {
+      let index = 0;
+      for (const td of Array.from(tr.children) as any[]) {
+        const span = td.colSpan || 1;
+        const label = span > 1 ? '' : heads[index] || '';
+        if (td.getAttribute('data-label') !== label) td.setAttribute('data-label', label);
+        index += span;
+      }
+    });
+  });
+}
+
 export function AdminShell({ moduleKey, query, user }: ShellProps) {
   // Chỉ hiện phân hệ mà chức vụ được xem. Mở thẳng link của phân hệ không có quyền → báo rõ.
   const visible = MODULES.filter((module) => canRead(module.key));
@@ -114,6 +138,33 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
   const roleLabel = getSession().roleLabel || '';
   const [editAvatar, setEditAvatar] = React.useState(false);
   const navRef = React.useRef<HTMLDivElement | null>(null);
+  const bodyRef = React.useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+
+  // Ngăn kéo menu (điện thoại): đóng khi đổi phân hệ, bấm Esc; khoá cuộn trang phía sau khi đang mở.
+  React.useEffect(() => { setMenuOpen(false); }, [currentKey]);
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('adm-lock');
+    return () => { document.removeEventListener('keydown', onKey); document.body.classList.remove('adm-lock'); };
+  }, [menuOpen]);
+
+  // Gắn tên cột cho các ô bảng (dạng thẻ trên điện thoại), theo dõi cả các dòng được vẽ thêm.
+  React.useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    let frame = 0;
+    const run = () => { frame = 0; labelTableCells(body); };
+    run();
+    const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(run); });
+    observer.observe(body, { childList: true, subtree: true });
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+  }, [currentKey]);
+
+  const tabs = TAB_KEYS.map((key) => visible.find((module) => module.key === key)).filter(Boolean).slice(0, 4) as ModuleDef[];
+  const tabActive = tabs.some((module) => module.key === currentKey);
 
   // Khôi phục vị trí cuộn menu, rồi chỉ cuộn thêm nếu mục đang chọn bị khuất.
   React.useLayoutEffect(() => {
@@ -136,14 +187,17 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
   };
 
   return (
-    <div className="adm-shell">
-      <aside className="adm-side">
+    <div className={'adm-shell' + (menuOpen ? ' menu-open' : '')}>
+      <aside className="adm-side" id="adm-side" aria-label="Menu quản trị">
         <div className="adm-brand">
           <BrandMark size={30} tile />
           <div>
             <b>{BRAND.name}</b>
             <span>Admin console</span>
           </div>
+          <button type="button" className="adm-side-close" aria-label="Đóng menu" onClick={() => setMenuOpen(false)}>
+            <Icon name="x" size={18} />
+          </button>
         </div>
 
         <div className="adm-nav-wrap" ref={navRef} onScroll={(event: any) => { navScrollTop = event.currentTarget.scrollTop; }}>
@@ -180,17 +234,31 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           </button>
         </div>
       </aside>
+      <div className="adm-scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />
 
       <div className="adm-main">
         <header className="adm-top">
-          <div>
+          <div className="adm-top-title">
+            <button
+              type="button"
+              className="adm-menu-btn"
+              id="adm-menu-btn"
+              aria-label="Mở menu"
+              aria-controls="adm-side"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon name="menu" size={20} />
+            </button>
+            <div>
             <h1>{current.label}</h1>
             <div className="crumb">
               {'Quản trị · ' + current.group + ' · ' + (user ? user.email : 'quản trị viên') + (roleLabel ? ' (' + roleLabel + ')' : '')}
             </div>
+            </div>
           </div>
           <div className="adm-toolbar">
-            <a className="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">
+            <a className="btn btn-ghost btn-sm adm-top-store" href="/" target="_blank" rel="noopener">
               <Icon name="external-link" size={14} /> Cửa hàng
             </a>
             <NotificationBell />
@@ -203,7 +271,7 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           </div>
         </header>
 
-        <div className={'adm-body' + (readOnly ? ' adm-ro' : '')} id={'view-' + current.key}>
+        <div className={'adm-body' + (readOnly ? ' adm-ro' : '')} id={'view-' + current.key} ref={bodyRef}>
           {!allowed ? (
             <div className="adm-readonly" role="alert" id="adm-denied">
               <Icon name="lock" size={14} /> Tài khoản của bạn không có quyền truy cập mục này. Đang hiển thị “{current.label}”.
@@ -220,6 +288,20 @@ export function AdminShell({ moduleKey, query, user }: ShellProps) {
           )}
         </div>
       </div>
+      {tabs.length ? (
+        <nav className="adm-tabbar" aria-label="Mục chính">
+          {tabs.map((module) => (
+            <a key={module.key} href={moduleHref(module.key)} className={module.key === currentKey ? 'active' : undefined}>
+              <Icon name={module.icon} size={20} />
+              <span>{module.key === 'dashboard' ? 'Tổng quan' : module.label}</span>
+            </a>
+          ))}
+          <button type="button" className={!tabActive ? 'active' : undefined} onClick={() => setMenuOpen(true)} aria-controls="adm-side" aria-expanded={menuOpen}>
+            <Icon name="menu" size={20} />
+            <span>{!tabActive ? current.label : 'Menu'}</span>
+          </button>
+        </nav>
+      ) : null}
       {editAvatar && user ? <AvatarEditor user={user} onClose={() => setEditAvatar(false)} /> : null}
     </div>
   );

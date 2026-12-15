@@ -191,7 +191,7 @@ function Matrix({ roles, modules }: { roles: RoleDef[]; modules: string[] }) {
         <div className="tiny muted">● Xem và thao tác · ○ Chỉ xem · trống = không thấy mục này</div>
       </div>
       <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
-        <table className="tbl" id="perm-matrix">
+        <table className="tbl tbl-keep" id="perm-matrix">
           <thead>
             <tr>
               <th>Phân hệ</th>

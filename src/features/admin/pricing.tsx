@@ -210,7 +210,7 @@ function PriceListEditor({ id, groups, onClose, onSaved }: { id: string; groups:
                       </div>
                     </div>
                   </div>
-                  <table className="tbl pl-tiers">
+                  <table className="tbl tbl-keep pl-tiers">
                     <thead><tr><th>Từ (kg)</th><th>Đơn giá / túi (₫)</th><th>So với giá lẻ</th><th /></tr></thead>
                     <tbody>
                       {tiers.map((t, index) => {
