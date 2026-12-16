@@ -106,8 +106,51 @@ function AccountMenu({ path }: { path: string }) {
   );
 }
 
+/** Từ khóa gợi ý chạy trong ô tìm kiếm (tên dòng gạo đang bán). */
+const SEARCH_HINTS = ['Gạo ST25', 'Gạo Nàng Hoa 9', 'Gạo lứt Jasmine', 'Gạo Tím Than', 'Gạo nếp', 'Tấm thơm', 'Gạo Japonica', 'Gạo ST24'];
+const SEARCH_PLACEHOLDER = 'Tìm sản phẩm, thương hiệu Việt Cam...';
+
+/** Placeholder tự gõ – xóa lần lượt từng từ khóa; dừng khi ô đang được dùng. */
+function useTypingHint(paused: boolean): string {
+  const [text, setText] = React.useState('');
+  React.useEffect(() => {
+    if (paused) { setText(''); return; }
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let word = 0;
+    let len = 0;
+    let deleting = false;
+    let timer: any = 0;
+    const tick = () => {
+      if (document.hidden) { timer = setTimeout(tick, 1000); return; }
+      const target = SEARCH_HINTS[word];
+      if (reduce) {
+        setText(target);
+        word = (word + 1) % SEARCH_HINTS.length;
+        timer = setTimeout(tick, 3000);
+        return;
+      }
+      if (!deleting) {
+        len += 1;
+        setText(target.slice(0, len));
+        if (len >= target.length) { deleting = true; timer = setTimeout(tick, 1600); return; }
+        timer = setTimeout(tick, 85);
+      } else {
+        len -= 1;
+        setText(target.slice(0, len));
+        if (len <= 0) { deleting = false; word = (word + 1) % SEARCH_HINTS.length; timer = setTimeout(tick, 400); return; }
+        timer = setTimeout(tick, 40);
+      }
+    };
+    timer = setTimeout(tick, 1200);
+    return () => clearTimeout(timer);
+  }, [paused]);
+  return text;
+}
+
 function SearchBox() {
   const [term, setTerm] = React.useState('');
+  const [focused, setFocused] = React.useState(false);
+  const hint = useTypingHint(focused || term.length > 0);
   const [items, setItems] = React.useState<Product[] | null>(null);
   const [open, setOpen] = React.useState(false);
   const wrap = React.useRef<any>(null);
@@ -165,13 +208,15 @@ function SearchBox() {
         <input
           id="search-input"
           type="search"
-          placeholder="Tìm sản phẩm, thương hiệu Việt Cam..."
+          placeholder={hint ? 'Thử tìm: ' + hint : SEARCH_PLACEHOLDER}
           aria-label="Tìm kiếm sản phẩm"
           value={term}
           onChange={(event: any) => setTerm(event.target.value)}
           onFocus={() => {
+            setFocused(true);
             if (items && items.length) setOpen(true);
           }}
+          onBlur={() => setFocused(false)}
         />
         <button type="submit" aria-label="Tìm kiếm">
           <Icon name="search" size={19} />
