@@ -19,20 +19,20 @@ interface CatalogBundle {
   categories: Category[];
 }
 
-const HERO_SUB: Record<string, string> = {
-  'gao-ut-hanh': 'Gạo thương hiệu Việt Cam, túi hút chân không 5kg, đóng gói tại nhà máy Công ty TNHH MTV Công Thành Út Hạnh. Giá sỉ, lẻ: gọi hoặc nhắn Zalo để được báo giá.',
-};
 
 export default function CatalogPage({ params, query }: PageProps) {
   const sort = query.sort || 'popular';
   const minPrice = query.minPrice || '';
   const maxPrice = query.maxPrice || '';
 
+  // Trang "Tất cả sản phẩm" chia theo danh mục → tải nhiều hơn mỗi lần để các nhóm đủ hàng.
+  const allView = (!params.category || params.category === 'all') && !params.q && !params.flash && !minPrice && !maxPrice && sort === 'popular';
+  const pageSize = allView ? 40 : CATALOG_PAGE_SIZE;
   const { data, error, loading } = useLoad<CatalogBundle>(async () => {
     const [list, categories] = await Promise.all([
       fetchProducts({
         page: 1,
-        pageSize: CATALOG_PAGE_SIZE,
+        pageSize,
         sort,
         category: params.category,
         q: params.q,
@@ -43,7 +43,7 @@ export default function CatalogPage({ params, query }: PageProps) {
       fetchCategories().catch(() => [] as Category[]),
     ]);
     return { list, categories };
-  }, [params.category, params.q, params.flash, sort, minPrice, maxPrice]);
+  }, [params.category, params.q, params.flash, sort, minPrice, maxPrice, pageSize]);
 
   const [page, setPage] = React.useState(1);
   const [extra, setExtra] = React.useState<Product[]>([]);
@@ -105,7 +105,7 @@ export default function CatalogPage({ params, query }: PageProps) {
     try {
       const result = await fetchProducts({
         page: next,
-        pageSize: CATALOG_PAGE_SIZE,
+        pageSize,
         sort,
         category: params.category,
         q: params.q,
@@ -127,8 +127,14 @@ export default function CatalogPage({ params, query }: PageProps) {
   const allCount = cats.reduce((n, c) => n + (c.productCount || 0), 0);
   const heroSub = params.flash
     ? 'Giá ưu đãi theo khung giờ, số lượng có hạn.'
-    : (found && HERO_SUB[found.slug]) ||
-      (params.q ? 'Kết quả tìm kiếm trong toàn bộ sản phẩm Việt Cam.' : 'Gạo do Việt Cam trực tiếp phân phối · giao 1–3 ngày toàn quốc · kiểm tra hàng trước khi thanh toán.');
+    : (params.q ? 'Kết quả tìm kiếm trong toàn bộ sản phẩm Việt Cam.' : 'Gạo do Việt Cam trực tiếp phân phối · giao 1–3 ngày toàn quốc · kiểm tra hàng trước khi thanh toán.');
+  // Trang "Tất cả sản phẩm" (không tìm kiếm / lọc giá / sắp xếp khác): chia theo danh mục.
+  const grouped = allView
+    ? [
+        ...cats.map((c) => ({ slug: c.slug, name: c.name, items: items.filter((p) => p.categorySlug === c.slug) })),
+        { slug: 'khac', name: 'Sản phẩm khác', items: items.filter((p) => !cats.some((c) => c.slug === p.categorySlug)) },
+      ].filter((g) => g.items.length)
+    : null;
   const submitSearch = (event: any) => {
     event.preventDefault();
     const q = term.trim();
@@ -141,7 +147,7 @@ export default function CatalogPage({ params, query }: PageProps) {
         <a href="/">Trang chủ</a> <span>/</span> <span>{title}</span>
       </nav>
 
-      <section className={'cat-hero' + (found && found.slug === 'gao-ut-hanh' ? ' gold' : '')}>
+      <section className="cat-hero">
         <div>
           <span className="cat-hero-kicker">{params.flash ? 'Ưu đãi giới hạn' : params.q ? 'Tìm kiếm' : 'Cửa hàng Việt Cam'}</span>
           <h1>{title}</h1>
@@ -221,7 +227,7 @@ export default function CatalogPage({ params, query }: PageProps) {
             </label>
           </div>
 
-          {params.category === 'gao-ut-hanh' ? null : (
+          {items.length && items.every((p) => p.contactPrice) ? null : (
           <div className="cat-prices">
             {PRICE_FILTERS.map((filter) => {
               const active = minPrice === filter.min && maxPrice === filter.max;
@@ -243,7 +249,22 @@ export default function CatalogPage({ params, query }: PageProps) {
           )}
 
           <div id="catalog-grid" className="cat-grid">
-            {items.length ? (
+            {items.length && grouped ? (
+              <div className="cat-groups">
+                {grouped.map((g) => (
+                  <section className="cat-group" key={g.slug} id={'nhom-' + g.slug}>
+                    <header>
+                      <h2>{g.name}</h2>
+                      <span>{g.items.length + ' sản phẩm'}</span>
+                      <a className="link" href={'/danh-muc/' + g.slug}>
+                        Xem danh mục <Icon name="chevron-right" size={14} />
+                      </a>
+                    </header>
+                    <ProductGrid items={g.items} />
+                  </section>
+                ))}
+              </div>
+            ) : items.length ? (
               <ProductGrid items={items} />
             ) : params.flash ? (
               <EmptyState

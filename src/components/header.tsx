@@ -295,11 +295,12 @@ function CatNav({ path }: { path: string }) {
 
   const active = navKey(path);
   // Chỉ hiện danh mục đang có sản phẩm (vẫn giữ danh mục khách đang xem để không mất vệt "đang chọn").
-  const categories = (data || []).filter((c) => (c.productCount || 0) > 0 || active === 'cat:' + c.slug);
+  const categories = (data || []).filter((c) => c.slug !== 'all' && ((c.productCount || 0) > 0 || active === 'cat:' + c.slug));
   // Mục Flash Sale chỉ hiện khi có chương trình đang chạy hoặc sắp diễn ra (hoặc khách đang ở trang Flash Sale).
   const showFlash = !!(nav && nav.flash && (nav.flash.live || nav.flash.upcoming)) || active === 'flash';
   const links: NavLink[] = [
     { href: '/', key: 'home', label: 'Trang chủ' },
+    { href: '/danh-muc/all', key: 'cat:all', label: 'Tất cả sản phẩm', icon: 'layout-grid' },
     ...(showFlash ? [{ href: '/flash-sale', key: 'flash', label: 'Flash Sale', icon: 'zap', hot: true }] : []),
     ...categories.map((category) => ({
       href: '/danh-muc/' + category.slug,

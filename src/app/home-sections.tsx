@@ -30,83 +30,50 @@ function months(days: number): string {
 
 /* ------------------------------------------------------------------ Sản phẩm */
 
-// Danh mục gạo Việt Cam đóng gói tại Công Thành Út Hạnh (giá liên hệ) — slug giữ nguyên để không hỏng đường dẫn cũ.
-const PARTNER_CAT = 'gao-ut-hanh';
-
-/** Sản phẩm trang chủ: Gạo Việt Cam (lọc theo danh mục) + khối riêng cho dòng gạo túi 5kg hút chân không (giá liên hệ). */
+/** Sản phẩm trang chủ: toàn bộ gạo Việt Cam, lọc nhanh theo danh mục đang có hàng. */
 export function ProductShowcase({ products, categories }: { products: Product[]; categories: Category[] }) {
   const [tab, setTab] = React.useState('');
-  const own = products.filter((p) => p.categorySlug !== PARTNER_CAT);
-  const partner = products.filter((p) => p.categorySlug === PARTNER_CAT);
-  const partnerCat = categories.find((c) => c.slug === PARTNER_CAT);
-  const tabs = categories.filter((c) => c.slug !== PARTNER_CAT && own.some((p) => p.categorySlug === c.slug));
-  const shown = tab ? own.filter((p) => p.categorySlug === tab) : own;
+  const tabs = categories.filter((c) => products.some((p) => p.categorySlug === c.slug));
+  const shown = tab ? products.filter((p) => p.categorySlug === tab) : products;
   return (
-    <>
-      <section className="section hm-products" id="home-products">
-        <div className="section-head hm-head">
-          <div>
-            <span className="hm-kicker">Gạo Việt Cam</span>
-            <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
-            <p className="hm-sub">Mỗi túi gạo kèm quyền lợi bảo hiểm · giao tận nhà · thanh toán khi nhận hàng</p>
-          </div>
-          <a className="link" href="/tim-kiem">
-            Tất cả sản phẩm <Icon name="chevron-right" size={14} />
-          </a>
+    <section className="section hm-products" id="home-products">
+      <div className="section-head hm-head">
+        <div>
+          <span className="hm-kicker">Gạo Việt Cam</span>
+          <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
+          <p className="hm-sub">Mỗi túi gạo kèm quyền lợi bảo hiểm · giao tận nhà · thanh toán khi nhận hàng</p>
         </div>
-        {tabs.length > 1 ? (
-          <div className="hm-tabs" role="tablist" aria-label="Lọc theo danh mục">
-            <button type="button" role="tab" aria-selected={!tab} className={!tab ? 'on' : ''} onClick={() => setTab('')}>
-              Tất cả
+        <a className="link" href="/danh-muc/all">
+          Tất cả sản phẩm <Icon name="chevron-right" size={14} />
+        </a>
+      </div>
+      {tabs.length > 1 ? (
+        <div className="hm-tabs" role="tablist" aria-label="Lọc theo danh mục">
+          <button type="button" role="tab" aria-selected={!tab} className={!tab ? 'on' : ''} onClick={() => setTab('')}>
+            Tất cả
+          </button>
+          {tabs.map((c) => (
+            <button key={c.slug} type="button" role="tab" aria-selected={tab === c.slug} className={tab === c.slug ? 'on' : ''} onClick={() => setTab(c.slug)}>
+              {c.name}
             </button>
-            {tabs.map((c) => (
-              <button key={c.slug} type="button" role="tab" aria-selected={tab === c.slug} className={tab === c.slug ? 'on' : ''} onClick={() => setTab(c.slug)}>
-                {c.name}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {shown.length ? (
-          <div className={shown.length <= 3 ? 'hm-grid-3' : ''}>
-            <ProductGrid items={shown.slice(0, 8)} />
-          </div>
-        ) : (
-          <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
-        )}
-      </section>
-
-      {partner.length ? (
-        <section className="hm-partner" id="home-gao-viet-cam">
-          <div className="hm-partner-intro">
-            <span className="hm-kicker light">Túi 5kg hút chân không</span>
-            <h2>{partnerCat ? partnerCat.name : 'Gạo Việt Cam'}</h2>
-            <p>
-              Mười loại gạo thương hiệu Việt Cam, mỗi loại một nhãn riêng, túi hút chân không 5kg. Đóng gói tại nhà máy Công ty TNHH
-              MTV Công Thành Út Hạnh.
-            </p>
-            <ul className="hm-partner-points">
-              <li><Icon name="badge-check" size={16} /> Đóng gói tại cơ sở đủ điều kiện ATTP</li>
-              <li><Icon name="flask-conical" size={16} /> Phiếu kiểm nghiệm Eurofins (ST25)</li>
-              <li><Icon name="phone" size={16} /> Giá sỉ, lẻ: gọi hoặc nhắn Zalo để báo giá</li>
-            </ul>
-            <div className="hm-partner-cta">
-              <a className="btn btn-gold" href={'/danh-muc/' + PARTNER_CAT}>
-                {'Xem ' + (partnerCat && partnerCat.productCount ? partnerCat.productCount + ' loại gạo' : 'tất cả')} <Icon name="arrow-right" size={15} />
-              </a>
-              <a className="btn btn-ghost-light" href={HOTLINE_HREF}>
-                <Icon name="phone" size={15} /> {BRAND.hotline}
+          ))}
+        </div>
+      ) : null}
+      {shown.length ? (
+        <>
+          <ProductGrid items={shown.slice(0, 8)} />
+          {shown.length > 8 ? (
+            <div className="center" style={{ marginTop: 18 }}>
+              <a className="btn btn-outline" href={tab ? '/danh-muc/' + tab : '/danh-muc/all'}>
+                {'Xem tất cả ' + shown.length + ' sản phẩm'} <Icon name="arrow-right" size={15} />
               </a>
             </div>
-            <a className="hm-partner-doc" href="/chung-nhan#kiem-nghiem-ut-hanh">
-              Xem giấy chứng nhận &amp; phiếu kiểm nghiệm <Icon name="chevron-right" size={13} />
-            </a>
-          </div>
-          <div className="hm-partner-row">
-            <ProductGrid items={partner.slice(0, 6)} />
-          </div>
-        </section>
-      ) : null}
-    </>
+          ) : null}
+        </>
+      ) : (
+        <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
+      )}
+    </section>
   );
 }
 
