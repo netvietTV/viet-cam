@@ -1,3 +1,4 @@
+import { Icon } from '../../components/icon.tsx';
 import { StatusChip } from '../../components/status-chip.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { CopyButton } from '../../components/copy-button.tsx';
@@ -14,52 +15,56 @@ import { money } from '../../lib/money.ts';
 import type { AffiliateMe, PublicUser } from '../../types/index.ts';
 
 function Hero({ signedIn }: { signedIn: boolean }) {
+  const loginHref = '/dang-nhap?next=' + encodeURIComponent('/affiliate');
   return (
     <section className="aff-hero">
-      <span className="chip chip-red" style={{ background: 'rgba(226,35,26,.3)', color: '#ffd9d3' }}>
-        Chương trình Affiliate chính thức của Việt Cam
-      </span>
-      <h1 style={{ marginTop: 12 }}>Bán hàng cùng Việt Cam — hoa hồng tới 12% mỗi đơn</h1>
-      <p style={{ marginTop: 10, maxWidth: '56ch', color: 'rgba(255,255,255,.78)', fontSize: 14.5 }}>
-        Bạn là KOC, reviewer hay chỉ đơn giản là người có ảnh hưởng tới bạn bè? Nhận link riêng, chia sẻ sản phẩm gạo của
-        Việt Cam và theo dõi thu nhập theo thời gian thực.
-      </p>
-      <div className="stat-grid" style={{ marginTop: 22, gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
-        <div className="stat-card" style={{ background: 'rgba(255,255,255,.07)', borderColor: 'rgba(255,255,255,.14)' }}>
-          <span className="v" style={{ color: '#fff' }}>
-            12%
-          </span>
-          <span className="k" style={{ color: 'rgba(255,255,255,.7)' }}>
-            Hoa hồng tối đa cho KOC
-          </span>
+      <div className="aff-hero-text">
+        <span className="aff-kicker">Chương trình Affiliate chính thức của Việt Cam</span>
+        <h1>Bán hàng cùng Việt Cam — hoa hồng tới 12% mỗi đơn</h1>
+        <p>
+          Bạn là KOC, reviewer hay chỉ đơn giản là người có ảnh hưởng tới bạn bè? Nhận link riêng, chia sẻ sản phẩm gạo của
+          Việt Cam và theo dõi thu nhập theo thời gian thực.
+        </p>
+        <div className="aff-hero-chips">
+          <span><Icon name="percent" size={14} /> Hoa hồng tới 12%</span>
+          <span><Icon name="calendar-check" size={14} /> Đối soát 7 ngày</span>
+          <span><Icon name="gift" size={14} /> Miễn phí tham gia</span>
         </div>
-        <div className="stat-card" style={{ background: 'rgba(255,255,255,.07)', borderColor: 'rgba(255,255,255,.14)' }}>
-          <span className="v" style={{ color: '#fff' }}>
-            7 ngày
-          </span>
-          <span className="k" style={{ color: 'rgba(255,255,255,.7)' }}>
-            Đối soát &amp; chi trả hoa hồng
-          </span>
-        </div>
-        <div className="stat-card" style={{ background: 'rgba(255,255,255,.07)', borderColor: 'rgba(255,255,255,.14)' }}>
-          <span className="v" style={{ color: '#fff' }}>
-            0₫
-          </span>
-          <span className="k" style={{ color: 'rgba(255,255,255,.7)' }}>
-            Chi phí tham gia
-          </span>
+        <div className="aff-hero-cta">
+          {signedIn ? (
+            <a className="btn btn-gold btn-lg" href="#aff-join">
+              Đăng ký ngay <Icon name="arrow-right" size={16} />
+            </a>
+          ) : (
+            <>
+              <a className="btn btn-gold btn-lg" href={loginHref}>
+                Đăng nhập để tham gia
+              </a>
+              <a className="btn btn-ghost-light btn-lg" href={'/dang-ky?next=' + encodeURIComponent('/affiliate')}>
+                Tạo tài khoản miễn phí
+              </a>
+            </>
+          )}
         </div>
       </div>
-      {signedIn ? null : (
-        <div style={{ marginTop: 20, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <a className="btn btn-lg" href={'/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
-            Đăng nhập để tham gia
-          </a>
-          <a className="btn btn-ghost btn-lg" href={'/dang-nhap?next=' + encodeURIComponent('/affiliate')}>
-            Tạo tài khoản miễn phí
-          </a>
+      <div className="aff-hero-card" aria-hidden="true">
+        <div className="aff-card-head">
+          <span className="aff-card-dot" />
+          <b>Link giới thiệu của bạn</b>
         </div>
-      )}
+        <code>vietcam360.vn/?ref=MA-CUA-BAN</code>
+        <div className="aff-card-rates">
+          <div>
+            <small>{AFFILIATE_TIERS.ctv.label}</small>
+            <b>8%</b>
+          </div>
+          <div className="on">
+            <small>{AFFILIATE_TIERS.koc.label}</small>
+            <b>12%</b>
+          </div>
+        </div>
+        <p>Hoa hồng tính trên mỗi đơn hàng hoàn tất qua link của bạn.</p>
+      </div>
     </section>
   );
 }
@@ -67,8 +72,11 @@ function Hero({ signedIn }: { signedIn: boolean }) {
 function TierCards() {
   return (
     <section className="section">
-      <div className="section-head">
-        <h2>Hai hạng cộng tác viên</h2>
+      <div className="section-head hm-head">
+        <div>
+          <span className="hm-kicker">Quyền lợi</span>
+          <h2>Hai hạng cộng tác viên</h2>
+        </div>
       </div>
       <div className="tier-grid">
         <div className="tier-card">
@@ -76,21 +84,22 @@ function TierCards() {
           <div className="rate">8%</div>
           <p className="tiny muted">Hoa hồng trên mỗi đơn hàng hoàn tất</p>
           <ul>
-            <li>✓ Miễn phí, tham gia ngay trong 30 giây</li>
-            <li>✓ Link sản phẩm riêng, theo dõi click</li>
-            <li>✓ Hoa hồng chi trả hàng tuần</li>
-            <li>✓ Áp dụng toàn bộ danh mục Việt Cam</li>
+            <li><Icon name="check" size={15} /> Miễn phí, tham gia ngay trong 30 giây</li>
+            <li><Icon name="check" size={15} /> Link sản phẩm riêng, theo dõi click</li>
+            <li><Icon name="check" size={15} /> Hoa hồng chi trả hàng tuần</li>
+            <li><Icon name="check" size={15} /> Áp dụng toàn bộ danh mục Việt Cam</li>
           </ul>
         </div>
         <div className="tier-card featured">
+          <span className="tier-flag">Hoa hồng cao nhất</span>
           <span className="chip chip-red">{AFFILIATE_TIERS.koc.label}</span>
           <div className="rate">12%</div>
           <p className="tiny muted">Dành cho nhà sáng tạo nội dung có kênh từ 1.000 follow</p>
           <ul>
-            <li>✓ Hoa hồng cao nhất, ưu đãi mã riêng cho fan</li>
-            <li>✓ Được tài trợ sản phẩm review hàng tháng</li>
-            <li>✓ Ưu tiên lên sóng livestream Việt Cam</li>
-            <li>✓ Hỗ trợ brief nội dung từ team Việt Cam</li>
+            <li><Icon name="check" size={15} /> Hoa hồng cao nhất, ưu đãi mã riêng cho fan</li>
+            <li><Icon name="check" size={15} /> Được tài trợ sản phẩm review hàng tháng</li>
+            <li><Icon name="check" size={15} /> Ưu tiên lên sóng livestream Việt Cam</li>
+            <li><Icon name="check" size={15} /> Hỗ trợ brief nội dung từ team Việt Cam</li>
           </ul>
         </div>
       </div>
@@ -99,27 +108,26 @@ function TierCards() {
 }
 
 function Steps() {
+  const steps = [
+    { icon: 'user-plus', title: 'Đăng ký', sub: 'Đăng nhập Việt Cam, chọn hạng CTV/KOC và nhận mã giới thiệu riêng.' },
+    { icon: 'share-2', title: 'Chia sẻ link', sub: 'Lấy link sản phẩm trong dashboard, đăng lên TikTok/Facebook/Story của bạn.' },
+    { icon: 'wallet', title: 'Nhận hoa hồng', sub: 'Đơn hàng hoàn tất, hoa hồng được ghi nhận và chi trả sau 7 ngày đối soát.' },
+  ];
   return (
-    <section className="section">
-      <div className="section-head">
+    <section className="koc-steps">
+      <div className="koc-steps-head">
+        <span className="hm-kicker light">Bắt đầu thế nào?</span>
         <h2>Quy trình 3 bước</h2>
       </div>
-      <div className="step-grid">
-        <div className="step-card">
-          <span className="step-num">1</span>
-          <b>Đăng ký</b>
-          <p className="tiny muted">Đăng nhập Việt Cam, chọn hạng CTV/KOC và nhận mã giới thiệu riêng.</p>
-        </div>
-        <div className="step-card">
-          <span className="step-num">2</span>
-          <b>Chia sẻ link</b>
-          <p className="tiny muted">Lấy link sản phẩm trong dashboard, đăng lên TikTok/Facebook/Story của bạn.</p>
-        </div>
-        <div className="step-card">
-          <span className="step-num">3</span>
-          <b>Nhận hoa hồng</b>
-          <p className="tiny muted">Đơn hàng hoàn tất, hoa hồng được ghi nhận và chi trả sau 7 ngày đối soát.</p>
-        </div>
+      <div className="koc-steps-grid">
+        {steps.map((st, index) => (
+          <div className="koc-step" key={st.title}>
+            <span className="koc-step-no">{'0' + (index + 1)}</span>
+            <Icon name={st.icon} size={22} />
+            <b>{st.title}</b>
+            <p>{st.sub}</p>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -169,8 +177,13 @@ function JoinForm() {
   ];
 
   return (
-    <section className="section">
-      <div className="card pad" style={{ display: 'grid', gap: 14, maxWidth: 640 }}>
+    <section className="section aff-join" id="aff-join">
+      <div className="aff-join-side">
+        <span className="hm-kicker">Tham gia ngay</span>
+        <h2>Nhận mã giới thiệu trong 30 giây</h2>
+        <p>Chọn hạng phù hợp, thêm kênh của bạn (nếu có) và bắt đầu chia sẻ link sản phẩm Việt Cam.</p>
+      </div>
+      <div className="card pad aff-join-card">
         <b style={{ fontSize: 16 }}>Đăng ký tham gia chương trình</b>
         <div className="field">
           <label>Chọn hạng tham gia</label>

@@ -2,7 +2,6 @@ import { Icon } from './icon.tsx';
 import { addToCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { money } from '../lib/money.ts';
-import { soldLabel } from '../lib/format.ts';
 import { HOTLINE_HREF } from '../lib/brand.ts';
 import type { Product } from '../types/index.ts';
 
@@ -44,8 +43,10 @@ export function ProductCard({ product }: ProductCardProps) {
     timer.current = setTimeout(() => setAdded(false), 900);
   };
 
+  const brand = product.brand || 'Việt Cam';
+  const bag = product.weightKg ? 'Túi ' + kgLabel(product.weightKg) : '';
   return (
-    <article className="pcard">
+    <article className={'pcard' + (contact ? ' pcard-contact' : '')}>
       <a className="pcard-media" href={href} aria-label={product.name}>
         <img src={product.thumb} alt={product.name} width={300} height={300} loading="lazy" />
         <div className="pcard-flag">
@@ -55,55 +56,49 @@ export function ProductCard({ product }: ProductCardProps) {
         {soldOut ? <div className="pcard-soldout">Tạm hết hàng</div> : null}
       </a>
       <div className="pcard-body">
+        <span className="pcard-brand">{brand}{bag ? <i>{bag}</i> : null}</span>
         <a className="pcard-name" href={href}>
           {product.name}
         </a>
-        {contact ? (
-          <>
-            <div className="pcard-price">
-              <span className="price">Giá liên hệ</span>
-            </div>
-            <div className="pcard-bag">{product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · gọi để báo giá' : 'Gọi để được báo giá'}</div>
-          </>
-        ) : product.pricePerKg ? (
-          <>
-            <div className="pcard-price">
-              <span className="price">{money(product.pricePerKg)}</span>
-              <span className="price-unit">/kg</span>
-            </div>
-            <div className="pcard-bag">
-              {money(price) + ' / túi ' + kgLabel(product.weightKg)}
-              {old ? <span className="price-old">{money(old)}</span> : null}
-            </div>
-          </>
-        ) : (
-          <div className="pcard-price">
-            <span className="price">{money(price)}</span>
-            {old ? <span className="price-old">{money(old)}</span> : null}
+        {product.short && product.short.trim().toLowerCase() !== bag.toLowerCase() ? <p className="pcard-short">{product.short}</p> : null}
+        <div className="pcard-foot">
+          <div className="pcard-prices">
+            {contact ? (
+              <>
+                <span className="price">Giá liên hệ</span>
+                <span className="pcard-bag">Gọi / Zalo để báo giá</span>
+              </>
+            ) : product.pricePerKg ? (
+              <>
+                <span className="pcard-price">
+                  <span className="price">{money(price)}</span>
+                  {old ? <span className="price-old">{money(old)}</span> : null}
+                </span>
+                <span className="pcard-bag">{'≈ ' + money(product.pricePerKg) + '/kg'}</span>
+              </>
+            ) : (
+              <span className="pcard-price">
+                <span className="price">{money(price)}</span>
+                {old ? <span className="price-old">{money(old)}</span> : null}
+              </span>
+            )}
           </div>
-        )}
-        <div className="pcard-meta">
-          <span className="stars">★</span>
-          <span>{(Number(product.rating) || 5).toFixed(1)}</span>
-          <span className="muted">·</span>
-          <span>{'Đã bán ' + soldLabel(product.sold)}</span>
+          {contact ? (
+            <a className="pcard-add" href={HOTLINE_HREF} aria-label={'Gọi Việt Cam để được báo giá ' + product.name}>
+              <Icon name="phone" size={17} />
+            </a>
+          ) : soldOut ? null : (
+            <button
+              className={'pcard-add' + (added ? ' added' : '')}
+              type="button"
+              onClick={onAdd}
+              aria-label={'Thêm ' + product.name + ' vào giỏ hàng'}
+            >
+              <Icon name={added ? 'check' : 'shopping-bag'} size={17} />
+            </button>
+          )}
         </div>
       </div>
-      {contact ? (
-        <a className="pcard-add" href={HOTLINE_HREF} aria-label={'Gọi Việt Cam để được báo giá ' + product.name}>
-          <Icon name="phone" size={16} />
-        </a>
-      ) : soldOut ? null : (
-        <button
-          className="pcard-add"
-          type="button"
-          onClick={onAdd}
-          style={added ? { background: '#17a94a', color: '#fff' } : undefined}
-          aria-label={'Thêm ' + product.name + ' vào giỏ hàng'}
-        >
-          <Icon name="plus" size={17} />
-        </button>
-      )}
     </article>
   );
 }

@@ -30,10 +30,15 @@ import type { MyCredit } from '../../services/credit.ts';
 import type { Address, AddressInput, ProfileResponse } from '../../services/account.ts';
 import type { SessionInfo } from '../../services/auth.ts';
 import type { PublicUser } from '../../types/index.ts';
+import { InsuranceSection, KocSection, OrdersSection, QuotesSection } from './sections.tsx';
 
-type Tab = 'tong-quan' | 'ho-so' | 'dia-chi' | 'bao-mat';
+type Tab = 'tong-quan' | 'don-hang' | 'bao-gia' | 'bao-hiem' | 'koc' | 'ho-so' | 'dia-chi' | 'bao-mat';
 const TABS: Array<{ key: Tab; label: string; icon: string }> = [
   { key: 'tong-quan', label: 'Tổng quan', icon: 'layout-dashboard' },
+  { key: 'don-hang', label: 'Đơn hàng của tôi', icon: 'package' },
+  { key: 'bao-gia', label: 'Báo giá của tôi', icon: 'file-text' },
+  { key: 'bao-hiem', label: 'Bảo hiểm của tôi', icon: 'shield-plus' },
+  { key: 'koc', label: 'KOC / Cộng tác viên', icon: 'users' },
   { key: 'ho-so', label: 'Hồ sơ', icon: 'user-round' },
   { key: 'dia-chi', label: 'Sổ địa chỉ', icon: 'map-pin' },
   { key: 'bao-mat', label: 'Bảo mật & thiết bị', icon: 'shield-check' },
@@ -130,16 +135,19 @@ function Overview({ user, data, go }: { user: PublicUser; data: ProfileResponse;
     <div className="acc-stack">
       <div className="acc-stats">
         <div className="acc-stat">
+          <i className="acc-stat-ico red"><Icon name="package" size={18} /></i>
           <span>Đơn hàng</span>
           <b>{stats.orders}</b>
-          <a href="/don-hang">Xem lịch sử mua hàng →</a>
+          <button type="button" className="link-btn acc-stat-link" onClick={() => go('don-hang')}>Xem lịch sử mua hàng →</button>
         </div>
         <div className="acc-stat">
+          <i className="acc-stat-ico green"><Icon name="wallet" size={18} /></i>
           <span>Tổng chi tiêu</span>
           <b>{money(stats.spend)}</b>
           <small>{stats.lastOrder ? 'Đơn gần nhất ' + formatDate(stats.lastOrder) : 'Chưa có đơn hàng'}</small>
         </div>
         <div className="acc-stat">
+          <i className="acc-stat-ico blue"><Icon name="badge-check" size={18} /></i>
           <span>Loại tài khoản</span>
           <b className="acc-stat-text">{profile.typeLabel}</b>
           <small>Thành viên từ {formatDate(profile.createdAt)}</small>
@@ -667,34 +675,62 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
         <a href="/">Trang chủ</a> <span>/</span> <a href="/tai-khoan">Tài khoản</a>
         {tab !== 'tong-quan' ? <><span>/</span> <span>{current.label}</span></> : null}
       </nav>
+      <section className="acc-hero">
+        <button type="button" className="acc-avatar-btn" id="acc-avatar" onClick={() => setEditAvatar(true)} aria-label="Đổi ảnh đại diện">
+          <UserAvatar user={user} size={64} />
+          <span className="acc-avatar-cam"><Icon name="camera" size={12} /></span>
+        </button>
+        <div className="acc-hero-text">
+          <span className="acc-hero-kicker">Tài khoản Việt Cam</span>
+          <h1>{'Xin chào, ' + user.name}</h1>
+          <p>
+            {user.email}
+            {view ? <span className="acc-hero-chip">{view.profile.typeLabel}</span> : null}
+          </p>
+        </div>
+        <div className="acc-hero-cta">
+          <a className="btn btn-gold btn-sm" href="/danh-muc/all"><Icon name="shopping-bag" size={15} /> Mua gạo</a>
+          <button className="btn btn-ghost-light btn-sm" type="button" onClick={() => go('don-hang')}><Icon name="package" size={15} /> Đơn hàng</button>
+        </div>
+      </section>
       <div className="acc-layout">
         <aside className="acc-side">
-          <div className="acc-user card pad">
-            <button type="button" className="acc-avatar-btn" id="acc-avatar" onClick={() => setEditAvatar(true)} aria-label="Đổi ảnh đại diện">
-              <UserAvatar user={user} size={52} />
-              <span className="acc-avatar-cam"><Icon name="camera" size={12} /></span>
-            </button>
-            <div>
-              <h1>{user.name}</h1>
-              <p className="tiny muted">{user.email}</p>
-            </div>
-          </div>
           <nav className="acc-nav card" aria-label="Mục tài khoản">
-            {TABS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={'acc-nav-item' + (tab === item.key ? ' on' : '')}
-                aria-current={tab === item.key ? 'page' : undefined}
-                onClick={() => go(item.key)}
-              >
-                <Icon name={item.icon} size={17} /> {item.label}
-              </button>
-            ))}
-            <a className="acc-nav-item" href="/don-hang"><Icon name="package" size={17} /> Đơn hàng của tôi</a>
-            <a className="acc-nav-item" href="/bao-gia"><Icon name="file-text" size={17} /> Báo giá của tôi</a>
-            <button className="acc-nav-item" type="button" onClick={onLogout}><Icon name="log-out" size={17} /> Đăng xuất</button>
+            <span className="acc-nav-group">Mua sắm</span>
+            <button type="button" className={'acc-nav-item' + (tab === 'tong-quan' ? ' on' : '')} aria-current={tab === 'tong-quan' ? 'page' : undefined} onClick={() => go('tong-quan')}>
+              <Icon name="layout-dashboard" size={17} /> Tổng quan
+            </button>
+            <button type="button" className={'acc-nav-item' + (tab === 'don-hang' ? ' on' : '')} aria-current={tab === 'don-hang' ? 'page' : undefined} onClick={() => go('don-hang')}>
+              <Icon name="package" size={17} /> Đơn hàng của tôi
+            </button>
+            <button type="button" className={'acc-nav-item' + (tab === 'bao-gia' ? ' on' : '')} aria-current={tab === 'bao-gia' ? 'page' : undefined} onClick={() => go('bao-gia')}>
+              <Icon name="file-text" size={17} /> Báo giá của tôi
+            </button>
+            <button type="button" className={'acc-nav-item' + (tab === 'dia-chi' ? ' on' : '')} aria-current={tab === 'dia-chi' ? 'page' : undefined} onClick={() => go('dia-chi')}>
+              <Icon name="map-pin" size={17} /> Sổ địa chỉ
+            </button>
+            <span className="acc-nav-group">Chương trình</span>
+            <button type="button" className={'acc-nav-item' + (tab === 'koc' ? ' on' : '')} aria-current={tab === 'koc' ? 'page' : undefined} onClick={() => go('koc')}>
+              <Icon name="users" size={17} /> KOC / Cộng tác viên
+            </button>
+            <button type="button" className={'acc-nav-item' + (tab === 'bao-hiem' ? ' on' : '')} aria-current={tab === 'bao-hiem' ? 'page' : undefined} onClick={() => go('bao-hiem')}>
+              <Icon name="shield-plus" size={17} /> Bảo hiểm của tôi
+            </button>
+            <span className="acc-nav-group">Tài khoản &amp; bảo mật</span>
+            <button type="button" className={'acc-nav-item' + (tab === 'ho-so' ? ' on' : '')} aria-current={tab === 'ho-so' ? 'page' : undefined} onClick={() => go('ho-so')}>
+              <Icon name="user-round" size={17} /> Hồ sơ
+            </button>
+            <button type="button" className={'acc-nav-item' + (tab === 'bao-mat' ? ' on' : '')} aria-current={tab === 'bao-mat' ? 'page' : undefined} onClick={() => go('bao-mat')}>
+              <Icon name="shield-check" size={17} /> Bảo mật &amp; thiết bị
+            </button>
+            <button className="acc-nav-item acc-logout" type="button" onClick={onLogout}><Icon name="log-out" size={17} /> Đăng xuất</button>
           </nav>
+          <div className="acc-help">
+            <Icon name="headset" size={22} />
+            <b>Cần hỗ trợ?</b>
+            <span>{BRAND.workHours}</span>
+            <a href={HOTLINE_HREF}><Icon name="phone" size={14} /> {BRAND.hotline}</a>
+          </div>
         </aside>
 
         <main className="acc-main">
@@ -703,6 +739,14 @@ export function AccountPanel({ user, initialTab }: { user: PublicUser; initialTa
           {view ? (
             tab === 'tong-quan' ? (
               <Overview user={user} data={view} go={go} />
+            ) : tab === 'don-hang' ? (
+              <OrdersSection />
+            ) : tab === 'bao-gia' ? (
+              <QuotesSection />
+            ) : tab === 'bao-hiem' ? (
+              <InsuranceSection />
+            ) : tab === 'koc' ? (
+              <KocSection />
             ) : tab === 'ho-so' ? (
               <ProfileForm data={view} onSaved={setLocal} />
             ) : tab === 'dia-chi' ? (

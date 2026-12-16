@@ -34,7 +34,7 @@ export default function HomePage() {
     // Trang chủ chỉ chặn chờ /home; các khối phụ lỗi thì ẩn khối đó, không làm hỏng cả trang.
     const [home, list, nav, prog, news, dealers] = await Promise.all([
       fetchHome(),
-      fetchProducts({ page: 1, pageSize: 12, sort: 'popular' }).catch(() => null),
+      fetchProducts({ page: 1, pageSize: 24, sort: 'popular' }).catch(() => null),
       fetchNavInfo().catch(() => null),
       api<{ program: HomeProgram | null }>('/insurance/program').catch(() => null),
       fetchPosts({ page: 1, pageSize: 3 }).catch(() => null),

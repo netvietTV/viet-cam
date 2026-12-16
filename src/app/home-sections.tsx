@@ -30,40 +30,82 @@ function months(days: number): string {
 
 /* ------------------------------------------------------------------ Sản phẩm */
 
-/** Sản phẩm Việt Cam + lọc nhanh theo danh mục đang có hàng (thay cho lưới danh mục trống và mục "Gợi ý" trùng lặp). */
+const PARTNER_CAT = 'gao-ut-hanh';
+
+/** Sản phẩm trang chủ: Gạo Việt Cam (lọc theo danh mục) + khối riêng cho gạo Út Hạnh (giá liên hệ). */
 export function ProductShowcase({ products, categories }: { products: Product[]; categories: Category[] }) {
   const [tab, setTab] = React.useState('');
-  const tabs = categories.filter((c) => products.some((p) => p.categorySlug === c.slug));
-  const shown = tab ? products.filter((p) => p.categorySlug === tab) : products;
+  const own = products.filter((p) => p.categorySlug !== PARTNER_CAT);
+  const partner = products.filter((p) => p.categorySlug === PARTNER_CAT);
+  const partnerCat = categories.find((c) => c.slug === PARTNER_CAT);
+  const tabs = categories.filter((c) => c.slug !== PARTNER_CAT && own.some((p) => p.categorySlug === c.slug));
+  const shown = tab ? own.filter((p) => p.categorySlug === tab) : own;
   return (
-    <section className="section" id="home-products">
-      <div className="section-head hm-head">
-        <div>
-          <span className="hm-kicker">Gạo Việt Cam</span>
-          <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
+    <>
+      <section className="section hm-products" id="home-products">
+        <div className="section-head hm-head">
+          <div>
+            <span className="hm-kicker">Gạo Việt Cam</span>
+            <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
+            <p className="hm-sub">Mỗi túi gạo kèm quyền lợi bảo hiểm · giao tận nhà · thanh toán khi nhận hàng</p>
+          </div>
+          <a className="link" href="/tim-kiem">
+            Tất cả sản phẩm <Icon name="chevron-right" size={14} />
+          </a>
         </div>
-        <a className="link" href="/tim-kiem">
-          Tất cả sản phẩm <Icon name="chevron-right" size={14} />
-        </a>
-      </div>
-      {tabs.length > 1 ? (
-        <div className="hm-tabs" role="tablist" aria-label="Lọc theo danh mục">
-          <button type="button" role="tab" aria-selected={!tab} className={!tab ? 'on' : ''} onClick={() => setTab('')}>
-            Tất cả
-          </button>
-          {tabs.map((c) => (
-            <button key={c.slug} type="button" role="tab" aria-selected={tab === c.slug} className={tab === c.slug ? 'on' : ''} onClick={() => setTab(c.slug)}>
-              {c.name}
+        {tabs.length > 1 ? (
+          <div className="hm-tabs" role="tablist" aria-label="Lọc theo danh mục">
+            <button type="button" role="tab" aria-selected={!tab} className={!tab ? 'on' : ''} onClick={() => setTab('')}>
+              Tất cả
             </button>
-          ))}
-        </div>
+            {tabs.map((c) => (
+              <button key={c.slug} type="button" role="tab" aria-selected={tab === c.slug} className={tab === c.slug ? 'on' : ''} onClick={() => setTab(c.slug)}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {shown.length ? (
+          <div className={shown.length <= 3 ? 'hm-grid-3' : ''}>
+            <ProductGrid items={shown.slice(0, 8)} />
+          </div>
+        ) : (
+          <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
+        )}
+      </section>
+
+      {partner.length ? (
+        <section className="hm-partner" id="home-ut-hanh">
+          <div className="hm-partner-intro">
+            <span className="hm-kicker light">Đối tác sản xuất</span>
+            <h2>{partnerCat ? partnerCat.name : 'Gạo Út Hạnh'}</h2>
+            <p>
+              Gạo do Công ty TNHH MTV Công Thành Út Hạnh sản xuất và đóng gói, Việt Cam phân phối. Mỗi loại một nhãn riêng,
+              túi hút chân không 5kg.
+            </p>
+            <ul className="hm-partner-points">
+              <li><Icon name="badge-check" size={16} /> Cơ sở đủ điều kiện ATTP</li>
+              <li><Icon name="flask-conical" size={16} /> Phiếu kiểm nghiệm Eurofins (ST25)</li>
+              <li><Icon name="phone" size={16} /> Giá sỉ, lẻ: gọi hoặc nhắn Zalo để báo giá</li>
+            </ul>
+            <div className="hm-partner-cta">
+              <a className="btn btn-gold" href={'/danh-muc/' + PARTNER_CAT}>
+                {'Xem ' + (partnerCat && partnerCat.productCount ? partnerCat.productCount + ' loại gạo' : 'tất cả')} <Icon name="arrow-right" size={15} />
+              </a>
+              <a className="btn btn-ghost-light" href={HOTLINE_HREF}>
+                <Icon name="phone" size={15} /> {BRAND.hotline}
+              </a>
+            </div>
+            <a className="hm-partner-doc" href="/chung-nhan#kiem-nghiem-ut-hanh">
+              Xem giấy chứng nhận &amp; phiếu kiểm nghiệm <Icon name="chevron-right" size={13} />
+            </a>
+          </div>
+          <div className="hm-partner-row">
+            <ProductGrid items={partner.slice(0, 6)} />
+          </div>
+        </section>
       ) : null}
-      {shown.length ? (
-        <ProductGrid items={shown} />
-      ) : (
-        <EmptyState icon="package-search" title="Chưa có sản phẩm" sub="Việt Cam đang cập nhật thêm gạo mới." />
-      )}
-    </section>
+    </>
   );
 }
 
@@ -79,11 +121,11 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
         <h2>{all ? 'Mua gạo tặng bảo hiểm kép' : 'Mua gạo tặng bảo hiểm'}</h2>
         <p>
           {'Mỗi túi gạo Việt Cam từ ' + program.minBagKg + 'kg = 01 suất bảo hiểm, hiệu lực ' + months(program.durationDays) + '. '}
-          {all ? 'Mỗi suất hưởng đồng thời ' + program.benefits.length + ' quyền lợi: ' + program.benefits.map((b) => (b.note || b.title) + ' đến ' + shortVnd(Number(b.amount) || 0)).join(' và ') + '.' : 'Chọn một trong các gói quyền lợi.'}
+          {all ? 'Mỗi suất hưởng đồng thời ' + program.benefits.length + ' quyền lợi: ' + program.benefits.map((b) => (b.note || b.title) + ' đến ' + shortVnd(Number(b.amount) || 0)).join(' và ') + '.' : program.benefits.length >= 2 ? 'Chọn một trong các gói quyền lợi.' : 'Quyền lợi: ' + (program.benefits[0].note || program.benefits[0].title) + ' đến ' + shortVnd(Number(program.benefits[0].amount) || 0) + '.'}
         </p>
         <ol className="hm-ins-steps">
           <li><b>1</b>Mua túi gạo trên web hoặc tại đại lý</li>
-          <li><b>2</b>Việt Cam xác nhận đơn, hoặc quét QR trên bao bì</li>
+          <li><b>2</b>Việt Cam xác nhận đơn, hoặc kích hoạt tại vietcam360.vn/bao-hiem</li>
           <li><b>3</b>Bảo hiểm có hiệu lực ngay, bổ sung CCCD là xong</li>
         </ol>
         <div className="hm-ins-cta">

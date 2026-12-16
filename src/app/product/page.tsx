@@ -168,19 +168,33 @@ export default function ProductPage({ params }: PageProps) {
     }
   };
 
+  const unit = applied ? applied.unitPrice : price;
+  const subtotal = unit * qty;
+  const freeGap = shipMain && shipMain.freeFrom ? Math.max(0, shipMain.freeFrom - subtotal) : 0;
+  const freePct = shipMain && shipMain.freeFrom ? Math.min(100, Math.round((subtotal / shipMain.freeFrom) * 100)) : 0;
+  const catName = categoryNames[product.categorySlug] || product.categorySlug.replace(/-/g, ' ');
+  const producer = product.brand && !/việt cam/i.test(product.brand) ? product.brand : 'Việt Cam';
+  const specs: [string, string][] = [
+    ['Thương hiệu', product.brand || 'Việt Cam'],
+    ['Danh mục', catName],
+    ...(product.weightKg ? [['Quy cách', 'Túi ' + kgLabel(product.weightKg)] as [string, string]] : []),
+    ...(!contact && product.pricePerKg ? [['Giá quy đổi', money(product.pricePerKg) + '/kg'] as [string, string]] : []),
+    ['Phân phối', 'Công ty CP XNK ĐT TM DV Việt Cam'],
+  ];
+  const shipLine = !shipMain
+    ? 'Giao hàng toàn quốc.'
+    : 'Giao tiêu chuẩn: phí ' + money(shipMain.fee) + (shipMain.freeFrom ? ', miễn phí cho đơn từ ' + money(shipMain.freeFrom) : '') + '.';
+
   return (
     <div className="container page">
       <nav className="breadcrumb">
         <a href="/">Trang chủ</a> <span>/</span>{' '}
-        <a href={'/danh-muc/' + product.categorySlug}>{categoryNames[product.categorySlug] || product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
+        <a href={'/danh-muc/' + product.categorySlug}>{catName}</a> <span>/</span>{' '}
         <span>{product.name.slice(0, 48)}</span>
       </nav>
 
       <div className="pd-grid">
-        <div className="pd-gallery">
-          <div className="pd-main-img">
-            <img id="pd-main-img" src={current} alt={product.name} width={600} height={600} />
-          </div>
+        <div className={'pd-gallery' + (images.length > 1 ? ' has-thumbs' : '')}>
           {images.length > 1 ? (
             <div className="pd-thumbs">
               {images.map((src, index) => (
@@ -196,18 +210,26 @@ export default function ProductPage({ params }: PageProps) {
               ))}
             </div>
           ) : null}
+          <div className="pd-main-img">
+            <img id="pd-main-img" src={current} alt={product.name} width={600} height={600} />
+            {off > 0 && !contact ? <span className="pd-img-off">{'-' + off + '%'}</span> : null}
+          </div>
         </div>
 
-        <div style={{ display: 'grid', gap: 14 }}>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span className="chip chip-green">
-              <Icon name="badge-check" size={12} /> Gạo Việt Cam
+        <div className="pd-info">
+          <div className="pd-tags">
+            <span className="pd-brand">
+              <Icon name="badge-check" size={14} /> {product.brand || 'Việt Cam'}
             </span>
             {product.isFlash ? <span className="chip chip-dark">FLASH SALE</span> : null}
-            {product.badge ? <span className="chip chip-blue">{product.badge}</span> : null}
+            {product.badge && product.badge !== product.brand ? <span className="chip chip-blue">{product.badge}</span> : null}
+            {contact ? null : (
+              <span className={'pd-stock' + (stock > 0 ? '' : ' out')}>{stock > 0 ? 'Còn hàng' : 'Tạm hết hàng'}</span>
+            )}
           </div>
 
           <h1 className="pd-title">{product.name}</h1>
+          {product.short ? <p className="pd-short">{product.short}</p> : null}
 
           <div className="pd-meta">
             <span>
@@ -217,123 +239,144 @@ export default function ProductPage({ params }: PageProps) {
             <span>{product.reviewCount} đánh giá</span>
             <span>·</span>
             <span>{'Đã bán ' + product.sold}</span>
-            <span>·</span>
-            <span>
-              Thương hiệu: <b>{product.brand}</b>
-            </span>
           </div>
 
-          <div className="pd-price-box">
-            {contact ? (
-              <div className="pd-contact-price">
-                <span className="pd-price-big">Giá liên hệ</span>
-                <span className="tiny muted">{(product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
-              </div>
-            ) : null}
-            {contact ? null : product.pricePerKg ? (
-              <div className="pd-kg-row">
-                <span className="pd-price-big">{money(product.pricePerKg)}</span>
-                <span className="pd-price-unit">/kg</span>
-              </div>
-            ) : null}
-            {contact ? null : <div className="row" style={{ gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <span className={product.pricePerKg ? 'pd-price-bag' : 'pd-price-big'}>
-                {money(price)}
-                {product.pricePerKg ? <small>{' / túi ' + kgLabel(product.weightKg)}</small> : null}
-              </span>
-              {(product.priceOld || (flash ? product.price : 0)) > price ? (
-                <span className="price-old" style={{ fontSize: 15 }}>
-                  {money(product.priceOld || product.price)}
-                </span>
-              ) : null}
-              {off > 0 ? (
-                <span className="pcard-off" style={{ position: 'static' }}>
-                  {'-' + off + '%'}
-                </span>
-              ) : null}
-            </div>}
+          <div className="pd-buy">
+            <div className="pd-price-box">
+              {contact ? (
+                <div className="pd-contact-price">
+                  <span className="pd-price-big">Giá liên hệ</span>
+                  <span className="tiny muted">{(product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
+                </div>
+              ) : (
+                <>
+                  <div className="pd-price-line">
+                    <span className="pd-price-big">{money(price)}</span>
+                    {product.weightKg ? <span className="pd-price-unit">{'/ túi ' + kgLabel(product.weightKg)}</span> : null}
+                    {(product.priceOld || (flash ? product.price : 0)) > price ? (
+                      <span className="price-old" style={{ fontSize: 15 }}>
+                        {money(product.priceOld || product.price)}
+                      </span>
+                    ) : null}
+                    {off > 0 ? <span className="pcard-off">{'-' + off + '%'}</span> : null}
+                  </div>
+                  {product.pricePerKg ? <div className="pd-kg-note">{'≈ ' + money(product.pricePerKg) + '/kg'}</div> : null}
+                </>
+              )}
 
-            {data.vouchers && data.vouchers.length ? (
-              <div className="pd-voucher-row">
-                {data.vouchers.map((voucher) => (
-                  <span key={voucher.code}>
-                    <Icon name="ticket" size={11} /> {voucher.code}
+              {data.vouchers && data.vouchers.length ? (
+                <div className="pd-voucher-row">
+                  {data.vouchers.map((voucher) => (
+                    <span key={voucher.code}>
+                      <Icon name="ticket" size={11} /> {voucher.code}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {partnerPrice ? <PartnerPriceBox price={partnerPrice} qty={qty} groups={partnerPrices ? partnerPrices.groups : []} /> : null}
+
+            {flash ? <FlashStrip flash={flash} /> : null}
+
+            {contact ? null : (
+              <div className="pd-row">
+                <span className="pd-row-label">{product.weightKg ? 'Số túi' : 'Số lượng'}</span>
+                <div className="qty">
+                  <button type="button" data-qty="-1" aria-label="Giảm" onClick={() => stepQty(-1)}>
+                    −
+                  </button>
+                  <input
+                    id="pd-qty"
+                    type="number"
+                    min={1}
+                    max={maxQty}
+                    value={qty}
+                    aria-label="Số lượng"
+                    onChange={(event: any) => {
+                      const next = parseInt(event.target.value, 10) || 1;
+                      setQty(Math.min(maxQty, Math.max(1, next)));
+                    }}
+                  />
+                  <button type="button" data-qty="1" aria-label="Tăng" onClick={() => stepQty(1)}>
+                    +
+                  </button>
+                </div>
+                <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + (product.weightKg ? ' túi' : ' sản phẩm') : 'Tạm hết hàng'}</span>
+                {stock > 0 ? (
+                  <span className="pd-subtotal">
+                    Tạm tính <b>{money(subtotal)}</b>
                   </span>
-                ))}
+                ) : null}
+              </div>
+            )}
+
+            {!contact && shipMain && shipMain.freeFrom ? (
+              <div className="pd-freeship">
+                <div className="pd-freeship-text">
+                  <Icon name="truck" size={15} />
+                  {freeGap > 0 ? (
+                    <span>
+                      Mua thêm <b>{money(freeGap)}</b> để được miễn phí giao hàng
+                    </span>
+                  ) : (
+                    <span>
+                      <b>Đơn này được miễn phí giao hàng</b>
+                    </span>
+                  )}
+                </div>
+                <div className="pd-freeship-bar"><i style={{ width: freePct + '%' }} /></div>
               </div>
             ) : null}
 
-            <div className="row" style={{ gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: '#35404f' }}>
-              <span className="row" style={{ gap: 5 }}>
-                <Icon name="truck" size={15} style={{ color: 'var(--green)' }} />
-                {!shipMain ? 'Giao hàng toàn quốc' : freeShip ? 'Miễn phí vận chuyển' : 'Phí ship ' + money(shipMain.fee) + (shipMain.freeFrom ? ' · miễn phí từ ' + money(shipMain.freeFrom) : '')}
-              </span>
-              <span className="row" style={{ gap: 5 }}>
-                <Icon name="rotate-ccw" size={15} style={{ color: 'var(--blue)' }} />
-                Đổi trả 7 ngày
-              </span>
-              <span className="row" style={{ gap: 5 }}>
-                <Icon name="package-check" size={15} style={{ color: 'var(--blue)' }} />
-                Kiểm tra khi nhận
-              </span>
-            </div>
+            {contact ? (
+              <div className="pd-actions" ref={actionsRef}>
+                <a className="btn btn-lg" id="pd-call" href={HOTLINE_HREF}>
+                  <Icon name="phone" size={17} />
+                  {'Gọi ' + BRAND.hotline}
+                </a>
+                {ZALO_HREF ? (
+                  <a className="btn btn-outline btn-lg" id="pd-zalo" href={ZALO_HREF} target="_blank" rel="noopener">
+                    <Icon name="message-circle" size={17} />
+                    Nhắn Zalo báo giá
+                  </a>
+                ) : null}
+              </div>
+            ) : (
+              <div className="pd-actions" ref={actionsRef}>
+                <button className="btn btn-outline btn-lg" type="button" id="pd-add" disabled={stock <= 0} onClick={() => add(false)}>
+                  <Icon name="shopping-cart" size={17} />
+                  Thêm vào giỏ
+                </button>
+                <button className="btn btn-lg" type="button" id="pd-buy" disabled={stock <= 0} onClick={() => add(true)}>
+                  Mua ngay
+                </button>
+              </div>
+            )}
           </div>
 
-          {partnerPrice ? <PartnerPriceBox price={partnerPrice} qty={qty} groups={partnerPrices ? partnerPrices.groups : []} /> : null}
-
-          {flash ? <FlashStrip flash={flash} /> : null}
-
-          {contact ? null : <div className="pd-row">
-            <span className="tiny muted">{product.weightKg ? 'Số túi' : 'Số lượng'}</span>
-            <div className="qty">
-              <button type="button" data-qty="-1" aria-label="Giảm" onClick={() => stepQty(-1)}>
-                −
-              </button>
-              <input
-                id="pd-qty"
-                type="number"
-                min={1}
-                max={maxQty}
-                value={qty}
-                aria-label="Số lượng"
-                onChange={(event: any) => {
-                  const next = parseInt(event.target.value, 10) || 1;
-                  setQty(Math.min(maxQty, Math.max(1, next)));
-                }}
-              />
-              <button type="button" data-qty="1" aria-label="Tăng" onClick={() => stepQty(1)}>
-                +
-              </button>
+          <div className="pd-perks">
+            <div>
+              <Icon name="truck" size={19} />
+              <b>{!shipMain ? 'Giao toàn quốc' : freeShip ? 'Miễn phí giao' : 'Giao toàn quốc'}</b>
+              <span>{shipMain && shipMain.freeFrom ? 'Miễn phí từ ' + money(shipMain.freeFrom) : '1–3 ngày'}</span>
             </div>
-            <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + (product.weightKg ? ' túi' : ' sản phẩm') : 'Tạm hết hàng'}</span>
-          </div>}
-
-          {contact ? (
-            <div className="pd-actions" ref={actionsRef}>
-              <a className="btn btn-lg" id="pd-call" href={HOTLINE_HREF}>
-                <Icon name="phone" size={17} />
-                {'Gọi ' + BRAND.hotline}
-              </a>
-              {ZALO_HREF ? (
-                <a className="btn btn-outline btn-lg" id="pd-zalo" href={ZALO_HREF} target="_blank" rel="noopener">
-                  <Icon name="message-circle" size={17} />
-                  Nhắn Zalo báo giá
-                </a>
-              ) : null}
+            <div>
+              <Icon name="package-check" size={19} />
+              <b>Kiểm tra khi nhận</b>
+              <span>Xem túi gạo trước khi trả tiền</span>
             </div>
-          ) : <div className="pd-actions" ref={actionsRef}>
-            <button className="btn btn-outline btn-lg" type="button" id="pd-add" disabled={stock <= 0} onClick={() => add(false)}>
-              <Icon name="shopping-cart" size={17} />
-              Thêm vào giỏ
-            </button>
-            <button className="btn btn-lg" type="button" id="pd-buy" disabled={stock <= 0} onClick={() => add(true)}>
-              Mua ngay
-            </button>
-          </div>}
-          <a className="pd-rfq" id="pd-rfq" href={'/yeu-cau-bao-gia?sp=' + encodeURIComponent(product.id) + '&sl=' + qty}>
-            <Icon name="file-text" size={15} />
-            <span>Mua số lượng lớn? <b>Yêu cầu báo giá</b></span>
-          </a>
+            <div>
+              <Icon name="rotate-ccw" size={19} />
+              <b>Đổi trả 7 ngày</b>
+              <span>Nếu gạo lỗi, sai quy cách</span>
+            </div>
+            <div>
+              <Icon name="shield-check" size={19} />
+              <b>Tặng bảo hiểm</b>
+              <a href="/bao-hiem">Xem quyền lợi</a>
+            </div>
+          </div>
 
           <div className={'pd-buybar' + (buyBar ? ' show' : '')} aria-hidden={!buyBar}>
             <img src={product.thumb} alt="" width={44} height={44} />
@@ -366,14 +409,12 @@ export default function ProductPage({ params }: PageProps) {
           <div className="shop-card">
             <BrandMark size={30} tile />
             <div style={{ flex: 1 }}>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                 <b>Việt Cam</b>
                 <span className="chip chip-green">Cửa hàng chính thức</span>
               </div>
               <div className="shop-stats">
-                <span>4.9 ★ đánh giá shop</span>
-                <span>Giao hàng 2–4 ngày</span>
-                <span>Chat 8h–22h</span>
+                <span>{producer === 'Việt Cam' ? 'Sản xuất & phân phối: Việt Cam' : 'Sản xuất: ' + producer + ' · Phân phối: Việt Cam'}</span>
               </div>
             </div>
             <a className="btn btn-ghost btn-sm" href="/tro-giup">
@@ -383,113 +424,150 @@ export default function ProductPage({ params }: PageProps) {
         </div>
       </div>
 
-      <div className="card pad" style={{ marginTop: 22 }}>
-        <div className="tabs">
-          <button type="button" className={tab === 'desc' ? 'active' : undefined} data-tab="desc" onClick={() => setTab('desc')}>
-            Mô tả sản phẩm
-          </button>
-          <button type="button" className={tab === 'rev' ? 'active' : undefined} data-tab="rev" onClick={() => setTab('rev')}>
-            {'Đánh giá (' + product.reviewCount + ')'}
-          </button>
-          <button type="button" className={tab === 'policy' ? 'active' : undefined} data-tab="policy" onClick={() => setTab('policy')}>
-            Chính sách &amp; vận chuyển
-          </button>
-        </div>
-
-        <div data-panel="desc" className={tab === 'desc' ? undefined : 'hide'}>
-          <div className="prose">
-            <p>{product.description}</p>
+      <div className="pd-lower">
+        <div className="card pad pd-tabs-card">
+          <div className="tabs">
+            <button type="button" className={tab === 'desc' ? 'active' : undefined} data-tab="desc" onClick={() => setTab('desc')}>
+              Mô tả sản phẩm
+            </button>
+            <button type="button" className={tab === 'spec' ? 'active' : undefined} data-tab="spec" onClick={() => setTab('spec')}>
+              Thông số
+            </button>
+            <button type="button" className={tab === 'rev' ? 'active' : undefined} data-tab="rev" onClick={() => setTab('rev')}>
+              {'Đánh giá (' + product.reviewCount + ')'}
+            </button>
+            <button type="button" className={tab === 'policy' ? 'active' : undefined} data-tab="policy" onClick={() => setTab('policy')}>
+              Chính sách &amp; vận chuyển
+            </button>
           </div>
-        </div>
 
-        <div data-panel="rev" className={tab === 'rev' ? undefined : 'hide'}>
-          <div style={{ display: 'grid', gap: 14 }}>
-            <div className="row-between">
-              <div className="row">
-                <span className="stars-static">{stars(product.rating)}</span>
-                <b>{(Number(product.rating) || 5).toFixed(1)}/5</b>
-                <span className="tiny muted">{'(' + product.reviewCount + ' đánh giá)'}</span>
-              </div>
-              <p className="tiny muted">
-                {'Hiển thị ' + reviews.length + ' đánh giá gần nhất trong ' + product.reviewCount + ' đánh giá đã xác thực.'}
-              </p>
+          <div data-panel="desc" className={tab === 'desc' ? undefined : 'hide'}>
+            <div className="prose">
+              <p>{product.description}</p>
             </div>
+          </div>
 
-            {user ? (
-              <div className="card pad" style={{ display: 'grid', gap: 10 }}>
-                <b>Viết đánh giá của bạn</b>
-                <div className="row" id="rating-picker" style={{ gap: 4 }}>
-                  {[5, 4, 3, 2, 1].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className="link-btn"
-                      data-rate={value}
-                      style={{ fontSize: 22, color: value <= rating ? '#f5a623' : '#d7dce3' }}
-                      onClick={() => setRating(value)}
-                      aria-label={'Chấm ' + value + ' sao'}
-                    >
-                      ★
-                    </button>
-                  ))}
+          <div data-panel="spec" className={tab === 'spec' ? undefined : 'hide'}>
+            <table className="pd-spec">
+              <tbody>
+                {specs.map(([k, v]) => (
+                  <tr key={k}>
+                    <th>{k}</th>
+                    <td>{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div data-panel="rev" className={tab === 'rev' ? undefined : 'hide'}>
+            <div style={{ display: 'grid', gap: 14 }}>
+              <div className="row-between">
+                <div className="row">
+                  <span className="stars-static">{stars(product.rating)}</span>
+                  <b>{(Number(product.rating) || 5).toFixed(1)}/5</b>
+                  <span className="tiny muted">{'(' + product.reviewCount + ' đánh giá)'}</span>
                 </div>
-                <textarea
-                  className="textarea"
-                  id="review-content"
-                  placeholder="Chia sẻ cảm nhận của bạn về sản phẩm…"
-                  maxLength={800}
-                  value={reviewText}
-                  onChange={(event: any) => setReviewText(event.target.value)}
-                ></textarea>
-                <button
-                  className="btn btn-sm"
-                  id="review-submit"
-                  type="button"
-                  style={{ justifySelf: 'start' }}
-                  disabled={submitting}
-                  onClick={sendReview}
-                >
-                  {submitting ? 'Đang gửi…' : 'Gửi đánh giá'}
-                </button>
+                <p className="tiny muted">
+                  {'Hiển thị ' + reviews.length + ' đánh giá gần nhất trong ' + product.reviewCount + ' đánh giá đã xác thực.'}
+                </p>
               </div>
-            ) : (
-              <div className="notice">
-                Bạn cần{' '}
-                <a href="/dang-nhap" style={{ color: 'var(--blue)', fontWeight: 600 }}>
-                  đăng nhập
-                </a>{' '}
-                để viết đánh giá sản phẩm.
-              </div>
-            )}
 
-            {reviews.length ? (
-              reviews.map((review) => (
-                <div className="review-item" key={review.id}>
-                  <div className="review-head">
-                    <span className="review-avatar">{initials(review.name)}</span>
-                    <b>{review.name}</b>
-                    <span className="stars-static">{stars(review.rating)}</span>
-                    <span className="tiny muted" style={{ marginLeft: 'auto' }}>
-                      {formatDate(review.created_at)}
-                    </span>
+              {user ? (
+                <div className="card pad" style={{ display: 'grid', gap: 10 }}>
+                  <b>Viết đánh giá của bạn</b>
+                  <div className="row" id="rating-picker" style={{ gap: 4 }}>
+                    {[5, 4, 3, 2, 1].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className="link-btn"
+                        data-rate={value}
+                        style={{ fontSize: 22, color: value <= rating ? '#f5a623' : '#d7dce3' }}
+                        onClick={() => setRating(value)}
+                        aria-label={'Chấm ' + value + ' sao'}
+                      >
+                        ★
+                      </button>
+                    ))}
                   </div>
-                  <p style={{ fontSize: 13.5, color: '#35404f' }}>{review.content}</p>
+                  <textarea
+                    className="textarea"
+                    id="review-content"
+                    placeholder="Chia sẻ cảm nhận của bạn về sản phẩm…"
+                    maxLength={800}
+                    value={reviewText}
+                    onChange={(event: any) => setReviewText(event.target.value)}
+                  ></textarea>
+                  <button
+                    className="btn btn-sm"
+                    id="review-submit"
+                    type="button"
+                    style={{ justifySelf: 'start' }}
+                    disabled={submitting}
+                    onClick={sendReview}
+                  >
+                    {submitting ? 'Đang gửi…' : 'Gửi đánh giá'}
+                  </button>
                 </div>
-              ))
-            ) : (
-              <p className="tiny muted">Chưa có đánh giá nào cho sản phẩm này.</p>
-            )}
+              ) : (
+                <div className="notice">
+                  Bạn cần{' '}
+                  <a href="/dang-nhap" style={{ color: 'var(--blue)', fontWeight: 600 }}>
+                    đăng nhập
+                  </a>{' '}
+                  để viết đánh giá sản phẩm.
+                </div>
+              )}
+
+              {reviews.length ? (
+                reviews.map((review) => (
+                  <div className="review-item" key={review.id}>
+                    <div className="review-head">
+                      <span className="review-avatar">{initials(review.name)}</span>
+                      <b>{review.name}</b>
+                      <span className="stars-static">{stars(review.rating)}</span>
+                      <span className="tiny muted" style={{ marginLeft: 'auto' }}>
+                        {formatDate(review.created_at)}
+                      </span>
+                    </div>
+                    <p style={{ fontSize: 13.5, color: '#35404f' }}>{review.content}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="tiny muted">Chưa có đánh giá nào cho sản phẩm này.</p>
+              )}
+            </div>
+          </div>
+
+          <div data-panel="policy" className={tab === 'policy' ? undefined : 'hide'}>
+            <div className="prose">
+              <p>• Việt Cam bán trực tiếp, không qua shop thứ ba — mọi đơn hàng đều có hoá đơn.</p>
+              <p>• Đổi trả tận nhà trong 48h nếu sai quy cách/bao bì hư hỏng, 7 ngày nếu gạo ẩm mốc trong túi chưa mở.</p>
+              <p>{'• ' + shipLine + ' Chi tiết tại trang '}<a href="/chinh-sach-van-chuyen">Chính sách vận chuyển</a>.</p>
+              <p>• Thanh toán COD hoặc chuyển khoản/VietQR — được kiểm tra túi gạo trước khi trả tiền.</p>
+            </div>
           </div>
         </div>
 
-        <div data-panel="policy" className={tab === 'policy' ? undefined : 'hide'}>
-          <div className="prose">
-            <p>• Việt Cam bán trực tiếp, không qua shop thứ ba — mọi đơn hàng đều có hoá đơn.</p>
-            <p>• Đổi trả tận nhà trong 48h nếu sai quy cách/bao bì hư hỏng, 7 ngày nếu gạo ẩm mốc trong túi chưa mở.</p>
-            <p>• Giao tiêu chuẩn 1–3 ngày (30.000₫, miễn phí từ 500K). Giao nhanh nội thành 24h: 45.000₫.</p>
-            <p>• Thanh toán COD hoặc chuyển khoản/VietQR — được kiểm tra túi gạo trước khi trả tiền.</p>
+        <aside className="pd-bulk">
+          <Icon name="building-2" size={26} />
+          <h3>Mua số lượng lớn?</h3>
+          <p>Nhà hàng, bếp ăn, đại lý, quà tặng doanh nghiệp: gửi yêu cầu để nhận báo giá sỉ theo khối lượng.</p>
+          <a className="btn btn-gold" id="pd-rfq" href={'/yeu-cau-bao-gia?sp=' + encodeURIComponent(product.id) + '&sl=' + qty}>
+            <Icon name="file-text" size={15} /> Yêu cầu báo giá
+          </a>
+          <div className="pd-bulk-contact">
+            <a href={HOTLINE_HREF}>
+              <Icon name="phone" size={14} /> {BRAND.hotline}
+            </a>
+            {ZALO_HREF ? (
+              <a href={ZALO_HREF} target="_blank" rel="noopener">
+                <Icon name="message-circle" size={14} /> Zalo
+              </a>
+            ) : null}
           </div>
-        </div>
+        </aside>
       </div>
 
       {data.related && data.related.length ? (

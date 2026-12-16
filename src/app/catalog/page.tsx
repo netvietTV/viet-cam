@@ -10,11 +10,18 @@ import { navigate } from '../../lib/format.ts';
 import { toast } from '../../features/toast/store.ts';
 import type { Category, PageProps, Product, ProductListResponse } from '../../types/index.ts';
 import { setSeo } from '../../lib/seo.ts';
+import { Icon } from '../../components/icon.tsx';
+import { CategoryIcon } from '../../components/rice-icons.tsx';
+import { BRAND, HOTLINE_HREF, ZALO_HREF } from '../../lib/brand.ts';
 
 interface CatalogBundle {
   list: ProductListResponse;
   categories: Category[];
 }
+
+const HERO_SUB: Record<string, string> = {
+  'gao-ut-hanh': 'Gạo do Công ty TNHH MTV Công Thành Út Hạnh sản xuất và đóng gói, Việt Cam phân phối. Giá sỉ, lẻ: gọi hoặc nhắn Zalo để được báo giá.',
+};
 
 export default function CatalogPage({ params, query }: PageProps) {
   const sort = query.sort || 'popular';
@@ -42,6 +49,8 @@ export default function CatalogPage({ params, query }: PageProps) {
   const [extra, setExtra] = React.useState<Product[]>([]);
   const [moreOverride, setMoreOverride] = React.useState<boolean | null>(null);
   const [loadingMore, setLoadingMore] = React.useState(false);
+  const [term, setTerm] = React.useState(params.q || '');
+  React.useEffect(() => setTerm(params.q || ''), [params.q]);
 
   // Tiêu đề tab / mô tả cho trang danh mục khi khách chuyển trang trong ứng dụng (lần tải đầu server đã gắn sẵn).
   React.useEffect(() => {
@@ -114,96 +123,163 @@ export default function CatalogPage({ params, query }: PageProps) {
     }
   };
 
+  const cats = (data.categories || []).filter((c) => c.productCount === undefined || c.productCount > 0);
+  const allCount = cats.reduce((n, c) => n + (c.productCount || 0), 0);
+  const heroSub = params.flash
+    ? 'Giá ưu đãi theo khung giờ, số lượng có hạn.'
+    : (found && HERO_SUB[found.slug]) ||
+      (params.q ? 'Kết quả tìm kiếm trong toàn bộ sản phẩm Việt Cam.' : 'Gạo do Việt Cam trực tiếp phân phối · giao 1–3 ngày toàn quốc · kiểm tra hàng trước khi thanh toán.');
+  const submitSearch = (event: any) => {
+    event.preventDefault();
+    const q = term.trim();
+    navigate(q ? '/tim-kiem?q=' + encodeURIComponent(q) : '/danh-muc/all');
+  };
+
   return (
     <div className="container page">
       <nav className="breadcrumb">
         <a href="/">Trang chủ</a> <span>/</span> <span>{title}</span>
       </nav>
-      <div className="page-head">
+
+      <section className={'cat-hero' + (found && found.slug === 'gao-ut-hanh' ? ' gold' : '')}>
         <div>
+          <span className="cat-hero-kicker">{params.flash ? 'Ưu đãi giới hạn' : params.q ? 'Tìm kiếm' : 'Cửa hàng Việt Cam'}</span>
           <h1>{title}</h1>
-          <p className="tiny muted" style={{ marginTop: 4 }}>
-            {data.list.total
-              ? totalLabel + ' · Sản phẩm do Việt Cam trực tiếp phân phối'
-              : totalLabel + ' · Danh mục đang được cập nhật'}
-          </p>
+          <p>{heroSub}</p>
+          <div className="cat-hero-chips">
+            <span><Icon name="package" size={14} /> {totalLabel}</span>
+            <span><Icon name="truck" size={14} /> Giao toàn quốc</span>
+            <span><Icon name="shield-check" size={14} /> Kèm quyền lợi bảo hiểm</span>
+          </div>
         </div>
-        <div className="row" style={{ gap: 10 }}>
-          <label className="tiny muted" htmlFor="sort-select">
-            Sắp xếp
-          </label>
-          <select
-            className="select"
-            id="sort-select"
-            style={{ width: 'auto', padding: '9px 12px' }}
-            value={sort}
-            onChange={(event: any) => navigate(buildHash({ sort: event.target.value }))}
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        {PRICE_FILTERS.map((filter) => {
-          const active = minPrice === filter.min && maxPrice === filter.max;
-          return (
-            <button
-              key={filter.key || 'all'}
-              type="button"
-              className={'chip ' + (active ? 'chip-red' : 'chip-grey')}
-              data-price={filter.key}
-              data-min={filter.min}
-              data-max={filter.max}
-              style={{ cursor: 'pointer', padding: '7px 12px' }}
-              onClick={() => navigate(buildHash({ minPrice: filter.min, maxPrice: filter.max }))}
-            >
-              {filter.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div id="catalog-grid">
-        {items.length ? (
-          <ProductGrid items={items} />
-        ) : (
-          params.flash ? (
-            <EmptyState
-              icon="zap"
-              title="Hiện chưa có chương trình Flash Sale"
-              sub="Flash Sale diễn ra theo khung giờ, số lượng có hạn. Quay lại sau hoặc xem các sản phẩm đang bán."
-              action={
-                <a className="btn btn-outline btn-sm" href="/danh-muc/all">
-                  Xem tất cả sản phẩm
-                </a>
-              }
-            />
-          ) : <EmptyState
-            icon="search-x"
-            title="Không tìm thấy sản phẩm"
-            sub="Thử từ khoá khác hoặc bỏ bộ lọc giá."
-            action={
-              <a className="btn btn-outline btn-sm" href="/danh-muc/all">
-                Xem tất cả sản phẩm
-              </a>
-            }
-          />
-        )}
-      </div>
-
-      <div className="center" style={{ marginTop: 22 }}>
-        {hasMore ? (
-          <button className="btn btn-ghost" id="load-more" data-page={page} disabled={loadingMore} onClick={loadMore} type="button">
-            {loadingMore ? 'Đang tải…' : 'Xem thêm sản phẩm'}
-          </button>
-        ) : items.length ? (
-          <p className="tiny muted">{'Bạn đã xem hết ' + items.length + ' sản phẩm'}</p>
+        {found ? (
+          <span className="cat-hero-ico" aria-hidden="true">
+            <CategoryIcon slug={found.slug} size={92} />
+          </span>
         ) : null}
+      </section>
+
+      <div className="cat-layout">
+        <aside className="cat-side">
+          <div className="cat-side-card">
+            <h3>Danh mục</h3>
+            <ul>
+              <li>
+                <a className={!params.category || params.category === 'all' ? 'on' : ''} href="/danh-muc/all">
+                  <span>Tất cả sản phẩm</span>
+                  {allCount ? <em>{allCount}</em> : null}
+                </a>
+              </li>
+              {cats.map((c) => (
+                <li key={c.slug}>
+                  <a className={params.category === c.slug ? 'on' : ''} href={'/danh-muc/' + c.slug}>
+                    <span>{c.name}</span>
+                    {c.productCount ? <em>{c.productCount}</em> : null}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="cat-help">
+            <Icon name="headset" size={26} />
+            <strong>Cần tư vấn chọn gạo?</strong>
+            <p>Đặt số lượng lớn, giá sỉ hoặc hỏi về sản phẩm giá liên hệ.</p>
+            <a className="btn btn-gold btn-sm" href={HOTLINE_HREF}>
+              <Icon name="phone" size={14} /> {BRAND.hotline}
+            </a>
+            {ZALO_HREF ? <a className="cat-help-zalo" href={ZALO_HREF} target="_blank" rel="noopener">Nhắn Zalo</a> : null}
+          </div>
+        </aside>
+
+        <div className="cat-main">
+          <div className="cat-toolbar">
+            <form className="cat-search" onSubmit={submitSearch} role="search">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                placeholder="Tìm gạo theo tên…"
+                aria-label="Tìm sản phẩm"
+                value={term}
+                onChange={(event: any) => setTerm(event.target.value)}
+              />
+            </form>
+            <span className="cat-count">{totalLabel}</span>
+            <label className="cat-sort">
+              <span>Sắp xếp</span>
+              <select
+                className="select"
+                id="sort-select"
+                value={sort}
+                onChange={(event: any) => navigate(buildHash({ sort: event.target.value }))}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {params.category === 'gao-ut-hanh' ? null : (
+          <div className="cat-prices">
+            {PRICE_FILTERS.map((filter) => {
+              const active = minPrice === filter.min && maxPrice === filter.max;
+              return (
+                <button
+                  key={filter.key || 'all'}
+                  type="button"
+                  className={'ck-chip' + (active ? ' on' : '')}
+                  data-price={filter.key}
+                  data-min={filter.min}
+                  data-max={filter.max}
+                  onClick={() => navigate(buildHash({ minPrice: filter.min, maxPrice: filter.max }))}
+                >
+                  {filter.label}
+                </button>
+              );
+            })}
+          </div>
+          )}
+
+          <div id="catalog-grid" className="cat-grid">
+            {items.length ? (
+              <ProductGrid items={items} />
+            ) : params.flash ? (
+              <EmptyState
+                icon="zap"
+                title="Hiện chưa có chương trình Flash Sale"
+                sub="Flash Sale diễn ra theo khung giờ, số lượng có hạn. Quay lại sau hoặc xem các sản phẩm đang bán."
+                action={
+                  <a className="btn btn-outline btn-sm" href="/danh-muc/all">
+                    Xem tất cả sản phẩm
+                  </a>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon="search-x"
+                title="Không tìm thấy sản phẩm"
+                sub="Thử từ khoá khác hoặc bỏ bộ lọc giá."
+                action={
+                  <a className="btn btn-outline btn-sm" href="/danh-muc/all">
+                    Xem tất cả sản phẩm
+                  </a>
+                }
+              />
+            )}
+          </div>
+
+          <div className="center" style={{ marginTop: 22 }}>
+            {hasMore ? (
+              <button className="btn btn-ghost" id="load-more" data-page={page} disabled={loadingMore} onClick={loadMore} type="button">
+                {loadingMore ? 'Đang tải…' : 'Xem thêm sản phẩm'}
+              </button>
+            ) : items.length ? (
+              <p className="tiny muted">{'Bạn đã xem hết ' + items.length + ' sản phẩm'}</p>
+            ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );
