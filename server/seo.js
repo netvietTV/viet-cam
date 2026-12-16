@@ -382,11 +382,17 @@ async function productPage(env, origin, template, id) {
 }
 
 async function categoryPage(env, origin, template, slug) {
-  const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(slug).first();
+  // /danh-muc/all = trang "Tất cả sản phẩm" (không phải một danh mục trong bảng categories).
+  const isAll = slug === 'all';
+  const category = isAll
+    ? { slug: 'all', name: 'Tất cả sản phẩm' }
+    : await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(slug).first();
   if (!category) return null;
-  const { results } = await env.DB.prepare(
-    PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 AND p.category_slug = ? ORDER BY p.sold DESC, p.sort_index ASC LIMIT 24',
-  ).bind(slug).all();
+  const { results } = isAll
+    ? await env.DB.prepare(PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 ORDER BY p.sold DESC, p.sort_index ASC LIMIT 40').all()
+    : await env.DB.prepare(
+        PRODUCTS_WITH_FLASH + ' WHERE p.active = 1 AND p.category_slug = ? ORDER BY p.sold DESC, p.sort_index ASC LIMIT 24',
+      ).bind(slug).all();
   const products = (results || []).map(mapProduct);
   const canonical = origin + '/danh-muc/' + slug;
   const description = truncate(
@@ -397,7 +403,7 @@ async function categoryPage(env, origin, template, slug) {
   const body =
     crumbsHtml(crumbs) + '<h1>' + escapeHtml(category.name) + '</h1>' +
     (products.length
-      ? '<ul>' + products.map((p) => '<li><a href="/san-pham/' + encodeURIComponent(p.id) + '">' + escapeHtml(p.name) + '</a> — ' + p.finalPrice.toLocaleString('vi-VN') + '₫</li>').join('') + '</ul>'
+      ? '<ul>' + products.map((p) => '<li><a href="/san-pham/' + encodeURIComponent(p.id) + '">' + escapeHtml(p.name) + '</a> — ' + (p.contactPrice ? 'Giá liên hệ' : p.finalPrice.toLocaleString('vi-VN') + '₫') + '</li>').join('') + '</ul>'
       : '<p>Danh mục đang cập nhật sản phẩm.</p>');
   return htmlResponse(render(template, {
     title: category.name + ' | Việt Cam',
