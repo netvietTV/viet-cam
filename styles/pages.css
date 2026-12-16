@@ -2565,3 +2565,42 @@ a.acc-row:hover { border-color: #f3b3ae; box-shadow: var(--shadow-sm); }
 .cat-group > header h2::after { content: ''; position: absolute; left: 0; bottom: -12px; width: 100%; height: 2px; background: var(--brand); }
 .cat-group > header span { font-size: 13px; color: var(--muted); }
 .cat-group > header .link { margin-left: auto; font-size: 13.5px; }
+
+/* ===== Màu phẳng (bỏ gradient nhiều màu / quầng sáng) — dải nền dùng 1 màu thương hiệu ===== */
+.hm-kicker::before { background: var(--brand); }
+.hm-kicker.light::before { background: #ffc53d; }
+.btn.btn-gold { background: #f5b324; box-shadow: none; }
+.btn.btn-gold:hover { background: #e9a514; }
+
+/* Dải bảo hiểm trang chủ: xanh lá đậm */
+.hm-ins { background: #0d5a34; }
+/* Dải KOC trang chủ: đỏ đậm */
+.aff-band { background: #a3140d; }
+.aff-band::before, .aff-band::after { display: none; }
+
+/* Tiêu đề trang danh mục: nền kem, chữ đậm */
+.cat-hero, .cat-hero.gold { background: #fbf4e6; color: var(--ink); border: 1px solid #efe1c4; }
+.cat-hero h1 { color: var(--ink); }
+.cat-hero p { color: #5b6472; }
+.cat-hero-kicker { color: var(--brand); }
+.cat-hero-chips span { background: #fff; border-color: #eadcbf; color: var(--ink); }
+.cat-hero-chips svg { color: var(--brand); }
+.cat-hero-ico { background: #fff; box-shadow: none; border: 1px solid #efe1c4; }
+
+/* Tài khoản: nền kem */
+.acc-hero { background: #fbf4e6; color: var(--ink); border: 1px solid #efe1c4; }
+.acc-hero h1 { color: var(--ink); }
+.acc-hero p { color: #5b6472; }
+.acc-hero-kicker { color: var(--brand); }
+.acc-hero-chip { background: #fff; border-color: #eadcbf; color: var(--ink); }
+.acc-hero .acc-avatar-btn { box-shadow: 0 0 0 4px #fff; }
+.acc-hero .btn-ghost-light { background: #fff; color: var(--ink); border-color: #e2d3b3; }
+
+/* Các khối màu còn lại: một màu */
+.au-aside { background: #a3140d; }
+.aff-hero { background: #13294b; }
+.aff-hero::after { display: none; }
+.koc-steps { background: #0d5a34; }
+.pd-bulk { background: #13294b; }
+.cat-help, .acc-help { background: #0d5a34; }
+.hm-partner { background: #3b2a0c; }

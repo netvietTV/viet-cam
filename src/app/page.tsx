@@ -269,7 +269,7 @@ export default function HomePage() {
               thu nhập ngay trong dashboard.
             </p>
             <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a className="btn" href="/affiliate">
+              <a className="btn btn-gold" href="/affiliate">
                 Đăng ký làm KOC
               </a>
               <a className="btn btn-ghost" href="/affiliate">
