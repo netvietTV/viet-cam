@@ -208,7 +208,7 @@ function SearchBox() {
         <input
           id="search-input"
           type="search"
-          placeholder={hint ? 'Thử tìm: ' + hint : SEARCH_PLACEHOLDER}
+          placeholder={hint || SEARCH_PLACEHOLDER}
           aria-label="Tìm kiếm sản phẩm"
           value={term}
           onChange={(event: any) => setTerm(event.target.value)}
