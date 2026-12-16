@@ -23,6 +23,10 @@ import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
 import { addAddress, fetchAddresses } from '../../services/account.ts';
+import { CheckoutSteps, MobileTotalBar } from '../../components/checkout-steps.tsx';
+import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
+
+const NOTE_CHIPS = ['Gọi trước khi giao', 'Giao giờ hành chính', 'Giao ngoài giờ hành chính', 'Cần xuất hoá đơn công ty'];
 import type { Address } from '../../services/account.ts';
 
 export default function CheckoutPage() {
@@ -121,6 +125,8 @@ export default function CheckoutPage() {
   const [voucherError, setVoucherError] = React.useState(false);
   const [applying, setApplying] = React.useState(false);
   const [placing, setPlacing] = React.useState(false);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [orderError, setOrderError] = React.useState('');
 
   if (!user) {
     return (
@@ -181,14 +187,29 @@ export default function CheckoutPage() {
     }
   }
 
+  const clearError = (key: string) => {
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: '' }));
+  };
   const field = (key: keyof typeof form) => ({
+    name: key,
     value: form[key],
     onChange: (event: any) => {
       // Sửa địa chỉ đã chọn = giao tới địa chỉ khác (có thể lưu thành địa chỉ mới).
       if (key === 'province' || key === 'district' || key === 'ward' || key === 'detail') setAddressId('');
       setForm((current) => ({ ...current, [key]: event.target.value }));
+      clearError(key);
     },
   });
+  const inputClass = (key: string, base = 'input') => base + (errors[key] ? ' ck-invalid' : '');
+  const errorOf = (key: string) => (errors[key] ? <small className="ck-err"><Icon name="circle-alert" size={13} /> {errors[key]}</small> : null);
+  const noteParts = form.note.split(/\s*;\s*/).filter(Boolean);
+  const toggleNote = (chip: string) => {
+    const next = noteParts.includes(chip) ? noteParts.filter((part) => part !== chip) : [...noteParts, chip];
+    setForm((current) => ({ ...current, note: next.join('; ') }));
+  };
+  const shipMain = shipInfo.options.find((o) => o.key === shipping);
+  const freeFrom = shipMain && shipMain.freeFrom ? shipMain.freeFrom : 0;
+  const missingFree = freeFrom > 0 && shippingFee > 0 ? Math.max(0, freeFrom - subtotal) : 0;
 
   const applyVoucher = async () => {
     const code = voucherCode.trim();
@@ -214,18 +235,33 @@ export default function CheckoutPage() {
     }
   };
 
-  const placeOrder = async () => {
-    if (form.name.trim().length < 2) {
-      toast('Vui lòng nhập họ tên người nhận', 'err');
-      return;
-    }
+  const validate = () => {
+    const next: Record<string, string> = {};
+    if (form.name.trim().length < 2) next.name = 'Vui lòng nhập họ tên người nhận.';
     const phone = form.phone.replace(/[^0-9+]/g, '');
-    if (!/^\+?\d{9,12}$/.test(phone)) {
-      toast('Số điện thoại không hợp lệ', 'err');
-      return;
-    }
-    if (!form.province || !form.district || !form.ward || form.detail.length < 4) {
-      toast('Vui lòng nhập đầy đủ địa chỉ nhận hàng', 'err');
+    if (!/^\+?\d{9,12}$/.test(phone)) next.phone = 'Số điện thoại chưa đúng (VD: 0912 345 678).';
+    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) next.email = 'Email chưa đúng định dạng.';
+    // Cùng thứ tự với các ô trên form → lỗi đầu tiên là ô trống đầu tiên khách thấy.
+    if (form.detail.trim().length < 4) next.detail = 'Nhập số nhà, tên đường.';
+    if (!form.ward.trim()) next.ward = 'Nhập phường / xã.';
+    if (!form.district.trim()) next.district = 'Nhập quận / huyện.';
+    if (!form.province.trim()) next.province = 'Nhập tỉnh / thành phố.';
+    return next;
+  };
+
+  const placeOrder = async (event?: any) => {
+    if (event && event.preventDefault) event.preventDefault();
+    if (placing || creditBlock) return;
+    const next = validate();
+    setErrors(next);
+    const first = Object.keys(next)[0];
+    if (first) {
+      const el = document.querySelector('#checkout-form [name="' + first + '"]') as HTMLElement | null;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus({ preventScroll: true });
+      }
+      toast(next[first], 'err');
       return;
     }
 
@@ -258,264 +294,279 @@ export default function CheckoutPage() {
       toast('Đặt hàng thành công! Mã đơn ' + data.order.code, 'ok');
       navigate('/don-hang/' + encodeURIComponent(data.order.code));
     } catch (error) {
+      setOrderError(errorMessage(error));
       toast(errorMessage(error), 'err');
       setPlacing(false);
     }
   };
 
+  const count = items.reduce((sum, item) => sum + item.qty, 0);
+
   return (
-    <div className="container page">
-      <nav className="breadcrumb">
-        <a href="/">Trang chủ</a> <span>/</span> <a href="/gio-hang">Giỏ hàng</a> <span>/</span> <span>Thanh toán</span>
-      </nav>
-      <h1 style={{ fontSize: 22, marginBottom: 14 }}>Thanh toán đơn hàng</h1>
-
-      <div className="checkout-grid">
-        <div style={{ display: 'grid', gap: 14 }}>
-          <section className="card pad" style={{ display: 'grid', gap: 12 }}>
-            <b style={{ fontSize: 15 }}>
-              <Icon name="map-pin" size={16} /> Thông tin nhận hàng
-            </b>
-            {addresses.length ? (
-              <div className="field">
-                <label htmlFor="ck-saved">Địa chỉ đã lưu</label>
-                <select
-                  className="select"
-                  id="ck-saved"
-                  value={addressId}
-                  onChange={(event: any) => {
-                    const picked = addresses.find((a) => a.id === event.target.value);
-                    if (picked) applyAddress(picked);
-                    else {
-                      setAddressId('');
-                      setForm((current) => ({ ...current, province: '', district: '', ward: '', detail: '' }));
-                    }
-                  }}
-                >
-                  {addresses.map((address) => (
-                    <option key={address.id} value={address.id}>
-                      {(address.label ? address.label + ' — ' : '') + address.recipient + ' · ' + address.fullText}
-                    </option>
-                  ))}
-                  <option value="">+ Giao tới địa chỉ khác</option>
-                </select>
-                <span className="hint"><a href="/tai-khoan?muc=dia-chi">Quản lý sổ địa chỉ</a></span>
-              </div>
-            ) : null}
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="ck-name">Họ tên người nhận</label>
-                <input className="input" id="ck-name" placeholder="Nguyễn Văn A" {...field('name')} />
-              </div>
-              <div className="field">
-                <label htmlFor="ck-phone">Số điện thoại</label>
-                <input className="input" id="ck-phone" placeholder="0912345678" inputMode="tel" {...field('phone')} />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="ck-email">Email (nhận hoá đơn)</label>
-              <input className="input" id="ck-email" placeholder="email@example.com" inputMode="email" {...field('email')} />
-            </div>
-            <div className="grid-3">
-              <div className="field">
-                <label htmlFor="ck-province">Tỉnh / Thành phố</label>
-                <input className="input" id="ck-province" list="province-list" placeholder="Hà Nội" {...field('province')} />
-                <datalist id="province-list">
-                  {PROVINCES.map((province) => (
-                    <option value={province} key={province}></option>
-                  ))}
-                </datalist>
-              </div>
-              <div className="field">
-                <label htmlFor="ck-district">Quận / Huyện</label>
-                <input className="input" id="ck-district" placeholder="Cầu Giấy" {...field('district')} />
-              </div>
-              <div className="field">
-                <label htmlFor="ck-ward">Phường / Xã</label>
-                <input className="input" id="ck-ward" placeholder="Dịch Vọng" {...field('ward')} />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="ck-detail">Địa chỉ chi tiết</label>
-              <input className="input" id="ck-detail" placeholder="Số nhà, đường, toà nhà…" {...field('detail')} />
-            </div>
-            {user && !addressId && addresses.length < 10 ? (
-              <label className="acc-check" htmlFor="ck-save-address">
-                <input id="ck-save-address" type="checkbox" checked={saveAddress} onChange={(event: any) => setSaveAddress(event.target.checked)} />
-                Lưu địa chỉ này vào sổ địa chỉ để lần sau mua nhanh hơn
-              </label>
-            ) : null}
-            <div className="field">
-              <label htmlFor="ck-note">Ghi chú cho người bán</label>
-              <textarea
-                className="textarea"
-                id="ck-note"
-                placeholder="Ví dụ: giao giờ hành chính, gọi trước khi giao…"
-                {...field('note')}
-              ></textarea>
-            </div>
-          </section>
-
-          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
-            <b style={{ fontSize: 15 }}>
-              <Icon name="truck" size={16} /> Phương thức vận chuyển
-            </b>
-            <div className="radio-list" id="ship-options">
-              {!shipInfo.loaded ? <span className="tiny muted">Đang tải phí giao hàng…</span> : null}
-              {shipInfo.options.map((option) => {
-                const selected = shipping === option.key;
-                const fee = shippingFeeOf(shipInfo, option.key, subtotal);
-                return (
-                  <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
-                    <input
-                      type="radio"
-                      name="ship"
-                      value={option.key}
-                      checked={selected}
-                      onChange={() => setShipping(option.key)}
-                    />
-                    <span style={{ flex: 1 }}>
-                      <b>{option.label}</b>
-                      <span>{option.desc + (option.freeFrom ? ' · miễn phí từ ' + money(option.freeFrom) : '')}</span>
-                    </span>
-                    <b style={{ color: 'var(--red)' }}>{money(fee)}</b>
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="card pad" style={{ display: 'grid', gap: 10 }}>
-            <b style={{ fontSize: 15 }}>
-              <Icon name="wallet" size={16} /> Phương thức thanh toán
-            </b>
-            <div className="radio-list" id="pay-options">
-              {payOptions.map((option) => {
-                const selected = payment === option.key;
-                return (
-                  <label className={'radio-card' + (selected ? ' selected' : '')} key={option.key}>
-                    <input
-                      type="radio"
-                      name="pay"
-                      value={option.key}
-                      checked={selected}
-                      onChange={() => setPayment(option.key)}
-                    />
-                    <span style={{ flex: 1 }}>
-                      <b>{option.label}</b>
-                      <span>{option.desc}</span>
-                    </span>
-                    <Icon name={option.icon} size={18} style={{ color: '#5b6675' }} />
-                  </label>
-                );
-              })}
-            </div>
-            <div className="notice" id="pay-hint">
-              {PAY_HINTS[payment]}
-            </div>
-            {payment === 'credit' && credit ? (
-              <div className="ck-credit" id="credit-info">
-                <div className="ck-credit-row"><span>Hạn mức công nợ</span><b>{money(credit.ledger.creditLimit)}</b></div>
-                <div className="ck-credit-row"><span>Đang sử dụng</span><b>{money(credit.ledger.used)}</b></div>
-                <div className="ck-credit-row"><span>Còn lại</span><b id="credit-available">{money(credit.ledger.available)}</b></div>
-                <div className="ck-credit-row"><span>Thời hạn thanh toán</span><b>{credit.ledger.termDays + ' ngày kể từ khi xác nhận đơn'}</b></div>
-                {creditBlock ? (
-                  <div className="ck-credit-warn" id="credit-block" role="alert">
-                    <Icon name="alert-triangle" size={16} />
-                    <span>
-                      {creditBlock}{' '}
-                      {credit.ledger.overdueCount > 0 ? <a href="/dang-ky-cong-no">Xem công nợ</a> : null}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
+    <>
+      <section className="ck-band">
+        <div className="container">
+          <CheckoutSteps current={1} />
+          <div className="ck-band-row">
+            <h1>Thông tin đặt hàng</h1>
+            <span className="muted ck-lock"><Icon name="lock" size={14} /> Thông tin chỉ dùng để giao hàng</span>
+          </div>
         </div>
+      </section>
 
-        <div className="co-side">
-        <aside className="card pad" style={{ display: 'grid', gap: 10 }} id="order-summary">
-          <b style={{ fontSize: 15 }}>{'Đơn hàng (' + items.length + ' sản phẩm)'}</b>
-          <div>
-            {items.map((item) => (
-              <div className="mini-line" key={item.id}>
-                <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
-                <div>
-                  <div className="nm">{item.name}</div>
-                  <div className="tiny muted">{'SL: ' + item.qty + ' · ' + money(unitOf(item.id, item.price)) + '/túi'}</div>
+      <div className="container page ck-page">
+        <form id="checkout-form" className="ck-grid ck-grid-wide" onSubmit={placeOrder} noValidate>
+          <div className="ck-main">
+            <section className="ck-card">
+              <div className="ck-card-head">
+                <span className="ck-no">1</span>
+                <div><h2>Người nhận</h2><p>Việt Cam gọi số này để xác nhận đơn trước khi giao.</p></div>
+              </div>
+              {addresses.length ? (
+                <div className="field ck-saved">
+                  <label htmlFor="ck-saved">Địa chỉ đã lưu</label>
+                  <select
+                    className="select"
+                    id="ck-saved"
+                    value={addressId}
+                    onChange={(event: any) => {
+                      const picked = addresses.find((a) => a.id === event.target.value);
+                      if (picked) applyAddress(picked);
+                      else {
+                        setAddressId('');
+                        setForm((current) => ({ ...current, province: '', district: '', ward: '', detail: '' }));
+                      }
+                      setErrors({});
+                    }}
+                  >
+                    {addresses.map((address) => (
+                      <option key={address.id} value={address.id}>
+                        {(address.label ? address.label + ' — ' : '') + address.recipient + ' · ' + address.fullText}
+                      </option>
+                    ))}
+                    <option value="">+ Giao tới địa chỉ khác</option>
+                  </select>
+                  <span className="hint"><a href="/tai-khoan?muc=dia-chi">Quản lý sổ địa chỉ</a></span>
                 </div>
-                <div className="bold">{money(unitOf(item.id, item.price) * item.qty)}</div>
+              ) : null}
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="ck-name">Họ tên người nhận *</label>
+                  <input className={inputClass('name')} id="ck-name" autoComplete="name" placeholder="Nguyễn Văn A" {...field('name')} />
+                  {errorOf('name')}
+                </div>
+                <div className="field">
+                  <label htmlFor="ck-phone">Số điện thoại *</label>
+                  <input className={inputClass('phone')} id="ck-phone" autoComplete="tel" placeholder="0912 345 678" inputMode="tel" {...field('phone')} />
+                  {errorOf('phone')}
+                </div>
               </div>
-            ))}
+              <div className="field">
+                <label htmlFor="ck-email">Email (nhận hoá đơn)</label>
+                <input className={inputClass('email')} id="ck-email" autoComplete="email" placeholder="email@example.com" inputMode="email" {...field('email')} />
+                {errorOf('email') || <span className="hint">Không bắt buộc — để nhận thông tin đơn hàng.</span>}
+              </div>
+            </section>
+
+            <section className="ck-card">
+              <div className="ck-card-head">
+                <span className="ck-no">2</span>
+                <div><h2>Địa chỉ giao hàng</h2><p>Việt Cam giao hàng toàn quốc.</p></div>
+              </div>
+              <div className="field">
+                <label htmlFor="ck-detail">Số nhà, tên đường *</label>
+                <input className={inputClass('detail')} id="ck-detail" autoComplete="address-line1" placeholder="Số nhà, đường, toà nhà…" {...field('detail')} />
+                {errorOf('detail')}
+              </div>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="ck-ward">Phường / Xã *</label>
+                  <input className={inputClass('ward')} id="ck-ward" placeholder="Dịch Vọng" {...field('ward')} />
+                  {errorOf('ward')}
+                </div>
+                <div className="field">
+                  <label htmlFor="ck-district">Quận / Huyện *</label>
+                  <input className={inputClass('district')} id="ck-district" placeholder="Cầu Giấy" {...field('district')} />
+                  {errorOf('district')}
+                </div>
+                <div className="field">
+                  <label htmlFor="ck-province">Tỉnh / Thành phố *</label>
+                  <input className={inputClass('province')} id="ck-province" list="province-list" autoComplete="address-level1" placeholder="Hà Nội" {...field('province')} />
+                  <datalist id="province-list">
+                    {PROVINCES.map((province) => <option value={province} key={province}></option>)}
+                  </datalist>
+                  {errorOf('province')}
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="ck-note">Ghi chú cho đơn hàng</label>
+                <div className="ck-chips">
+                  {NOTE_CHIPS.map((chip) => {
+                    const on = noteParts.includes(chip);
+                    return (
+                      <button key={chip} type="button" className={'ck-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggleNote(chip)}>
+                        <Icon name={on ? 'check' : 'plus'} size={13} /> {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+                <textarea className="textarea" id="ck-note" rows={2} placeholder="Yêu cầu khác (không bắt buộc)" {...field('note')}></textarea>
+              </div>
+              {user && !addressId && addresses.length < 10 ? (
+                <label className="acc-check" htmlFor="ck-save-address">
+                  <input id="ck-save-address" type="checkbox" checked={saveAddress} onChange={(event: any) => setSaveAddress(event.target.checked)} />
+                  Lưu địa chỉ này vào sổ địa chỉ để lần sau mua nhanh hơn
+                </label>
+              ) : null}
+            </section>
+
+            <section className="ck-card">
+              <div className="ck-card-head">
+                <span className="ck-no">3</span>
+                <div><h2>Phương thức vận chuyển</h2></div>
+              </div>
+              <div className="ck-options" id="ship-options">
+                {!shipInfo.loaded ? <span className="tiny muted">Đang tải phí giao hàng…</span> : null}
+                {shipInfo.options.map((option) => {
+                  const selected = shipping === option.key;
+                  const fee = shippingFeeOf(shipInfo, option.key, subtotal);
+                  return (
+                    <label className={'ck-opt' + (selected ? ' selected' : '')} key={option.key}>
+                      <input type="radio" name="ship" value={option.key} checked={selected} onChange={() => setShipping(option.key)} />
+                      <span className="ck-opt-icon"><Icon name={option.key === 'express' ? 'zap' : 'truck'} size={19} /></span>
+                      <span className="ck-opt-text">
+                        <b>{option.label}</b>
+                        <span>{option.desc + (option.freeFrom ? ' · miễn phí từ ' + money(option.freeFrom) : '')}</span>
+                      </span>
+                      <b className={'ck-opt-fee' + (fee ? '' : ' ck-good')}>{fee ? money(fee) : 'Miễn phí'}</b>
+                      <span className="ck-opt-check">{selected ? <Icon name="check" size={12} /> : null}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="ck-card">
+              <div className="ck-card-head">
+                <span className="ck-no">4</span>
+                <div><h2>Phương thức thanh toán</h2></div>
+              </div>
+              <div className="ck-options ck-options-grid" id="pay-options">
+                {payOptions.map((option) => {
+                  const selected = payment === option.key;
+                  return (
+                    <label className={'ck-opt ck-opt-pay' + (selected ? ' selected' : '')} key={option.key}>
+                      <input type="radio" name="pay" value={option.key} checked={selected} onChange={() => setPayment(option.key)} />
+                      <span className="ck-opt-icon"><Icon name={option.icon} size={19} /></span>
+                      <span className="ck-opt-text">
+                        <b>{option.label}</b>
+                        <span>{option.desc}</span>
+                      </span>
+                      <span className="ck-opt-check">{selected ? <Icon name="check" size={12} /> : null}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="notice" id="pay-hint">{PAY_HINTS[payment]}</div>
+              {payment === 'credit' && credit ? (
+                <div className="ck-credit" id="credit-info">
+                  <div className="ck-credit-row"><span>Hạn mức công nợ</span><b>{money(credit.ledger.creditLimit)}</b></div>
+                  <div className="ck-credit-row"><span>Đang sử dụng</span><b>{money(credit.ledger.used)}</b></div>
+                  <div className="ck-credit-row"><span>Còn lại</span><b id="credit-available">{money(credit.ledger.available)}</b></div>
+                  <div className="ck-credit-row"><span>Thời hạn thanh toán</span><b>{credit.ledger.termDays + ' ngày kể từ khi xác nhận đơn'}</b></div>
+                  {creditBlock ? (
+                    <div className="ck-credit-warn" id="credit-block" role="alert">
+                      <Icon name="alert-triangle" size={16} />
+                      <span>
+                        {creditBlock}{' '}
+                        {credit.ledger.overdueCount > 0 ? <a href="/dang-ky-cong-no">Xem công nợ</a> : null}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
           </div>
 
-          {partnerOrder ? (
-            <p className="tiny muted" id="partner-price-note">
-              Đơn hàng áp dụng giá sỉ / giá riêng của tài khoản — không dùng kèm mã giảm giá.
-            </p>
-          ) : flashOrder ? (
-            <p className="tiny muted" id="flash-voucher-note">
-              Giỏ hàng có sản phẩm đang Flash Sale — không dùng kèm mã giảm giá.
-            </p>
-          ) : (
-          <div className="field">
-            <label htmlFor="ck-voucher">Mã giảm giá</label>
-            <div className="row" style={{ gap: 8 }}>
-              <input
-                className="input"
-                id="ck-voucher"
-                placeholder="Nhập mã VC10…"
-                style={{ flex: 1 }}
-                value={voucherCode}
-                onChange={(event: any) => setVoucherCode(event.target.value)}
-              />
-              <button className="btn btn-ghost btn-sm" type="button" id="voucher-btn" disabled={applying} onClick={applyVoucher}>
-                Áp dụng
+          <div className="ck-side co-side">
+            <aside className="ck-sum" id="order-summary">
+              <div className="ck-sum-head">
+                <h2>{'Đơn hàng (' + count + ')'}</h2>
+                <a href="/gio-hang">Sửa</a>
+              </div>
+              <ul className="ck-mini">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <span className="ck-mini-img">
+                      <img src={item.thumb} alt="" width={56} height={56} loading="lazy" />
+                      <i>{item.qty}</i>
+                    </span>
+                    <span className="ck-mini-name">
+                      {item.name}
+                      <small>{money(unitOf(item.id, item.price)) + ' / túi'}</small>
+                    </span>
+                    <b>{money(unitOf(item.id, item.price) * item.qty)}</b>
+                  </li>
+                ))}
+              </ul>
+
+              {partnerOrder ? (
+                <p className="tiny muted ck-sum-note" id="partner-price-note">Đơn hàng áp dụng giá sỉ / giá riêng của tài khoản — không dùng kèm mã giảm giá.</p>
+              ) : flashOrder ? (
+                <p className="tiny muted ck-sum-note" id="flash-voucher-note">Giỏ hàng có sản phẩm đang Flash Sale — không dùng kèm mã giảm giá.</p>
+              ) : (
+                <div className="ck-voucher">
+                  <label htmlFor="ck-voucher"><Icon name="ticket-percent" size={15} /> Mã giảm giá</label>
+                  <div className="ck-voucher-row">
+                    <input
+                      className="input"
+                      id="ck-voucher"
+                      placeholder="Nhập mã VC10…"
+                      value={voucherCode}
+                      onChange={(event: any) => setVoucherCode(event.target.value)}
+                      onKeyDown={(event: any) => { if (event.key === 'Enter') { event.preventDefault(); applyVoucher(); } }}
+                    />
+                    <button className="btn btn-outline" type="button" id="voucher-btn" disabled={applying} onClick={applyVoucher}>Áp dụng</button>
+                  </div>
+                  {voucherMessage ? <div className={'tiny ' + (voucherError ? 'ck-bad' : 'ck-good')} id="voucher-msg">{voucherMessage}</div> : <div id="voucher-msg"></div>}
+                </div>
+              )}
+
+              <dl>
+                <div className="summary-row"><dt>Tạm tính</dt><dd id="sum-subtotal">{money(subtotal)}</dd></div>
+                <div className="summary-row"><dt>Phí vận chuyển</dt><dd id="sum-ship" className={shippingFee ? '' : 'ck-good'}>{!shipInfo.loaded ? '…' : shippingFee ? money(shippingFee) : 'Miễn phí'}</dd></div>
+                <div className="summary-row ck-good" id="discount-row" style={{ display: discount && !noVoucher ? 'flex' : 'none' }}>
+                  <dt>Giảm giá</dt><dd id="sum-discount">{'-' + money(discount)}</dd>
+                </div>
+                <div className="summary-row ck-sum-total"><dt>Tổng thanh toán</dt><dd className="price" id="sum-total">{money(total)}</dd></div>
+              </dl>
+              {missingFree > 0 ? (
+                <p className="ck-freehint"><Icon name="truck" size={14} /> {'Mua thêm ' + money(missingFree) + ' để miễn phí giao — '}<a href="/danh-muc/all">thêm sản phẩm</a></p>
+              ) : null}
+              {orderError ? <p className="ck-alert" role="alert"><Icon name="circle-alert" size={16} /> {orderError}</p> : null}
+              <button className="btn btn-block btn-lg" type="submit" id="place-order" disabled={placing || !!creditBlock}>
+                {placing ? 'Đang xử lý…' : 'Đặt hàng · ' + money(total)}
               </button>
-            </div>
-            <div className="tiny" id="voucher-msg" style={{ color: voucherError ? '#c4170f' : '#0c7a37' }}>
-              {voucherMessage}
-            </div>
+              {creditBlock ? (
+                <p className="tiny center ck-bad" id="credit-block-note" style={{ margin: 0 }}>Chưa đặt được đơn công nợ — xem thông báo ở mục Phương thức thanh toán.</p>
+              ) : null}
+              <p className="tiny muted center" style={{ margin: 0 }}>
+                Bằng việc đặt hàng, bạn đồng ý với <a href="/dieu-khoan-su-dung" style={{ color: 'var(--blue)' }}>điều khoản</a> của Việt Cam.
+              </p>
+            </aside>
+            <ul className="ck-trust ck-trust-box">
+              <li><Icon name="phone-call" size={15} /> Nhân viên gọi xác nhận trước khi giao</li>
+              <li><Icon name="package-check" size={15} /> Kiểm tra túi gạo khi nhận (đơn COD)</li>
+              <li><Icon name="headset" size={15} /> Cần hỗ trợ: <a href={HOTLINE_HREF}>{BRAND.hotline}</a></li>
+            </ul>
+            {insOffer ? <InsuranceOfferNote offer={insOffer} context="cart" /> : null}
           </div>
-          )}
-
-          <div className="summary-row">
-            <span>Tạm tính</span>
-            <b id="sum-subtotal">{money(subtotal)}</b>
-          </div>
-          <div className="summary-row">
-            <span>Phí vận chuyển</span>
-            <b id="sum-ship">{!shipInfo.loaded ? '…' : shippingFee ? money(shippingFee) : 'Miễn phí'}</b>
-          </div>
-          <div className="summary-row" id="discount-row" style={{ display: discount && !noVoucher ? 'flex' : 'none', color: '#0c7a37' }}>
-            <span>Giảm giá</span>
-            <b id="sum-discount">{'-' + money(discount)}</b>
-          </div>
-          <div className="summary-row summary-total">
-            <span>Tổng thanh toán</span>
-            <span className="price" id="sum-total">
-              {money(total)}
-            </span>
-          </div>
-          <button className="btn btn-block btn-lg" type="button" id="place-order" disabled={placing || !!creditBlock} onClick={placeOrder}>
-            {placing ? 'Đang xử lý…' : 'Đặt hàng'}
-          </button>
-          {creditBlock ? (
-            <p className="tiny center" id="credit-block-note" style={{ color: '#c4170f', margin: 0 }}>
-              Chưa đặt được đơn công nợ — xem thông báo ở mục Phương thức thanh toán.
-            </p>
-          ) : null}
-          <p className="tiny muted center">
-            Bằng việc đặt hàng, bạn đồng ý với{' '}
-            <a href="/dieu-khoan-su-dung" style={{ color: 'var(--blue)' }}>
-              điều khoản
-            </a>{' '}
-            của Việt Cam.
-          </p>
-        </aside>
-        {insOffer ? <InsuranceOfferNote offer={insOffer} context="cart" /> : null}
-        </div>
+        </form>
       </div>
-    </div>
+
+      <MobileTotalBar label={'Tổng thanh toán' + (shippingFee ? '' : ' · miễn phí giao')} total={money(total)}>
+        <button className="btn" type="submit" form="checkout-form" disabled={placing || !!creditBlock}>{placing ? 'Đang gửi…' : 'Đặt hàng'}</button>
+      </MobileTotalBar>
+    </>
   );
 }

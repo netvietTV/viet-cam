@@ -126,6 +126,14 @@ export function removeItem(id: string): void {
   commit(items.filter((item) => item.id !== id));
 }
 
+/** Hoàn tác xoá: đưa dòng hàng vừa bỏ về đúng vị trí cũ (bỏ qua nếu đã có lại trong giỏ). */
+export function restoreItem(item: CartItem, index: number): void {
+  if (items.some((row) => row.id === item.id)) return;
+  const next = items.slice();
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, item);
+  commit(next);
+}
+
 export function clearCart(): void {
   commit([]);
 }
