@@ -277,6 +277,31 @@ export const INFO_PAGES = {
         ],
       },
       {
+        id: 'kiem-nghiem-ut-hanh',
+        title: 'Kết quả kiểm nghiệm gạo Út Hạnh (Eurofins)',
+        intro: 'Phiếu kết quả thử nghiệm sơ bộ do Công ty TNHH Eurofins Sắc Ký Hải Đăng (phòng thí nghiệm được công nhận ISO/IEC 17025:2017, VILAS 238) cấp cho Công ty TNHH MTV Công Thành Út Hạnh. Mẫu nhận ngày 02/01/2026, thử nghiệm từ 06/01/2026 đến 15/01/2026; 27 chỉ tiêu gồm dinh dưỡng, kim loại nặng, độc tố nấm mốc, côn trùng, dư lượng thuốc bảo vệ thực vật và cảm quan.',
+        docs: [
+          {
+            id: 'kiem-nghiem-ut-hanh-st25-lua-tom',
+            kind: 'Kết quả thử nghiệm sơ bộ',
+            title: 'Gạo ST25 Lúa Tôm',
+            issuer: 'Eurofins Sắc Ký Hải Đăng · Mã mẫu 743-2026-00000353 · AR-26-VD-011462-01-VI',
+            date: '2026-01-15',
+            summary: 'Không phát hiện cadimi, chì, aflatoxin, ochratoxin A, côn trùng; không phát hiện thuốc BVTV họ clo hữu cơ, lân hữu cơ, cúc, carbamate; azoxystrobin và imidacloprid ở mức vết (<0,01 mg/kg). Arsen 0,06 mg/kg. Gạo hạt dài, nguyên hạt, màu trắng, mùi vị đặc trưng.',
+            pages: ['kiemnghiem-uthanh-luatom-1', 'kiemnghiem-uthanh-luatom-2', 'kiemnghiem-uthanh-luatom-3'],
+          },
+          {
+            id: 'kiem-nghiem-ut-hanh-st25-dak-lak',
+            kind: 'Kết quả thử nghiệm sơ bộ',
+            title: 'Gạo ST25 Dak Lak',
+            issuer: 'Eurofins Sắc Ký Hải Đăng · Mã mẫu 743-2026-00000354 · AR-26-VD-011463-01-VI',
+            date: '2026-01-15',
+            summary: 'Không phát hiện cadimi, chì, aflatoxin, ochratoxin A, natri, côn trùng; không phát hiện thuốc BVTV họ clo hữu cơ, cúc, carbamate; pirimiphos-methyl, isoprothiolane và tricyclazole ở mức vết (<0,01 mg/kg). Arsen 0,14 mg/kg. Gạo hạt dài, nguyên hạt, màu trắng, mùi vị đặc trưng.',
+            pages: ['kiemnghiem-uthanh-daklak-1', 'kiemnghiem-uthanh-daklak-2', 'kiemnghiem-uthanh-daklak-3'],
+          },
+        ],
+      },
+      {
         id: 'nha-may-san-xuat',
         title: 'Nhà máy sản xuất, đóng gói',
         intro: 'Gạo Việt Cam được xay xát, chế biến và đóng gói tại nhà máy của Công ty TNHH MTV Công Thành Út Hạnh — đơn vị đóng gói ghi trên bao bì. Nhà máy được cấp giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm cho hoạt động xay xát và sản xuất lúa gạo.',
