@@ -18,6 +18,8 @@ export interface Product {
   categorySlug: string;
   brand: string;
   price: number;
+  /** Giá bán = 0 → "Giá liên hệ": không bán online, khách gọi / nhắn Zalo để được báo giá. */
+  contactPrice?: boolean;
   priceOld: number | null;
   flashPrice: number | null;
   isFlash: boolean;

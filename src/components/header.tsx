@@ -184,7 +184,7 @@ function SearchBox() {
                 <button key={product.id} type="button" onClick={() => openSuggestion(product.id)}>
                   <img src={product.thumb} alt="" width={38} height={38} loading="lazy" />
                   <span>{product.name}</span>
-                  <span className="ss-price">{money(product.finalPrice)}</span>
+                  <span className="ss-price">{product.contactPrice ? 'Giá liên hệ' : money(product.finalPrice)}</span>
                 </button>
               ))
             : (

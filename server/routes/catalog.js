@@ -9,8 +9,9 @@ const nowSec = () => Math.floor(Date.now() / 1000);
 const SORTS = {
   popular: 'p.sold DESC, p.sort_index ASC',
   newest: 'p.created_at DESC, p.sort_index ASC',
-  'price-asc': EFFECTIVE_PRICE + ' ASC',
-  'price-desc': EFFECTIVE_PRICE + ' DESC',
+  // Sản phẩm "Giá liên hệ" (giá 0) luôn xếp sau khi sắp theo giá.
+  'price-asc': '(p.price <= 0) ASC, ' + EFFECTIVE_PRICE + ' ASC',
+  'price-desc': '(p.price <= 0) ASC, ' + EFFECTIVE_PRICE + ' DESC',
   discount: '(COALESCE(p.price_old, p.price) - ' + EFFECTIVE_PRICE + ') DESC',
   rating: 'p.rating DESC, p.review_count DESC',
 };
@@ -36,6 +37,8 @@ export function mapProduct(row) {
     isFlash: !!flash,
     flash,
     finalPrice,
+    // Giá bán = 0 → "Giá liên hệ": không bán online (không thêm giỏ, server chặn đặt đơn), khách gọi / nhắn để báo giá.
+    contactPrice: !(Number(row.price) > 0),
     discountPercent: reference > finalPrice ? Math.round(((reference - finalPrice) / reference) * 100) : 0,
     thumb: row.thumb,
     images,
@@ -149,6 +152,8 @@ async function handleList(env, url) {
   if (category && category !== 'all') { where.push('p.category_slug = ?'); binds.push(category); }
   if (flash) where.push('lf.fl_price IS NOT NULL');
   if (q) { where.push('(p.name LIKE ? OR p.brand LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%'); }
+  // Lọc theo khoảng giá: bỏ sản phẩm "Giá liên hệ" (giá 0) — không thuộc khoảng giá nào.
+  if (maxPrice > 0 || minPrice > 0) where.push('p.price > 0');
   if (maxPrice > 0) { where.push(EFFECTIVE_PRICE + ' <= ?'); binds.push(maxPrice); }
   if (minPrice > 0) { where.push(EFFECTIVE_PRICE + ' >= ?'); binds.push(minPrice); }
 

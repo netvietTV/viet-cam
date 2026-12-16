@@ -325,9 +325,11 @@ async function productPage(env, origin, template, id) {
   const category = await env.DB.prepare('SELECT slug, name FROM categories WHERE slug = ?').bind(product.categorySlug).first();
   const canonical = origin + '/san-pham/' + encodeURIComponent(product.id);
   const price = product.finalPrice;
-  const perKg = product.pricePerKg ? ' (' + product.pricePerKg.toLocaleString('vi-VN') + '₫/kg)' : '';
+  const contact = product.contactPrice;
+  const perKg = !contact && product.pricePerKg ? ' (' + product.pricePerKg.toLocaleString('vi-VN') + '₫/kg)' : '';
+  const priceText = contact ? 'Giá liên hệ' : price.toLocaleString('vi-VN') + '₫';
   const description = truncate(
-    (product.short || textOf(product.description) || product.name) + ' Giá ' + price.toLocaleString('vi-VN') + '₫' + perKg + '. Giao toàn quốc.',
+    (product.short || textOf(product.description) || product.name) + (contact ? ' Giá liên hệ — gọi hoặc nhắn Zalo Việt Cam để được báo giá.' : ' Giá ' + priceText + perKg + '. Giao toàn quốc.'),
     160,
   );
   const images = (product.images.length ? product.images : [product.thumb]).filter(Boolean).map((src) => absolute(origin, src));
@@ -344,7 +346,8 @@ async function productPage(env, origin, template, id) {
     brand: { '@type': 'Brand', name: product.brand || BRAND_SEO.name },
     category: category ? category.name : undefined,
     weight: product.weightKg ? { '@type': 'QuantitativeValue', value: product.weightKg, unitCode: 'KGM' } : undefined,
-    offers: {
+    // Giá liên hệ: không khai báo Offer (Google sẽ hiểu nhầm là 0₫).
+    offers: contact ? undefined : {
       '@type': 'Offer',
       url: canonical,
       priceCurrency: 'VND',
@@ -362,16 +365,15 @@ async function productPage(env, origin, template, id) {
   const body =
     crumbsHtml(crumbs) +
     '<h1>' + escapeHtml(product.name) + '</h1>' +
-    '<p><strong>' + price.toLocaleString('vi-VN') + '₫</strong>' + escapeHtml(perKg) + '</p>' +
+    '<p><strong>' + priceText + '</strong>' + escapeHtml(perKg) + '</p>' +
     (product.thumb ? '<img src="' + escapeHtml(product.thumb) + '" alt="' + escapeHtml(product.name) + '" />' : '') +
     '<p>' + escapeHtml(product.short) + '</p>' +
     '<div>' + escapeHtml(textOf(product.description)) + '</div>';
   return htmlResponse(render(template, {
-    title: product.name + ' — ' + price.toLocaleString('vi-VN') + '₫' + (/việt cam/i.test(product.name) ? '' : ' | Việt Cam'),
+    title: product.name + ' — ' + priceText + (/việt cam/i.test(product.name) ? '' : ' | Việt Cam'),
     description, canonical, image: images[0], type: 'product',
     extraHead: [
-      '<meta property="product:price:amount" content="' + price + '" />',
-      '<meta property="product:price:currency" content="VND" />',
+      ...(contact ? [] : ['<meta property="product:price:amount" content="' + price + '" />', '<meta property="product:price:currency" content="VND" />']),
       jsonLd(data),
       jsonLd(breadcrumb(origin, crumbs)),
     ].join('\n  '),

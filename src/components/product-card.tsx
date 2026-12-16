@@ -3,6 +3,7 @@ import { addToCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { money } from '../lib/money.ts';
 import { soldLabel } from '../lib/format.ts';
+import { HOTLINE_HREF } from '../lib/brand.ts';
 import type { Product } from '../types/index.ts';
 
 export interface ProductCardProps {
@@ -31,7 +32,9 @@ export function ProductCard({ product }: ProductCardProps) {
   // Đang Flash Sale mà không có giá gốc → gạch giá bán thường để khách thấy mức giảm.
   const reference = Number(product.priceOld) || (product.flash ? Number(product.price) : 0);
   const old = reference > Number(price) ? reference : 0;
-  const soldOut = Number(product.stock) <= 0;
+  const contact = !!product.contactPrice;
+  // Giá liên hệ: không bán online nên tồn kho web không có ý nghĩa — không hiện "Tạm hết hàng".
+  const soldOut = !contact && Number(product.stock) <= 0;
 
   const onAdd = () => {
     addToCart(product, 1);
@@ -55,7 +58,14 @@ export function ProductCard({ product }: ProductCardProps) {
         <a className="pcard-name" href={href}>
           {product.name}
         </a>
-        {product.pricePerKg ? (
+        {contact ? (
+          <>
+            <div className="pcard-price">
+              <span className="price">Giá liên hệ</span>
+            </div>
+            <div className="pcard-bag">{product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · gọi để báo giá' : 'Gọi để được báo giá'}</div>
+          </>
+        ) : product.pricePerKg ? (
           <>
             <div className="pcard-price">
               <span className="price">{money(product.pricePerKg)}</span>
@@ -79,7 +89,11 @@ export function ProductCard({ product }: ProductCardProps) {
           <span>{'Đã bán ' + soldLabel(product.sold)}</span>
         </div>
       </div>
-      {soldOut ? null : (
+      {contact ? (
+        <a className="pcard-add" href={HOTLINE_HREF} aria-label={'Gọi Việt Cam để được báo giá ' + product.name}>
+          <Icon name="phone" size={16} />
+        </a>
+      ) : soldOut ? null : (
         <button
           className="pcard-add"
           type="button"

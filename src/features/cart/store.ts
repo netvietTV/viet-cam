@@ -79,6 +79,8 @@ export interface CartProductInput {
 }
 
 export function addToCart(product: CartProductInput, qty = 1): void {
+  // "Giá liên hệ": không vào giỏ (server cũng từ chối đặt đơn với giá 0).
+  if (!(Number(product.finalPrice || product.price) > 0)) return;
   const id = String(product.id);
   const limit = Number(product.stock) || maxQty;
   const price = Number(product.finalPrice || product.price) || 0;

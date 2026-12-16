@@ -96,7 +96,8 @@ async function createProduct(request, env) {
   const data = productPayload(body);
   if (!data.name) return bad('Vui lòng nhập tên sản phẩm');
   if (!data.categorySlug) return bad('Vui lòng chọn danh mục');
-  if (!(data.price > 0)) return bad('Giá bán phải lớn hơn 0');
+  // Giá 0 = "Giá liên hệ" (không bán online); giá âm không hợp lệ.
+  if (!(data.price >= 0)) return bad('Giá bán không hợp lệ');
   if (!data.thumb) return bad('Vui lòng nhập link ảnh sản phẩm');
 
   const category = await env.DB.prepare('SELECT slug FROM categories WHERE slug = ?').bind(data.categorySlug).first();
@@ -400,7 +401,7 @@ async function importProducts(request, env) {
     } else if (!existing) errors.push('Thiếu danh mục');
 
     const price = intCell(raw.price);
-    if (price.error || (!price.empty && price.value <= 0)) errors.push('Giá bán không hợp lệ');
+    if (price.error || (!price.empty && price.value < 0)) errors.push('Giá bán không hợp lệ');
     else if (!price.empty) setField('price', 'giá', price.value, existing && existing.price);
     else if (!existing) errors.push('Thiếu giá bán');
 

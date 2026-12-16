@@ -164,6 +164,8 @@ async function createOrder(request, env) {
   for (const [id, qty] of wanted) {
     const product = byId.get(id);
     if (!product || product.active === 0) return bad('Một sản phẩm trong giỏ không còn bán. Vui lòng kiểm tra lại giỏ hàng.', 409);
+    // Giá liên hệ (giá bán 0): không bán online — chỉ đặt được khi đối tác có giá sỉ / giá riêng > 0 cho sản phẩm này.
+    const contactOnly = !(Number(product.price) > 0);
     if (Number(product.stock) < qty) {
       return bad('Sản phẩm "' + product.name + '" chỉ còn ' + product.stock + ' sản phẩm', 409);
     }
@@ -185,6 +187,10 @@ async function createOrder(request, env) {
       price = Number(product.fl_price);
       flashItemId = product.fl_item_id;
     }
+    if (!(Number(price) > 0)) {
+      return bad('Sản phẩm "' + product.name + '" có giá liên hệ — vui lòng gọi hoặc nhắn Zalo cho Việt Cam để được báo giá.', 409);
+    }
+    if (contactOnly && quote.flash) return bad('Sản phẩm "' + product.name + '" có giá liên hệ.', 409);
     subtotal += price * qty;
     lines.push({ id: product.id, name: product.name, thumb: product.thumb, price, qty, flashItemId, source: quote.source, retailPrice: quote.retailPrice });
   }

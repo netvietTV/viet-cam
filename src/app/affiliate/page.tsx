@@ -301,7 +301,7 @@ function Dashboard({ me }: { me: AffiliateMe }) {
                     {product.name}
                   </div>
                   <div className="tiny" style={{ color: 'var(--red)', fontWeight: 700 }}>
-                    {money(product.price)}
+                    {product.price > 0 ? money(product.price) : 'Giá liên hệ'}
                   </div>
                 </div>
                 <CopyButton className="btn btn-ghost btn-sm" text={url}>

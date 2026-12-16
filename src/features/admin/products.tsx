@@ -80,7 +80,8 @@ const MIN_REAL_PRICE = 1000;
 /** Lý do nên kiểm tra lại trước khi cho khách thấy sản phẩm; rỗng = ổn. */
 function visibilityWarnings(price: number, stock: number): string[] {
   const warnings: string[] = [];
-  if (!(price >= MIN_REAL_PRICE)) warnings.push('Giá bán chỉ ' + money(price || 0) + ' — có thể vẫn là giá tạm.');
+  // Giá 0 = "Giá liên hệ" (cố ý) — không cảnh báo; chỉ cảnh báo giá dương nhưng quá thấp.
+  if (price > 0 && !(price >= MIN_REAL_PRICE)) warnings.push('Giá bán chỉ ' + money(price || 0) + ' — có thể vẫn là giá tạm.');
   if (!(stock > 0)) warnings.push('Tồn kho bằng 0 — khách sẽ thấy sản phẩm nhưng không mua được.');
   return warnings;
 }
@@ -245,6 +246,7 @@ function ProductForm({
         <div className="field">
           <label htmlFor="ap-price">Giá bán (₫)</label>
           <input className="input" id="ap-price" type="number" min={0} {...field('price')} />
+          <div className="tiny muted">Để 0 → hiện "Giá liên hệ" (khách gọi / nhắn Zalo, không đặt online).</div>
         </div>
         <div className="field">
           <label htmlFor="ap-old">Giá gốc (₫)</label>
@@ -522,7 +524,7 @@ export function ProductsModule() {
                     </div>
                   </td>
                   <td>
-                    <b>{money(product.price)}</b>
+                    <b>{product.price > 0 ? money(product.price) : 'Liên hệ'}</b>
                   </td>
                   <td>{product.stock}</td>
                   <td>{product.sold}</td>

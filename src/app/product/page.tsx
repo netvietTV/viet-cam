@@ -6,9 +6,10 @@ import { useLoad } from '../../hooks/use-load.ts';
 import { setSeo } from '../../lib/seo.ts';
 import { trackViewItem } from '../../lib/analytics.ts';
 import { useStore } from '../../hooks/use-store.ts';
-import { submitReview as submitReviewApi, fetchProduct } from '../../services/catalog.ts';
+import { submitReview as submitReviewApi, fetchProduct, fetchCategories } from '../../services/catalog.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { addToCart } from '../../features/cart/store.ts';
+import { BRAND, HOTLINE_HREF, ZALO_HREF } from '../../lib/brand.ts';
 import { PARTNER_MAX_QTY, partnerUnitPrice, usePartnerPrices } from '../../features/pricing/hooks.ts';
 import type { PartnerProductPrice } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -74,6 +75,13 @@ export default function ProductPage({ params }: PageProps) {
   const [imageIndex, setImageIndex] = React.useState(0);
   const [qty, setQty] = React.useState(1);
   const [tab, setTab] = React.useState('desc');
+  // Tên danh mục cho breadcrumb (API danh mục có cache) — chưa tải xong thì tạm dùng slug.
+  const [categoryNames, setCategoryNames] = React.useState<Record<string, string>>({});
+  React.useEffect(() => {
+    fetchCategories()
+      .then((list) => setCategoryNames(Object.fromEntries(list.map((c) => [c.slug, c.name]))))
+      .catch(() => {});
+  }, []);
   const [rating, setRating] = React.useState(5);
   const [reviewText, setReviewText] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
@@ -126,6 +134,8 @@ export default function ProductPage({ params }: PageProps) {
     ? Math.max(1, Math.min(PARTNER_MAX_QTY, stock))
     : Math.max(1, Math.min(isPartner ? PARTNER_MAX_QTY : 99, stock, flashCap));
   const applied = partnerUnitPrice(partnerPrice, qty);
+  // "Giá liên hệ" (giá bán 0): không bán online — trừ đối tác đã có bảng giá riêng cho sản phẩm này.
+  const contact = !!product.contactPrice && !partnerPrice;
   const user = session.user;
 
   const stepQty = (delta: number) => setQty((value) => Math.min(maxQty, Math.max(1, value + delta)));
@@ -162,7 +172,7 @@ export default function ProductPage({ params }: PageProps) {
     <div className="container page">
       <nav className="breadcrumb">
         <a href="/">Trang chủ</a> <span>/</span>{' '}
-        <a href={'/danh-muc/' + product.categorySlug}>{product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
+        <a href={'/danh-muc/' + product.categorySlug}>{categoryNames[product.categorySlug] || product.categorySlug.replace(/-/g, ' ')}</a> <span>/</span>{' '}
         <span>{product.name.slice(0, 48)}</span>
       </nav>
 
@@ -214,13 +224,19 @@ export default function ProductPage({ params }: PageProps) {
           </div>
 
           <div className="pd-price-box">
-            {product.pricePerKg ? (
+            {contact ? (
+              <div className="pd-contact-price">
+                <span className="pd-price-big">Giá liên hệ</span>
+                <span className="tiny muted">{(product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
+              </div>
+            ) : null}
+            {contact ? null : product.pricePerKg ? (
               <div className="pd-kg-row">
                 <span className="pd-price-big">{money(product.pricePerKg)}</span>
                 <span className="pd-price-unit">/kg</span>
               </div>
             ) : null}
-            <div className="row" style={{ gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            {contact ? null : <div className="row" style={{ gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
               <span className={product.pricePerKg ? 'pd-price-bag' : 'pd-price-big'}>
                 {money(price)}
                 {product.pricePerKg ? <small>{' / túi ' + kgLabel(product.weightKg)}</small> : null}
@@ -235,7 +251,7 @@ export default function ProductPage({ params }: PageProps) {
                   {'-' + off + '%'}
                 </span>
               ) : null}
-            </div>
+            </div>}
 
             {data.vouchers && data.vouchers.length ? (
               <div className="pd-voucher-row">
@@ -267,7 +283,7 @@ export default function ProductPage({ params }: PageProps) {
 
           {flash ? <FlashStrip flash={flash} /> : null}
 
-          <div className="pd-row">
+          {contact ? null : <div className="pd-row">
             <span className="tiny muted">{product.weightKg ? 'Số túi' : 'Số lượng'}</span>
             <div className="qty">
               <button type="button" data-qty="-1" aria-label="Giảm" onClick={() => stepQty(-1)}>
@@ -290,9 +306,22 @@ export default function ProductPage({ params }: PageProps) {
               </button>
             </div>
             <span className="tiny muted">{stock > 0 ? 'Còn ' + stock + (product.weightKg ? ' túi' : ' sản phẩm') : 'Tạm hết hàng'}</span>
-          </div>
+          </div>}
 
-          <div className="pd-actions" ref={actionsRef}>
+          {contact ? (
+            <div className="pd-actions" ref={actionsRef}>
+              <a className="btn btn-lg" id="pd-call" href={HOTLINE_HREF}>
+                <Icon name="phone" size={17} />
+                {'Gọi ' + BRAND.hotline}
+              </a>
+              {ZALO_HREF ? (
+                <a className="btn btn-outline btn-lg" id="pd-zalo" href={ZALO_HREF} target="_blank" rel="noopener">
+                  <Icon name="message-circle" size={17} />
+                  Nhắn Zalo báo giá
+                </a>
+              ) : null}
+            </div>
+          ) : <div className="pd-actions" ref={actionsRef}>
             <button className="btn btn-outline btn-lg" type="button" id="pd-add" disabled={stock <= 0} onClick={() => add(false)}>
               <Icon name="shopping-cart" size={17} />
               Thêm vào giỏ
@@ -300,7 +329,7 @@ export default function ProductPage({ params }: PageProps) {
             <button className="btn btn-lg" type="button" id="pd-buy" disabled={stock <= 0} onClick={() => add(true)}>
               Mua ngay
             </button>
-          </div>
+          </div>}
           <a className="pd-rfq" id="pd-rfq" href={'/yeu-cau-bao-gia?sp=' + encodeURIComponent(product.id) + '&sl=' + qty}>
             <Icon name="file-text" size={15} />
             <span>Mua số lượng lớn? <b>Yêu cầu báo giá</b></span>
@@ -309,10 +338,18 @@ export default function ProductPage({ params }: PageProps) {
           <div className={'pd-buybar' + (buyBar ? ' show' : '')} aria-hidden={!buyBar}>
             <img src={product.thumb} alt="" width={44} height={44} />
             <div className="pd-buybar-price">
-              <b>{money(product.pricePerKg || price)}{product.pricePerKg ? <small>/kg</small> : null}</b>
-              <span>{product.pricePerKg ? money(price) + ' · túi ' + kgLabel(product.weightKg) : qty > 1 ? 'SL: ' + qty : product.name}</span>
+              {contact ? (
+                <><b>Giá liên hệ</b><span>{product.name}</span></>
+              ) : (
+                <>
+                  <b>{money(product.pricePerKg || price)}{product.pricePerKg ? <small>/kg</small> : null}</b>
+                  <span>{product.pricePerKg ? money(price) + ' · túi ' + kgLabel(product.weightKg) : qty > 1 ? 'SL: ' + qty : product.name}</span>
+                </>
+              )}
             </div>
-            {stock > 0 ? (
+            {contact ? (
+              <a className="btn pd-buybar-buy" href={HOTLINE_HREF} tabIndex={buyBar ? 0 : -1}>Gọi báo giá</a>
+            ) : stock > 0 ? (
               <>
                 <button className="btn btn-outline pd-buybar-add" type="button" aria-label="Thêm vào giỏ" tabIndex={buyBar ? 0 : -1} onClick={() => add(false)}>
                   <Icon name="shopping-cart" size={19} />

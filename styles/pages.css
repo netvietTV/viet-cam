@@ -162,6 +162,7 @@
 .pd-title { font-size: 21px; line-height: 1.35; }
 .pd-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .pd-price-box { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
+.pd-contact-price { display: grid; gap: 4px; }
 .pd-price-big { font-size: 30px; font-weight: 800; color: var(--sale); letter-spacing: -0.02em; }
 .pd-kg-row { display: flex; align-items: baseline; gap: 4px; }
 .pd-price-unit { font-size: 17px; font-weight: 700; color: var(--sale); }
