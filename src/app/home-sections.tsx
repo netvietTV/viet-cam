@@ -30,9 +30,10 @@ function months(days: number): string {
 
 /* ------------------------------------------------------------------ Sản phẩm */
 
+// Danh mục gạo Việt Cam đóng gói tại Công Thành Út Hạnh (giá liên hệ) — slug giữ nguyên để không hỏng đường dẫn cũ.
 const PARTNER_CAT = 'gao-ut-hanh';
 
-/** Sản phẩm trang chủ: Gạo Việt Cam (lọc theo danh mục) + khối riêng cho gạo Út Hạnh (giá liên hệ). */
+/** Sản phẩm trang chủ: Gạo Việt Cam (lọc theo danh mục) + khối riêng cho dòng gạo túi 5kg hút chân không (giá liên hệ). */
 export function ProductShowcase({ products, categories }: { products: Product[]; categories: Category[] }) {
   const [tab, setTab] = React.useState('');
   const own = products.filter((p) => p.categorySlug !== PARTNER_CAT);
@@ -75,16 +76,16 @@ export function ProductShowcase({ products, categories }: { products: Product[];
       </section>
 
       {partner.length ? (
-        <section className="hm-partner" id="home-ut-hanh">
+        <section className="hm-partner" id="home-gao-viet-cam">
           <div className="hm-partner-intro">
-            <span className="hm-kicker light">Đối tác sản xuất</span>
-            <h2>{partnerCat ? partnerCat.name : 'Gạo Út Hạnh'}</h2>
+            <span className="hm-kicker light">Túi 5kg hút chân không</span>
+            <h2>{partnerCat ? partnerCat.name : 'Gạo Việt Cam'}</h2>
             <p>
-              Gạo do Công ty TNHH MTV Công Thành Út Hạnh sản xuất và đóng gói, Việt Cam phân phối. Mỗi loại một nhãn riêng,
-              túi hút chân không 5kg.
+              Mười loại gạo thương hiệu Việt Cam, mỗi loại một nhãn riêng, túi hút chân không 5kg. Đóng gói tại nhà máy Công ty TNHH
+              MTV Công Thành Út Hạnh.
             </p>
             <ul className="hm-partner-points">
-              <li><Icon name="badge-check" size={16} /> Cơ sở đủ điều kiện ATTP</li>
+              <li><Icon name="badge-check" size={16} /> Đóng gói tại cơ sở đủ điều kiện ATTP</li>
               <li><Icon name="flask-conical" size={16} /> Phiếu kiểm nghiệm Eurofins (ST25)</li>
               <li><Icon name="phone" size={16} /> Giá sỉ, lẻ: gọi hoặc nhắn Zalo để báo giá</li>
             </ul>

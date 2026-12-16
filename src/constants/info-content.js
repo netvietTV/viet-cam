@@ -278,7 +278,7 @@ export const INFO_PAGES = {
       },
       {
         id: 'kiem-nghiem-ut-hanh',
-        title: 'Kết quả kiểm nghiệm gạo Út Hạnh (Eurofins)',
+        title: 'Kết quả kiểm nghiệm gạo ST25 (Eurofins)',
         intro: 'Phiếu kết quả thử nghiệm sơ bộ do Công ty TNHH Eurofins Sắc Ký Hải Đăng (phòng thí nghiệm được công nhận ISO/IEC 17025:2017, VILAS 238) cấp cho Công ty TNHH MTV Công Thành Út Hạnh. Mẫu nhận ngày 02/01/2026, thử nghiệm từ 06/01/2026 đến 15/01/2026; 27 chỉ tiêu gồm dinh dưỡng, kim loại nặng, độc tố nấm mốc, côn trùng, dư lượng thuốc bảo vệ thực vật và cảm quan.',
         docs: [
           {

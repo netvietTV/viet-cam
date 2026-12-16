@@ -414,7 +414,7 @@ export default function ProductPage({ params }: PageProps) {
                 <span className="chip chip-green">Cửa hàng chính thức</span>
               </div>
               <div className="shop-stats">
-                <span>{producer === 'Việt Cam' ? 'Sản xuất & phân phối: Việt Cam' : 'Sản xuất: ' + producer + ' · Phân phối: Việt Cam'}</span>
+                <span>{producer === 'Việt Cam' ? 'Thương hiệu & phân phối: Việt Cam' : 'Thương hiệu: ' + producer + ' · Phân phối: Việt Cam'}</span>
               </div>
             </div>
             <a className="btn btn-ghost btn-sm" href="/tro-giup">

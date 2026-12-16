@@ -20,7 +20,7 @@ interface CatalogBundle {
 }
 
 const HERO_SUB: Record<string, string> = {
-  'gao-ut-hanh': 'Gạo do Công ty TNHH MTV Công Thành Út Hạnh sản xuất và đóng gói, Việt Cam phân phối. Giá sỉ, lẻ: gọi hoặc nhắn Zalo để được báo giá.',
+  'gao-ut-hanh': 'Gạo thương hiệu Việt Cam, túi hút chân không 5kg, đóng gói tại nhà máy Công ty TNHH MTV Công Thành Út Hạnh. Giá sỉ, lẻ: gọi hoặc nhắn Zalo để được báo giá.',
 };
 
 export default function CatalogPage({ params, query }: PageProps) {
