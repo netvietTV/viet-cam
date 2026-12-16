@@ -792,3 +792,13 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
   .fab-tip { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .fab-zalo::before, .fab-call::before, .fab-call svg { animation: none; } }
+
+/* Nút lên đầu trang (trên cùng cụm nút nổi) */
+.fab-top { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; box-shadow: 0 6px 18px rgba(23, 32, 47, .14);
+  opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity .2s, transform .2s, visibility .2s, background .15s, color .15s; }
+.fab-top.show { opacity: 1; visibility: visible; transform: none; }
+.fab-top:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
+.fab-top:focus-visible { outline: 3px solid var(--gold-300); outline-offset: 3px; }
+.fab-top:hover .fab-tip, .fab-top:focus-visible .fab-tip { opacity: 1; transform: translate(0, -50%); }
+@media (max-width: 640px) { .fab-top { width: 40px; height: 40px; } }
+@media print { .fab-top { display: none; } }
