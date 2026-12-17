@@ -659,7 +659,7 @@ async function dealersPage(env, origin, template) {
     title: DEALERS_TITLE + ' | Việt Cam',
     description,
     canonical,
-    image: absolute(origin, '/images/hero-2.jpg'),
+    image: absolute(origin, '/images/dai-ly-he-thong.jpg'),
     extraHead: [
       jsonLd(breadcrumb(origin, crumbs)),
       jsonLd({
@@ -709,7 +709,7 @@ function partnerPage(origin, template) {
     title: PARTNER_TITLE + ' | Việt Cam',
     description: truncate(description, 160),
     canonical,
-    image: absolute(origin, '/images/hero-3.jpg'),
+    image: absolute(origin, '/images/dai-ly-dang-ky.jpg'),
     extraHead: [
       jsonLd(breadcrumb(origin, crumbs)),
       jsonLd({

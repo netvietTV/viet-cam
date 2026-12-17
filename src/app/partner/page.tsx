@@ -289,15 +289,15 @@ export default function PartnerPage(_props: PageProps) {
     setSeo({
       title: 'Đăng ký đại lý, nhà phân phối gạo Việt Cam | Việt Cam',
       description: 'Đăng ký trở thành khách mua sỉ, đại lý hoặc nhà phân phối gạo Việt Cam (ST25, Nàng Hoa 9, Tím Than). Gửi hồ sơ trực tuyến, Việt Cam liên hệ trao đổi chính sách hợp tác.',
-      image: '/images/hero-3.jpg',
+      image: '/images/dai-ly-dang-ky.jpg',
       path: PATH,
     });
   }, []);
 
   return (
     <div className="ip pa-page">
-      <header className="ip-hero ip-hero-dai-ly">
-        <img className="ip-hero-img" src="/images/hero-3.jpg" alt="Hợp tác phân phối gạo Việt Cam" width={1920} height={1080} fetchPriority="high" />
+      <header className="ip-hero ip-hero-dai-ly dl-art dl-art-pallet">
+        <img className="ip-hero-img" src="/images/dai-ly-dang-ky.jpg" alt="Hợp tác phân phối gạo Việt Cam" width={2400} height={760} fetchPriority="high" />
         <div className="ip-hero-shade" />
         <div className="container ip-hero-inner">
           <nav className="ip-crumbs" aria-label="Breadcrumb">

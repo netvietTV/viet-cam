@@ -122,7 +122,7 @@ export default function DealersPage(_props: PageProps) {
     setSeo({
       title: 'Hệ thống đại lý gạo Việt Cam — tìm đại lý gần bạn | Việt Cam',
       description: 'Danh sách đại lý gạo Việt Cam: địa chỉ, số điện thoại, giờ mở cửa và chỉ đường. Mua gạo ST25, Nàng Hoa 9, Tím Than chính hãng gần bạn.',
-      image: '/images/hero-2.jpg',
+      image: '/images/dai-ly-he-thong.jpg',
       path: '/dai-ly',
     });
   }, []);
@@ -145,8 +145,8 @@ export default function DealersPage(_props: PageProps) {
 
   return (
     <div className="ip dl-page">
-      <header className="ip-hero ip-hero-dai-ly">
-        <img className="ip-hero-img" src="/images/hero-2.jpg" alt="Gạo Việt Cam tại hệ thống đại lý" width={1920} height={1080} fetchPriority="high" />
+      <header className="ip-hero ip-hero-dai-ly dl-art dl-art-shelf">
+        <img className="ip-hero-img" src="/images/dai-ly-he-thong.jpg" alt="Gạo Việt Cam tại hệ thống đại lý" width={2400} height={760} fetchPriority="high" />
         <div className="ip-hero-shade" />
         <div className="container ip-hero-inner">
           <nav className="ip-crumbs" aria-label="Breadcrumb">
