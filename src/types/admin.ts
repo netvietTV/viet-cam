@@ -706,6 +706,7 @@ export interface PublicPolicyResponse {
 
 export interface MyPolicy {
   code: string;
+  hasCertificate?: boolean;
   programName: string;
   source: 'order' | 'packaging';
   status: string;

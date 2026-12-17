@@ -201,6 +201,28 @@ export async function cccdHash(digits) {
 }
 
 /** 012345678901 → 0123****8901 (hiện cho khách xem lại, không lộ đủ số). */
+/** Chương trình có quyền lợi Bảo hiểm Bảo Minh (giấy chứng nhận theo mẫu Bảo Minh Bến Nghé). */
+export function isBaoMinhProgram(benefitsRaw) {
+  return parseBenefits(benefitsRaw).some((b) => /b[ảa]o\s*minh/i.test(b.title + ' ' + b.note));
+}
+
+/** Suất có Giấy chứng nhận khi: đã/đang có hiệu lực, đã khai CCCD người được bảo hiểm, thuộc chương trình Bảo Minh. */
+export function hasCertificate(row, status) {
+  return (status === 'activated' || status === 'expired') && !!row.beneficiary_id && isBaoMinhProgram(row.program_benefits);
+}
+
+/**
+ * Giới tính và năm sinh suy ra từ số CCCD 12 số (Thông tư 59/2021/TT-BCA): chữ số thứ 4 là mã thế kỷ + giới tính
+ * (chẵn = Nam, lẻ = Nữ; 0–1 thế kỷ 20, 2–3 thế kỷ 21, …), chữ số 5–6 là hai số cuối năm sinh.
+ */
+export function cccdInfo(value) {
+  const v = String(value || '');
+  if (!/^\d{12}$/.test(v)) return { gender: '', birthYear: 0 };
+  const code = Number(v[3]);
+  const century = [1900, 1900, 2000, 2000, 2100, 2100, 2200, 2200, 1800, 1800][code];
+  return { gender: code % 2 === 0 ? 'Nam' : 'Nữ', birthYear: century + Number(v.slice(4, 6)) };
+}
+
 export function maskCccd(value) {
   const v = String(value || '');
   return v.length >= 8 ? v.slice(0, 4) + '****' + v.slice(-4) : v ? '****' : '';
@@ -279,7 +301,7 @@ function offerFromBags(program, bags) {
 
 export async function orderPolicies(env, orderCode) {
   const { results } = await env.DB.prepare(
-    `SELECT i.*, p.name AS program_name FROM insurance_policies i
+    `SELECT i.*, p.name AS program_name, p.benefits AS program_benefits FROM insurance_policies i
      LEFT JOIN insurance_programs p ON p.id = i.program_id
      WHERE i.order_code = ? ORDER BY i.seq ASC`,
   ).bind(orderCode).all();
@@ -296,6 +318,7 @@ export async function orderPolicies(env, orderCode) {
       beneficiaryName: row.beneficiary_name || '',
       beneficiaryId: maskCccd(row.beneficiary_id),
       needsInfo: status === 'activated' && !row.beneficiary_id,
+      hasCertificate: hasCertificate(row, status),
       activatedAt: Number(row.activated_at || 0),
       expiresAt: Number(row.expires_at || 0),
     };

@@ -3,6 +3,7 @@
 // Nội dung: src/constants/info-content.js (dùng chung với server/seo.js để Google đọc được ngay).
 
 import { Icon } from '../../components/icon.tsx';
+import { InsuranceTerms } from './insurance-terms.tsx';
 import { RiceIcon } from '../../components/rice-icons.tsx';
 import {
   ABOUT_PRODUCTS,
@@ -349,48 +350,6 @@ function About({ page }: { page: AnyPage }) {
   );
 }
 
-function Insurance({ page }: { page: AnyPage }) {
-  return (
-    <>
-      <section className="ip-plans-wrap">
-        <p className="ip-plan-note">{page.planNote}</p>
-        <div className="ip-plans">
-          {page.plans.map((plan: AnyPage, i: number) => (
-            <React.Fragment key={plan.name}>
-              {i > 0 ? <span className="ip-or">hoặc</span> : null}
-              <div className="ip-plan">
-                <RiceIcon name="shield" size={48} />
-                <span className="ip-plan-name">{plan.name}</span>
-                <strong>{plan.amount}</strong>
-                <small>{plan.note}</small>
-              </div>
-            </React.Fragment>
-          ))}
-        </div>
-        <div className="ip-center">
-          <a className="btn" href="/bao-hiem"><Icon name="scan-qr-code" size={16} /> Xem poster & mã QR chương trình</a>
-        </div>
-      </section>
-      <section>
-        <h2 className="ip-h2">Cách nhận quyền lợi</h2>
-        <Steps steps={page.steps} />
-      </section>
-      <section className="ip-cards-2">
-        {page.sections.map((s: AnyPage) => (
-          <div key={s.h} className="ip-card">
-            <h2>{s.h}</h2>
-            <p>{s.p}</p>
-          </div>
-        ))}
-      </section>
-      <section className="ip-card ip-notes">
-        <h2>Lưu ý</h2>
-        <ul>{page.notes.map((n: string) => <li key={n}><Icon name="check" size={15} /> {n}</li>)}</ul>
-      </section>
-    </>
-  );
-}
-
 function Faq({ page }: { page: AnyPage }) {
   const [query, setQuery] = React.useState('');
   const q = query.trim().toLowerCase();
@@ -710,7 +669,7 @@ function Certificates({ page }: { page: AnyPage }) {
 
 const LAYOUTS: Record<string, (props: { page: AnyPage }) => any> = {
   've-chung-toi': About,
-  'chuong-trinh-bao-hiem': Insurance,
+  'chuong-trinh-bao-hiem': InsuranceTerms,
   'tro-giup': Faq,
   'van-chuyen': Shipping,
   'doi-tra': Returns,

@@ -210,6 +210,10 @@ export function InsuranceSection() {
                 <div className="acc-row-end">
                   {p.status === 'issued' ? (
                     <a className="btn btn-sm" href="/kich-hoat">Kích hoạt</a>
+                  ) : p.hasCertificate ? (
+                    <a className="btn btn-sm btn-ghost" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>
+                      <Icon name="file-badge" size={15} /> Giấy chứng nhận
+                    </a>
                   ) : (
                     <span>{p.source === 'packaging' ? 'Từ mã trên bao bì' : 'Từ đơn hàng'}</span>
                   )}

@@ -139,6 +139,7 @@ function robots(origin) {
       'Disallow: /bao-gia',
       'Disallow: /don-hang',
       'Disallow: /kich-hoat',
+      'Disallow: /bao-hiem/giay-chung-nhan/',
       'Disallow: /tim-kiem',
       '',
       'Sitemap: ' + origin + '/sitemap.xml',

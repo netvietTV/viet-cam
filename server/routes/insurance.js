@@ -5,11 +5,12 @@ import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
-  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer,
+  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate, cccdInfo,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
 
-const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit
+const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit,
+  p.benefits AS program_benefits
   FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id`;
 
 // Khách có thể nhập token trong QR hoặc mã suất in trên túi — tra cùng một câu SQL
@@ -128,10 +129,24 @@ async function programBags(env, minBagKg) {
      WHERE active = 1 AND weight_kg > 0 AND weight_kg >= ? AND thumb IS NOT NULL AND thumb <> ''
      ORDER BY weight_kg ASC, sold DESC LIMIT 60`,
   ).bind(Number(minBagKg) || 0).all();
-  // Tối đa 3 túi đủ điều kiện (nhẹ trước, bán chạy trước) — kể cả cùng khối lượng.
-  return (results || []).slice(0, 3).map((row) => ({
-    kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id,
-  }));
+  // Tối đa 3 túi: trước hết mỗi cỡ túi một túi bán chạy nhất, sau đó thêm túi bán chạy của loại gạo khác
+  // (không lặp cùng một loại gạo); hiển thị nhẹ trước — túi lớn nhất nằm cuối, to nhất.
+  const rows = results || [];
+  const lineOf = (row) => String(row.name || '').replace(/\s*[—–-]\s*túi.*$/i, '').trim().toLowerCase();
+  const picked = [];
+  const used = new Set();
+  const take = (row) => { picked.push(row); used.add(lineOf(row)); };
+  for (const kg of [...new Set(rows.map((r) => Number(r.weight_kg)))]) {
+    const best = rows.filter((r) => Number(r.weight_kg) === kg && !used.has(lineOf(r)))[0];
+    if (best && picked.length < 3) take(best);
+  }
+  for (const row of rows) {
+    if (picked.length >= 3) break;
+    if (!picked.includes(row) && !used.has(lineOf(row))) take(row);
+  }
+  return picked
+    .sort((a, b) => Number(a.weight_kg) - Number(b.weight_kg))
+    .map((row) => ({ kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id }));
 }
 
 /** POST /insurance/offer { items: [{ id, qty }] } — số suất bảo hiểm giỏ hàng sẽ được tặng (trang thanh toán). */
@@ -155,7 +170,10 @@ function vnDate(seconds) {
 }
 
 function mineView(row) {
+  const now = Math.floor(Date.now() / 1000);
+  const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
   return {
+    hasCertificate: hasCertificate(row, status),
     code: row.code,
     programName: row.program_name || '',
     source: row.source || 'order',
@@ -318,6 +336,55 @@ async function declare(request, env, code) {
   return json({ ok: true, policy: mineView(updated) });
 }
 
+/**
+ * Giấy chứng nhận bảo hiểm (mẫu Bảo Minh Bến Nghé, Việt Cam là Bên mua bảo hiểm) của một suất.
+ * Có số CCCD đầy đủ nên chỉ trả cho chủ suất (người kích hoạt hoặc chủ đơn hàng); người khác → 404.
+ */
+async function certificate(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-cert:' + user.id, 30, 60))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi một phút', 429);
+  }
+  const row = await env.DB.prepare(
+    `SELECT i.*, p.name AS program_name, p.benefits AS program_benefits, o.user_id AS order_user
+     FROM insurance_policies i
+     LEFT JOIN insurance_programs p ON p.id = i.program_id
+     LEFT JOIN orders o ON o.id = i.order_id
+     WHERE i.code = ?`,
+  ).bind(cleanText(code, 40).toUpperCase()).first();
+  if (!row || (row.order_user !== user.id && row.user_id !== user.id)) return bad('Không tìm thấy suất bảo hiểm này', 404);
+  const now = Math.floor(Date.now() / 1000);
+  const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
+  if (!hasCertificate(row, status)) {
+    if (status === 'activated' && !row.beneficiary_id) {
+      return bad('Suất này chưa khai báo người được bảo hiểm. Vui lòng bổ sung CCCD trước khi xem giấy chứng nhận.', 409);
+    }
+    return bad('Suất bảo hiểm này chưa có giấy chứng nhận', 409);
+  }
+  const info = cccdInfo(row.beneficiary_id);
+  return json({
+    certificate: {
+      code: row.code,
+      status,
+      programName: row.program_name || '',
+      insured: {
+        name: row.beneficiary_name || '',
+        dob: row.beneficiary_dob || '',
+        birthYear: info.birthYear,
+        idNumber: row.beneficiary_id,
+        gender: info.gender,
+        relation: row.beneficiary_relation === 'relative' ? 'relative' : 'self',
+        phone: row.customer_phone || '',
+        email: row.customer_email || '',
+      },
+      startAt: Number(row.activated_at || 0),
+      endAt: Number(row.expires_at || 0),
+      issuedAt: Number(row.consent_at || row.activated_at || 0),
+    },
+  }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
 /** Suất bảo hiểm khách đã kích hoạt bằng tài khoản của mình. */
 async function mine(request, env) {
   const { user, response } = await requireUser(request, env);
@@ -346,6 +413,9 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {
     return declare(request, env, segments[2]);
+  }
+  if (segments[1] === 'policies' && segments[2] && segments[3] === 'certificate' && request.method === 'GET') {
+    return certificate(request, env, segments[2]);
   }
 
   return null;

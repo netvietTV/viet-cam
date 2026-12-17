@@ -299,6 +299,9 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
               </div>
               <div className="od-ins-right">
                 {p.needsInfo && !external ? <span className="chip chip-amber">Cần bổ sung CCCD</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
+                {p.hasCertificate ? (
+                  <a className="btn btn-ghost btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>Giấy chứng nhận</a>
+                ) : null}
                 {p.needsInfo && !external && open !== p.code ? (
                   <button className="btn btn-ghost btn-sm" type="button" data-declare={p.seq} onClick={() => setOpen(p.code)}>Khai thông tin</button>
                 ) : null}

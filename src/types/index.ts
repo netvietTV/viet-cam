@@ -370,6 +370,8 @@ export interface OrderPolicy {
   beneficiaryName: string;
   beneficiaryId: string;
   needsInfo: boolean;
+  /** Có Giấy chứng nhận bảo hiểm (Bảo Minh) — xem tại /bao-hiem/giay-chung-nhan/:code. */
+  hasCertificate?: boolean;
   activatedAt: number;
   expiresAt: number;
 }

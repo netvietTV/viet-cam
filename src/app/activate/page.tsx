@@ -181,9 +181,14 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
               {done.expiresAt ? 'Hiệu lực đến ' + formatDate(done.expiresAt) + '.' : ''}
             </p>
             <p className="tiny muted">{'Mã suất: ' + done.code + '. Thông tin được gửi tới đơn vị bảo hiểm để cấp quyền lợi.'}</p>
-            <button className="btn btn-ghost btn-sm" type="button" style={{ marginTop: 8 }} onClick={() => { setDone(null); pickRelation('relative'); setConsent(false); }}>
-              Kích hoạt cho người thân khác
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {done.hasCertificate ? (
+                <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ka-cert">Xem giấy chứng nhận</a>
+              ) : null}
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setDone(null); pickRelation('relative'); setConsent(false); }}>
+                Kích hoạt cho người thân khác
+              </button>
+            </div>
           </div>
         </section>
       ) : (
