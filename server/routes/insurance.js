@@ -127,17 +127,28 @@ async function programBags(env, minBagKg) {
   const { results } = await env.DB.prepare(
     `SELECT id, name, weight_kg, thumb FROM products
      WHERE active = 1 AND weight_kg > 0 AND weight_kg >= ? AND thumb IS NOT NULL AND thumb <> ''
-     ORDER BY weight_kg DESC, sold DESC LIMIT 60`,
+     ORDER BY weight_kg DESC, sold DESC, id ASC LIMIT 60`,
   ).bind(Number(minBagKg) || 0).all();
   // Tối đa 3 túi cùng cỡ lớn nhất đang bán (chủ dự án yêu cầu 17/12/2026: cả 3 đều là túi 5kg),
-  // mỗi túi một loại gạo khác nhau, ưu tiên bán chạy; thiếu loại thì mới lấy cỡ nhỏ hơn.
+  // mỗi GIỐNG gạo một túi (ST25 Đăk Lắk / Lúa Tôm / Việt Cam tính là một giống), ưu tiên bán chạy.
+  // Thứ tự ưu tiên giống do chủ dự án chọn: ST25, Tấm thơm, Jasmine; thiếu thì lấy giống khác.
   const rows = results || [];
-  const lineOf = (row) => String(row.name || '').replace(/\s*[—–-]\s*túi.*$/i, '').trim().toLowerCase();
+  const GIONG = ['st25', 'st24', 'tấm', 'jasmine', 'japonica', 'kdm', 'đài thơm', 'nàng hoa', 'tím than', '5451', 'nếp'];
+  const UU_TIEN = ['st25', 'tấm', 'jasmine'];
+  const varietyOf = (row) => {
+    const name = String(row.name || '').toLowerCase();
+    return GIONG.find((g) => name.includes(g)) || name.replace(/\s*[—–-]\s*túi.*$/i, '').trim();
+  };
   const picked = [];
   const used = new Set();
+  const take = (row) => { picked.push(row); used.add(varietyOf(row)); };
+  for (const g of UU_TIEN) {
+    const best = rows.find((r) => varietyOf(r) === g);
+    if (best && picked.length < 3) take(best);
+  }
   for (const row of rows) {
     if (picked.length >= 3) break;
-    if (!used.has(lineOf(row))) { picked.push(row); used.add(lineOf(row)); }
+    if (!used.has(varietyOf(row))) take(row);
   }
   return picked
     .map((row) => ({ kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id }));
