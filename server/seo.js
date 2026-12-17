@@ -749,7 +749,7 @@ function quoteRequestPage(origin, template) {
     title: QUOTE_TITLE + ' | Việt Cam',
     description: truncate(description, 160),
     canonical,
-    image: absolute(origin, '/images/hero-2.jpg'),
+    image: absolute(origin, '/images/banner-bao-gia.jpg'),
     extraHead: [
       jsonLd(breadcrumb(origin, crumbs)),
       jsonLd({
@@ -790,7 +790,7 @@ function creditPage(origin, template) {
     title: CREDIT_TITLE + ' | Việt Cam',
     description: truncate(description, 160),
     canonical,
-    image: absolute(origin, '/images/hero-1.jpg'),
+    image: absolute(origin, '/images/banner-cong-no.jpg'),
     extraHead: [
       jsonLd(breadcrumb(origin, crumbs)),
       jsonLd({

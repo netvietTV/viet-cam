@@ -7,6 +7,7 @@
 
 import { DatePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
+import { CreditInsuranceBand } from '../../components/credit-insurance.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useStore } from '../../hooks/use-store.ts';
@@ -303,7 +304,7 @@ function RequestView({ query }: { query: Record<string, string> }) {
     setSeo({
       title: 'Yêu cầu báo giá gạo số lượng lớn | Việt Cam',
       description: 'Gửi yêu cầu báo giá gạo Việt Cam số lượng lớn cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp. Nhận báo giá trực tuyến, xác nhận và đặt hàng ngay trong tài khoản.',
-      image: '/images/hero-2.jpg',
+      image: '/images/banner-bao-gia.jpg',
       path: PATH,
     });
   }, []);
@@ -311,8 +312,8 @@ function RequestView({ query }: { query: Record<string, string> }) {
 
   return (
     <div className="ip pa-page">
-      <header className="ip-hero ip-hero-dai-ly">
-        <img className="ip-hero-img" src="/images/hero-2.jpg" alt="Gạo Việt Cam số lượng lớn" width={1920} height={1080} fetchPriority="high" />
+      <header className="ip-hero ip-hero-dai-ly dl-art dl-art-quote">
+        <img className="ip-hero-img" src="/images/banner-bao-gia.jpg" alt="Minh hoạ báo giá gạo Việt Cam cho khách sỉ" width={2400} height={760} fetchPriority="high" />
         <div className="ip-hero-shade" />
         <div className="container ip-hero-inner">
           <nav className="ip-crumbs" aria-label="Breadcrumb">
@@ -329,6 +330,7 @@ function RequestView({ query }: { query: Record<string, string> }) {
       </header>
 
       <div className="container pa-body">
+        <CreditInsuranceBand id="qt-insurance" />
         <section aria-labelledby="qt-steps-h">
           <h2 id="qt-steps-h" className="pa-h2">Quy trình nhận báo giá</h2>
           <ol className="pa-steps">
@@ -392,6 +394,7 @@ function ListView() {
         <h1>Báo giá của tôi</h1>
         <a className="btn" href={PATH}><Icon name="plus" size={15} /> Yêu cầu báo giá mới</a>
       </div>
+      <CreditInsuranceBand id="qt-list-insurance" />
       {!session.loaded ? <LoadingRow text="Đang tải…" />
         : !session.user ? <LoginGate next="/bao-gia" title="Đăng nhập để xem báo giá" text="Báo giá được lưu trong tài khoản Việt Cam của bạn." />
           : error ? <p className="field-error">{error}</p>

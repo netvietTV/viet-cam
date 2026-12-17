@@ -25,10 +25,22 @@ import {
   CREDIT_STATUSES, CREDIT_STATUS_LABELS, MAX_LIMIT_VND, MAX_TERM_DAYS, OPEN_CREDIT, PAYMENT_METHOD_LABELS, creditAccount, filesFor,
   formatApplication, formatPayment, formatProfile, formatReceivable, nowSec, streamFile,
 } from '../../lib/credit.js';
+import {
+  creditInsuranceEligible, loadCreditInsurance, normalizeCreditInsurance, publicCreditInsurance, validateCreditInsurance,
+} from '../../lib/credit-insurance.js';
 
 const whoOf = (guard) => (guard && guard.user ? guard.user.email : 'owner');
 const MANUAL_STATUSES = ['pending', 'reviewing', 'needs_info'];
 const openIn = OPEN_CREDIT.map(() => '?').join(',');
+
+/** Nhãn quyền lợi bảo hiểm trên hồ sơ: đủ điều kiện khi hạn mức ĐÃ DUYỆT đạt ngưỡng; trước khi duyệt chỉ báo "đề nghị đạt ngưỡng". */
+function withInsurance(app, config) {
+  app.insurance = {
+    eligible: app.approvedLimit !== null && creditInsuranceEligible(config, app.approvedLimit),
+    requestedEligible: creditInsuranceEligible(config, app.requestedLimit),
+  };
+  return app;
+}
 
 async function list(env, url) {
   const { page, pageSize, offset } = paging(url, 20);
@@ -43,10 +55,11 @@ async function list(env, url) {
     for (let i = 0; i < 6; i += 1) binds.push('%' + q + '%');
   }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
-  const [rows, totalRow, countRows] = await Promise.all([
+  const [rows, totalRow, countRows, insurance] = await Promise.all([
     env.DB.prepare(`SELECT * FROM credit_applications WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...binds, pageSize, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM credit_applications WHERE ${where}`).bind(...binds).first(),
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM credit_applications GROUP BY status').all(),
+    loadCreditInsurance(env),
   ]);
   const items = rows.results || [];
   const grouped = await filesFor(env, items.map((r) => r.id));
@@ -54,7 +67,7 @@ async function list(env, url) {
   for (const r of countRows.results || []) counts[r.status] = Number(r.n);
   const total = Number((totalRow && totalRow.n) || 0);
   return json({
-    applications: items.map((r) => formatApplication(r, grouped[r.id] || [], { internal: true })),
+    applications: items.map((r) => withInsurance(formatApplication(r, grouped[r.id] || [], { internal: true }), insurance)),
     counts,
     statuses: CREDIT_STATUSES.map((key) => ({ key, label: CREDIT_STATUS_LABELS[key] })),
     total,
@@ -66,19 +79,23 @@ async function list(env, url) {
 async function detail(env, id) {
   const row = await env.DB.prepare('SELECT * FROM credit_applications WHERE id = ?').bind(id).first();
   if (!row) return bad('Không tìm thấy hồ sơ', 404);
-  const [grouped, account, access, profile, stats, others] = await Promise.all([
+  const [grouped, account, access, profile, stats, others, insurance] = await Promise.all([
     filesFor(env, [row.id]),
     env.DB.prepare('SELECT id, email, name, status FROM app_users WHERE id = ?').bind(row.user_id).first(),
     loadAccess(env, row.user_id),
     env.DB.prepare('SELECT * FROM credit_profiles WHERE user_id = ?').bind(row.user_id).first(),
     env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS spend FROM orders WHERE user_id = ? AND status <> 'cancelled'").bind(row.user_id).first(),
     env.DB.prepare('SELECT id, code, status, requested_limit, approved_limit, created_at FROM credit_applications WHERE user_id = ? AND id <> ? ORDER BY created_at DESC LIMIT 10').bind(row.user_id, row.id).all(),
+    loadCreditInsurance(env),
   ]);
+  const formattedProfile = formatProfile(profile);
+  if (formattedProfile) formattedProfile.insuranceEligible = creditInsuranceEligible(insurance, formattedProfile.creditLimit);
   return json({
-    application: formatApplication(row, grouped[row.id] || [], { internal: true }),
+    application: withInsurance(formatApplication(row, grouped[row.id] || [], { internal: true }), insurance),
+    insuranceProgram: publicCreditInsurance(insurance),
     account: account ? { id: account.id, email: account.email, name: account.name || '', status: account.status } : null,
     partnerRoles: partnerRolesOf(access.roleKeys).map((key) => ({ key, label: TYPE_LABELS[key] })),
-    profile: formatProfile(profile),
+    profile: formattedProfile,
     accountStats: { orders: Number((stats && stats.n) || 0), spend: Number((stats && stats.spend) || 0) },
     otherApplications: (others.results || []).map((o) => ({
       id: o.id, code: o.code, status: o.status, statusLabel: CREDIT_STATUS_LABELS[o.status],
@@ -180,6 +197,7 @@ async function profiles(env, url) {
   const binds = [];
   let where = '1 = 1';
   if (q) { where = '(u.email LIKE ? OR u.name LIKE ? OR a.business_name LIKE ? OR a.tax_code LIKE ?)'; binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%'); }
+  const insurance = await loadCreditInsurance(env);
   const { results } = await env.DB.prepare(
     `SELECT p.*, u.email, u.name, a.code AS app_code, a.business_name, a.tax_code
      FROM credit_profiles p JOIN app_users u ON u.id = p.user_id LEFT JOIN credit_applications a ON a.id = p.application_id
@@ -189,6 +207,7 @@ async function profiles(env, url) {
     profiles: (results || []).map((r) => ({
       userId: r.user_id, email: r.email, name: r.name || '', applicationCode: r.app_code || '', businessName: r.business_name || '',
       taxCode: r.tax_code || '', ...formatProfile(r), updatedBy: r.updated_by || '',
+      insuranceEligible: creditInsuranceEligible(insurance, Number(r.credit_limit)),
     })),
   }, 200, { 'Cache-Control': 'private, no-store' });
 }
@@ -440,8 +459,44 @@ async function reconcile(request, env, userId, guard) {
   return accountDetail(env, userId);
 }
 
+
+/** Cấu hình quyền lợi bảo hiểm theo hạn mức (app_settings 'credit_insurance'). */
+async function getInsuranceSettings(env) {
+  const [config, row] = await Promise.all([
+    loadCreditInsurance(env),
+    env.DB.prepare("SELECT value, updated_at, updated_by FROM app_settings WHERE key = 'credit_insurance'").first().catch(() => null),
+  ]);
+  let raw = null;
+  try { raw = row && row.value ? JSON.parse(row.value) : null; } catch (_) { raw = null; }
+  // enabled lấy từ dữ liệu gốc để admin thấy đúng công tắc (config.enabled còn phụ thuộc dữ liệu đủ).
+  return json({
+    settings: { ...config, enabled: !!(raw && raw.enabled) },
+    updatedAt: row ? Number(row.updated_at || 0) : 0,
+    updatedBy: row ? row.updated_by || '' : '',
+  }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+async function putInsuranceSettings(request, env, guard) {
+  const body = await readBody(request);
+  if (!body) return bad('Dữ liệu không hợp lệ');
+  const error = validateCreditInsurance(body);
+  if (error) return bad(error, 422);
+  const config = normalizeCreditInsurance({ ...body, enabled: !!body.enabled });
+  const who = (guard && guard.user && guard.user.email) || 'owner';
+  await env.DB.prepare(
+    `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('credit_insurance', ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+  ).bind(JSON.stringify({ ...config, enabled: !!body.enabled }), nowSec(), who).run();
+  return json({ ok: true, settings: { ...config, enabled: !!body.enabled } });
+}
+
 export async function handle(request, env, segments, url, guard) {
   const [head, rawId, action, fileId] = segments;
+  if (head === 'credit-insurance-settings' && !rawId) {
+    if (request.method === 'GET') return getInsuranceSettings(env);
+    if (request.method === 'PUT') return putInsuranceSettings(request, env, guard);
+    return null;
+  }
   const id = cleanText(rawId, 80);
   if (head === 'credit-applications') {
     if (!id && request.method === 'GET') return list(env, url);

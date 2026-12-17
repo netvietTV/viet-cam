@@ -4,6 +4,7 @@
 // Lần tải đầu server dựng sẵn HTML cho Google (server/seo.js · creditPage).
 
 import { Icon } from '../../components/icon.tsx';
+import { CreditInsuranceHint, CreditInsuranceShowcase, shortVnd, useCreditInsurance } from '../../components/credit-insurance.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -73,6 +74,7 @@ function ProfileCard({ profile, ledger }: { profile: CreditProfile; ledger: Cred
         {ledger ? <div><span>Đang sử dụng</span><b id="cr-used">{money(ledger.used)}</b></div> : null}
         {ledger ? <div><span>Hạn mức còn lại</span><b id="cr-available">{money(ledger.available)}</b></div> : null}
       </div>
+      {profile.insuranceEligible ? <ProfileInsurance /> : null}
       {!active && profile.statusNote ? <p className="cr-warn">{'Lý do tạm ngưng: ' + profile.statusNote}</p> : null}
       {ledger && ledger.overdueCount > 0 ? (
         <p className="cr-warn" id="cr-overdue" role="alert">
@@ -86,6 +88,21 @@ function ProfileCard({ profile, ledger }: { profile: CreditProfile; ledger: Cred
         </p>
       ) : null}
       {ledger ? <LedgerList ledger={ledger} /> : null}
+    </div>
+  );
+}
+
+/** Hạn mức đã duyệt đạt ngưỡng → khách được hưởng quyền lợi bảo hiểm (Việt Cam làm thủ tục). */
+function ProfileInsurance() {
+  const ins = useCreditInsurance();
+  if (!ins) return null;
+  return (
+    <div className="cri-owned" id="cr-profile-insurance">
+      <Icon name="shield-check" size={22} />
+      <div>
+        <b>{'Bạn được hưởng quyền lợi ' + (ins.programName || 'bảo hiểm') + ' · ' + (ins.insurer || '') + ' lên đến ' + shortVnd(ins.topAmount)}</b>
+        <small>Việt Cam sẽ liên hệ hướng dẫn thủ tục và cấp giấy chứng nhận cho bạn.</small>
+      </div>
     </div>
   );
 }
@@ -328,6 +345,7 @@ function ApplicationForm({ initial, initialFiles, resubmitId, onDone }: {
           <div className="field">
             <label htmlFor="cr-limit">Hạn mức công nợ mong muốn (₫) *</label>
             <input className="input" id="cr-limit" inputMode="numeric" required {...field('requestedLimit', true)} />
+            <CreditInsuranceHint limit={Number(digits(form.requestedLimit)) || 0} />
           </div>
           <div className="field">
             <label htmlFor="cr-term">Thời hạn thanh toán mong muốn (ngày) *</label>
@@ -444,15 +462,15 @@ export default function CreditPage(_props: PageProps) {
     setSeo({
       title: 'Đăng ký mua hàng công nợ | Việt Cam',
       description: 'Đăng ký mua gạo Việt Cam theo hình thức công nợ dành cho khách sỉ, đại lý, nhà phân phối và doanh nghiệp. Gửi hồ sơ trực tuyến, theo dõi kết quả xét duyệt trong tài khoản.',
-      image: '/images/hero-1.jpg',
+      image: '/images/banner-cong-no.jpg',
       path: PATH,
     });
   }, []);
 
   return (
     <div className="ip pa-page">
-      <header className="ip-hero ip-hero-dai-ly">
-        <img className="ip-hero-img" src="/images/hero-1.jpg" alt="Mua gạo Việt Cam theo hình thức công nợ" width={1920} height={1080} fetchPriority="high" />
+      <header className="ip-hero ip-hero-dai-ly dl-art dl-art-credit">
+        <img className="ip-hero-img" src="/images/banner-cong-no.jpg" alt="Mua gạo Việt Cam theo hình thức công nợ" width={2400} height={760} fetchPriority="high" />
         <div className="ip-hero-shade" />
         <div className="container ip-hero-inner">
           <nav className="ip-crumbs" aria-label="Breadcrumb">
@@ -471,6 +489,8 @@ export default function CreditPage(_props: PageProps) {
       </header>
 
       <div className="container pa-body">
+        <CreditInsuranceShowcase />
+
         <section aria-labelledby="cr-aud-h">
           <h2 id="cr-aud-h" className="pa-h2">Đối tượng đăng ký</h2>
           <div className="pa-type-grid cr-aud-grid">

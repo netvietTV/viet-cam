@@ -54,6 +54,36 @@ export interface CreditProfile {
   approvedBy: string;
   approvedAt: number;
   updatedAt: number;
+  /** Hạn mức đã duyệt đạt ngưỡng quyền lợi bảo hiểm (server tính). */
+  insuranceEligible?: boolean;
+}
+
+/** Quyền lợi bảo hiểm theo hạn mức công nợ (Admin → Công nợ → Quyền lợi bảo hiểm). */
+export interface CreditInsuranceBenefit {
+  code: string;
+  title: string;
+  amount: number;
+}
+
+export interface CreditInsurance {
+  minLimit: number;
+  insurer: string;
+  programName: string;
+  benefits: CreditInsuranceBenefit[];
+  topAmount: number;
+  note: string;
+}
+
+let insuranceCache: Promise<CreditInsurance | null> | null = null;
+
+/** Đọc 1 lần mỗi lượt tải trang (null = chương trình đang tắt hoặc lỗi mạng). */
+export function fetchCreditInsurance(): Promise<CreditInsurance | null> {
+  if (!insuranceCache) {
+    insuranceCache = get<{ insurance: CreditInsurance | null }>('/credit-insurance')
+      .then((data) => (data && data.insurance) || null)
+      .catch(() => { insuranceCache = null; return null; });
+  }
+  return insuranceCache;
 }
 
 export interface ReceivablePaymentView {
@@ -109,6 +139,7 @@ export interface MyCredit {
   applications: CreditApplication[];
   profile: CreditProfile | null;
   ledger: CreditLedger | null;
+  insurance?: CreditInsurance | null;
 }
 
 export interface CreditForm {

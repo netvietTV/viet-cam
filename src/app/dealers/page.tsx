@@ -3,6 +3,7 @@
 // Lần tải đầu server đã dựng sẵn HTML + dữ liệu có cấu trúc cho Google (server/seo.js · dealersPage).
 
 import { Icon } from '../../components/icon.tsx';
+import { CreditInsuranceBand } from '../../components/credit-insurance.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -163,6 +164,7 @@ export default function DealersPage(_props: PageProps) {
       </header>
 
       <div className="container ip-body">
+        <CreditInsuranceBand id="dl-insurance" />
         <section aria-labelledby="dl-list-h">
           <div className="dl-toolbar">
             <h2 id="dl-list-h" className="ip-h2" style={{ margin: 0 }}>

@@ -79,7 +79,7 @@ try {
   await call('tài khoản khách đăng nhập khu quản trị → 403', 'POST', '/auth/login', { email, password: 'smokepass123', audience: 'admin' }, { expect: [403], auth: false });
   await call('token mua hàng không vào được API quản trị → 401', 'GET', '/admin/overview', undefined, { expect: [401] });
   // GĐ11 — quét toàn bộ API quản trị: chưa đăng nhập → 401; token khách → 401 (không phải phiên quản trị).
-  const ADMIN_HEADS = ['agents', 'audit', 'bank-accounts', 'bank-transactions', 'banners', 'campaigns', 'content', 'credit-accounts',
+  const ADMIN_HEADS = ['agents', 'audit', 'bank-accounts', 'bank-transactions', 'banners', 'campaigns', 'content', 'credit-accounts', 'credit-insurance-settings',
     'credit-applications', 'credit-profiles', 'customer-prices', 'customers', 'export', 'flash-sales', 'inventory', 'orders', 'overview',
     'partner-applications', 'policies', 'post-categories', 'posts', 'premiums', 'price-lists', 'products', 'programs', 'receivables',
     'reconciliations', 'reports', 'roles', 'shipments', 'staff', 'upload', 'users', 'vouchers'];
@@ -114,6 +114,18 @@ try {
   const login = await call('login khu quản trị', 'POST', '/auth/login', { email, password: 'smokepass123', audience: 'admin' });
   token = login.accessToken || token;
   await call('login sai mật khẩu → 401', 'POST', '/auth/login', { email, password: 'wrong' }, { expect: [401], auth: false });
+
+  // ---------- quyền lợi bảo hiểm theo hạn mức công nợ (app_settings 'credit_insurance') ----------
+  {
+    const pub = await call('BH công nợ: API công khai', 'GET', '/credit-insurance', undefined, { auth: false });
+    check('BH công nợ: có ngưỡng và quyền lợi', pub && pub.insurance && pub.insurance.minLimit > 0 && pub.insurance.benefits.length > 0 && pub.insurance.topAmount > 0, JSON.stringify(pub).slice(0, 200));
+    const cur = await call('BH công nợ: admin đọc cấu hình', 'GET', '/admin/credit-insurance-settings');
+    await call('BH công nợ: ngưỡng 0 → 422', 'PUT', '/admin/credit-insurance-settings', { ...cur.settings, minLimit: 0 }, { expect: [422] });
+    await call('BH công nợ: thiếu quyền lợi → 422', 'PUT', '/admin/credit-insurance-settings', { ...cur.settings, benefits: [] }, { expect: [422] });
+    await call('BH công nợ: lưu lại cấu hình cũ', 'PUT', '/admin/credit-insurance-settings', cur.settings);
+    const after = await call('BH công nợ: đọc lại', 'GET', '/admin/credit-insurance-settings');
+    check('BH công nợ: lưu không đổi dữ liệu', JSON.stringify(after.settings) === JSON.stringify(cur.settings), JSON.stringify(after.settings).slice(0, 200));
+  }
 
   // ---------- admin: sản phẩm ----------
   const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
@@ -902,6 +914,8 @@ try {
   token = retUser.accessToken;
   const afterApprove = await call('khách xem chính sách công nợ', 'GET', '/credit-applications/mine');
   check('khách thấy hạn mức 50tr, 15 ngày, đang áp dụng', afterApprove.profile && afterApprove.profile.creditLimit === 50000000 && afterApprove.profile.termDays === 15 && afterApprove.profile.status === 'active');
+  // Ngưỡng quyền lợi bảo hiểm tính theo hạn mức ĐÃ DUYỆT: 50tr < ngưỡng cấu hình → không có quyền lợi.
+  check('BH công nợ: hạn mức duyệt dưới ngưỡng → không có quyền lợi', afterApprove.profile && afterApprove.profile.insuranceEligible === (afterApprove.insurance ? 50000000 >= afterApprove.insurance.minLimit : false), JSON.stringify(afterApprove.profile));
 
   const ca2 = await call('hồ sơ công nợ thứ 2 (sau khi hồ sơ 1 đã đóng)', 'POST', '/credit-applications', { ...creditBody, fileIds: [] }, { expect: [201] });
   await call('khách rút hồ sơ 2', 'POST', '/credit-applications/' + ca2.application.id + '/cancel', {});

@@ -1,6 +1,7 @@
 import { fetchNavInfo } from '../services/catalog.ts';
 import type { NavInfo } from '../services/catalog.ts';
 import { Icon } from './icon.tsx';
+import { shortVnd, useCreditInsurance } from './credit-insurance.tsx';
 import { useStore } from '../hooks/use-store.ts';
 import { useLoad } from '../hooks/use-load.ts';
 import { getSession, logout, subscribeSession } from '../features/auth/store.ts';
@@ -302,6 +303,10 @@ function PartnerMenu({ path, active }: { path: string; active: boolean }) {
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
+  // Quyền lợi bảo hiểm theo hạn mức công nợ: chỉ tải khi mở menu lần đầu.
+  const [seen, setSeen] = React.useState(false);
+  React.useEffect(() => { if (open) setSeen(true); }, [open]);
+  const insurance = useCreditInsurance(seen);
   const items = PARTNER_MENU.filter((item) => !item.auth || session.user);
   const clean = path.replace(/\/+$/, '') || '/';
   return (
@@ -325,7 +330,12 @@ function PartnerMenu({ path, active }: { path: string; active: boolean }) {
             <Icon name={item.icon} size={16} />
             <span>
               <b>{item.label}</b>
-              <small>{item.hint}</small>
+              {item.href === '/dang-ky-cong-no' && insurance ? (
+                <small className="catnav-ins">
+                  <em><Icon name="shield-check" size={12} /> {'Bảo hiểm đến ' + shortVnd(insurance.topAmount)}</em>
+                  {'Hạn mức duyệt từ ' + shortVnd(insurance.minLimit)}
+                </small>
+              ) : <small>{item.hint}</small>}
             </span>
           </a>
         ))}

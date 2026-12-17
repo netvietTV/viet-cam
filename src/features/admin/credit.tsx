@@ -8,15 +8,16 @@ import { PageError } from '../../components/page-error.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { toast } from '../../features/toast/store.ts';
-import { errorMessage, get, patch, post } from '../../lib/api.ts';
+import { errorMessage, get, patch, post, put } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { canWrite } from '../../admin/perms.ts';
 import { downloadPrivateFile, fileSizeText } from '../../services/credit.ts';
-import type { CreditApplication, CreditProfile } from '../../services/credit.ts';
+import type { CreditApplication, CreditInsurance, CreditInsuranceBenefit, CreditProfile } from '../../services/credit.ts';
+import { shortVnd } from '../../components/credit-insurance.tsx';
 import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog, promptDialog } from './ui.tsx';
 
-type AdminCredit = CreditApplication & { adminNote: string; reviewedBy: string; approvedBy: string };
+type AdminCredit = CreditApplication & { adminNote: string; reviewedBy: string; approvedBy: string; insurance?: { eligible: boolean; requestedEligible: boolean } };
 interface ListResponse {
   applications: AdminCredit[];
   counts: Record<string, number>;
@@ -30,6 +31,7 @@ interface DetailResponse {
   account: { id: string; email: string; name: string; status: string } | null;
   partnerRoles: { key: string; label: string }[];
   profile: CreditProfile | null;
+  insuranceProgram?: CreditInsurance | null;
   accountStats: { orders: number; spend: number };
   otherApplications: { id: string; code: string; status: string; statusLabel: string; requestedLimit: number; approvedLimit: number | null; createdAt: number }[];
 }
@@ -46,6 +48,14 @@ const qs = (params: Record<string, string | number>) => {
 };
 const digits = (s: string) => s.replace(/[^\d]/g, '');
 const groupDigits = (s: string) => (digits(s) ? Number(digits(s)).toLocaleString('vi-VN') : '');
+
+/** Nhãn quyền lợi bảo hiểm: đủ điều kiện (hạn mức đã duyệt đạt ngưỡng) hoặc mới chỉ đề nghị đạt ngưỡng. */
+function InsuranceChip({ ins }: { ins?: { eligible: boolean; requestedEligible: boolean } }) {
+  if (!ins) return null;
+  if (ins.eligible) return <span className="cn-ins on" title="Hạn mức đã duyệt đạt ngưỡng quyền lợi bảo hiểm"><Icon name="shield-check" size={12} /> Có quyền lợi BH</span>;
+  if (ins.requestedEligible) return <span className="cn-ins" title="Mức đề nghị đạt ngưỡng — quyền lợi chỉ áp dụng khi hạn mức được duyệt đạt ngưỡng"><Icon name="shield" size={12} /> Đề nghị đạt ngưỡng BH</span>;
+  return null;
+}
 
 function Row({ label, children }: { label: string; children: any }) {
   return (
@@ -157,6 +167,14 @@ function CreditDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               {data.account ? <>{data.account.name} · {data.account.email}{data.account.status !== 'active' ? <> <Chip tone="red">Đã khoá</Chip></> : null}</> : ''}
             </Row>
             <Row label="Đề nghị"><b>{money(a.requestedLimit)}</b>{' · thanh toán trong ' + a.requestedTermDays + ' ngày'}</Row>
+            {data && data.insuranceProgram ? (
+              <Row label="Quyền lợi bảo hiểm">
+                <InsuranceChip ins={a.insurance} />
+                <div className="tiny muted">
+                  {'Ngưỡng: hạn mức được duyệt từ ' + money(data.insuranceProgram.minLimit) + ' → ' + (data.insuranceProgram.programName || 'bảo hiểm') + ' ' + data.insuranceProgram.insurer + ', lên đến ' + shortVnd(data.insuranceProgram.topAmount) + '.'}
+                </div>
+              </Row>
+            ) : null}
             {a.status === 'approved' && a.approvedLimit ? (
               <Row label="Đã phê duyệt"><b>{money(a.approvedLimit)}</b>{' · ' + a.approvedTermDays + ' ngày · ' + formatDate(a.approvedAt, true) + (a.approvedBy ? ' · ' + a.approvedBy : '')}</Row>
             ) : null}
@@ -288,7 +306,7 @@ function ProfilesTab() {
                 <tr key={p.userId}>
                   <td><b>{p.businessName || p.name}</b><div className="tiny muted">{p.email}{p.taxCode ? ' · MST ' + p.taxCode : ''}</div></td>
                   <td className="tiny">{p.applicationCode}</td>
-                  <td><b>{money(p.creditLimit)}</b></td>
+                  <td><b>{money(p.creditLimit)}</b>{p.insuranceEligible ? <div><InsuranceChip ins={{ eligible: true, requestedEligible: true }} /></div> : null}</td>
                   <td className="tiny">{p.termDays + ' ngày'}</td>
                   <td className="tiny muted">{formatDate(p.approvedAt) + (p.approvedBy ? ' · ' + p.approvedBy : '')}</td>
                   <td>
@@ -383,7 +401,7 @@ function ApplicationsTab() {
                   <td><button type="button" className="cust-name" onClick={(e: any) => { e.stopPropagation(); setOpenId(a.id); }}>{a.code}</button></td>
                   <td><b>{a.businessName}</b><div className="tiny muted">{'MST ' + a.taxCode}</div></td>
                   <td className="tiny">{a.contactName}<div className="muted">{a.phone}</div></td>
-                  <td className="tiny"><b>{money(a.requestedLimit)}</b><div className="muted">{a.requestedTermDays + ' ngày'}</div></td>
+                  <td className="tiny"><b>{money(a.requestedLimit)}</b><div className="muted">{a.requestedTermDays + ' ngày'}</div><InsuranceChip ins={a.insurance} /></td>
                   <td className="tiny">{a.files.length ? a.files.length + ' tệp' : '—'}</td>
                   <td className="tiny muted">{formatDate(a.submittedAt, true)}</td>
                   <td>
@@ -717,8 +735,114 @@ function ReceivablesTab() {
   );
 }
 
+interface InsuranceSettings extends CreditInsurance { enabled: boolean }
+
+/** Cấu hình quyền lợi bảo hiểm theo hạn mức công nợ (app_settings 'credit_insurance'). */
+function InsuranceTab() {
+  const { data, error, loading, reload } = useLoad<{ settings: InsuranceSettings; updatedAt: number; updatedBy: string }>(() => get('/admin/credit-insurance-settings'), []);
+  const editable = canWrite('cong-no');
+  const [form, setForm] = React.useState<any>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [formError, setFormError] = React.useState('');
+  React.useEffect(() => {
+    if (!data) return;
+    const s = data.settings;
+    setForm({
+      enabled: s.enabled, insurer: s.insurer, programName: s.programName, note: s.note,
+      minLimit: groupDigits(String(s.minLimit || '')),
+      benefits: (s.benefits.length ? s.benefits : [{ code: 'A', title: '', amount: 0 }]).map((b: CreditInsuranceBenefit) => ({ code: b.code, title: b.title, amount: groupDigits(String(b.amount || '')) })),
+    });
+  }, [data]);
+
+  if (loading && !data) return <LoadingRow text="Đang tải…" />;
+  if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
+  if (!form) return null;
+
+  const setBenefit = (i: number, patchValue: Record<string, string>) =>
+    setForm((f: any) => ({ ...f, benefits: f.benefits.map((b: any, k: number) => (k === i ? { ...b, ...patchValue } : b)) }));
+  const save = async () => {
+    setFormError('');
+    setSaving(true);
+    try {
+      await put('/admin/credit-insurance-settings', {
+        enabled: form.enabled, insurer: form.insurer.trim(), programName: form.programName.trim(), note: form.note.trim(),
+        minLimit: Number(digits(form.minLimit)),
+        benefits: form.benefits.map((b: any) => ({ code: b.code.trim(), title: b.title.trim(), amount: Number(digits(b.amount)) })),
+      });
+      toast('Đã lưu quyền lợi bảo hiểm', 'ok');
+      reload();
+    } catch (saveError) {
+      setFormError(errorMessage(saveError));
+    }
+    setSaving(false);
+  };
+  const top = form.benefits.reduce((m: number, b: any) => Math.max(m, Number(digits(b.amount)) || 0), 0);
+
+  return (
+    <section className="adm-panel cn-ins-panel" id="cn-insurance">
+      <div className="cn-ins-intro">
+        <Icon name="shield-check" size={22} />
+        <div>
+          <b>Khách có hạn mức công nợ <u>được duyệt</u> từ ngưỡng dưới đây được hưởng quyền lợi bảo hiểm.</b>
+          <p className="tiny muted">Hiển thị ở trang Đăng ký công nợ, Đại lý, Đăng ký đại lý, Báo giá và menu Đại lý. Hồ sơ đạt ngưỡng có nhãn “Có quyền lợi BH”. Website chưa tự cấp giấy chứng nhận cho quyền lợi này.</p>
+        </div>
+      </div>
+      <fieldset disabled={!editable} className="cn-ins-form">
+        <label className="cn-ins-switch">
+          <input type="checkbox" id="cn-ins-on" checked={form.enabled} onChange={(e: any) => setForm({ ...form, enabled: e.target.checked })} />
+          <span>Đang áp dụng chương trình</span>
+        </label>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="cn-ins-min">Ngưỡng hạn mức được duyệt (₫)</label>
+            <input className="input" id="cn-ins-min" inputMode="numeric" value={form.minLimit} onChange={(e: any) => setForm({ ...form, minLimit: groupDigits(e.target.value) })} />
+          </div>
+          <div className="field">
+            <label htmlFor="cn-ins-insurer">Đơn vị bảo hiểm</label>
+            <input className="input" id="cn-ins-insurer" maxLength={80} value={form.insurer} onChange={(e: any) => setForm({ ...form, insurer: e.target.value })} />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="cn-ins-name">Tên gói bảo hiểm</label>
+          <input className="input" id="cn-ins-name" maxLength={120} value={form.programName} onChange={(e: any) => setForm({ ...form, programName: e.target.value })} />
+        </div>
+        <div className="cn-ins-benefits">
+          <div className="cn-ins-bh"><span>Mã</span><span>Quyền lợi</span><span>Mức tối đa (₫)</span><span /></div>
+          {form.benefits.map((b: any, i: number) => (
+            <div className="cn-ins-b" key={i}>
+              <input className="input" aria-label="Mã quyền lợi" maxLength={4} value={b.code} onChange={(e: any) => setBenefit(i, { code: e.target.value })} />
+              <input className="input" aria-label="Nội dung quyền lợi" maxLength={160} value={b.title} onChange={(e: any) => setBenefit(i, { title: e.target.value })} />
+              <input className="input" aria-label="Mức tối đa" inputMode="numeric" value={b.amount} onChange={(e: any) => setBenefit(i, { amount: groupDigits(e.target.value) })} />
+              <button type="button" className="btn btn-ghost btn-sm" aria-label="Xoá quyền lợi" disabled={form.benefits.length < 2}
+                onClick={() => setForm({ ...form, benefits: form.benefits.filter((_: any, k: number) => k !== i) })}><Icon name="trash-2" size={14} /></button>
+            </div>
+          ))}
+          {form.benefits.length < 6 ? (
+            <button type="button" className="btn btn-ghost btn-sm" id="cn-ins-add"
+              onClick={() => setForm({ ...form, benefits: [...form.benefits, { code: String.fromCharCode(65 + form.benefits.length), title: '', amount: '' }] })}>
+              <Icon name="plus" size={14} /> Thêm quyền lợi
+            </button>
+          ) : null}
+        </div>
+        <div className="field">
+          <label htmlFor="cn-ins-note">Ghi chú hiển thị cho khách</label>
+          <textarea className="input" id="cn-ins-note" rows={2} maxLength={600} value={form.note} onChange={(e: any) => setForm({ ...form, note: e.target.value })} />
+        </div>
+      </fieldset>
+      <div className="cn-ins-foot">
+        <span className="tiny muted">
+          {'Khách sẽ thấy: “Hạn mức từ ' + shortVnd(Number(digits(form.minLimit)) || 0) + ' — bảo hiểm lên đến ' + shortVnd(top) + '”'}
+          {data.updatedAt ? ' · Cập nhật ' + formatDate(data.updatedAt, true) + (data.updatedBy ? ' bởi ' + data.updatedBy : '') : ''}
+        </span>
+        {editable ? <button type="button" className="btn" id="cn-ins-save" disabled={saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu quyền lợi'}</button> : null}
+      </div>
+      {formError ? <div className="form-error">{formError}</div> : null}
+    </section>
+  );
+}
+
 export function CreditModule() {
-  const [tab, setTab] = React.useState<'apps' | 'profiles' | 'receivables'>('apps');
+  const [tab, setTab] = React.useState<'apps' | 'profiles' | 'receivables' | 'insurance'>('apps');
   return (
     <>
       <ModuleHead title="Công nợ" sub="Hồ sơ đăng ký mua hàng công nợ, chính sách đã cấp và công nợ phải thu. Hạn mức, thời hạn do người duyệt nhập tay; công nợ ghi nhận khi Việt Cam xác nhận đơn, khoản thu do kế toán ghi nhận.">
@@ -726,9 +850,10 @@ export function CreditModule() {
           <button type="button" id="cn-tab-apps" className={tab === 'apps' ? 'active' : ''} onClick={() => setTab('apps')}>Hồ sơ đăng ký</button>
           <button type="button" id="cn-tab-profiles" className={tab === 'profiles' ? 'active' : ''} onClick={() => setTab('profiles')}>Chính sách đã cấp</button>
           <button type="button" id="cn-tab-receivables" className={tab === 'receivables' ? 'active' : ''} onClick={() => setTab('receivables')}>Công nợ phải thu</button>
+          <button type="button" id="cn-tab-insurance" className={tab === 'insurance' ? 'active' : ''} onClick={() => setTab('insurance')}>Quyền lợi bảo hiểm</button>
         </div>
       </ModuleHead>
-      {tab === 'apps' ? <ApplicationsTab /> : tab === 'profiles' ? <ProfilesTab /> : <ReceivablesTab />}
+      {tab === 'apps' ? <ApplicationsTab /> : tab === 'profiles' ? <ProfilesTab /> : tab === 'receivables' ? <ReceivablesTab /> : <InsuranceTab />}
     </>
   );
 }

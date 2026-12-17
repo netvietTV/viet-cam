@@ -1,4 +1,5 @@
 // Đăng ký mua hàng công nợ (GĐ5) — phía khách. Phải đăng nhập; hồ sơ gắn với tài khoản.
+//   GET    /api/credit-insurance                    quyền lợi bảo hiểm theo hạn mức (công khai; null khi tắt)
 //   GET    /api/credit-applications/mine            hồ sơ của tôi + chính sách công nợ đã duyệt (nếu có)
 //   POST   /api/credit-applications                 gửi hồ sơ (kèm fileIds đã tải lên)
 //   PUT    /api/credit-applications/:id             bổ sung thông tin khi Việt Cam yêu cầu (needs_info → pending)
@@ -19,6 +20,7 @@ import {
   CHUNK_BYTES, FILE_TYPES, MAX_FILES, MAX_FILE_BYTES, OPEN_CREDIT, creditAccount, creditCode, filesFor, formatApplication, formatFile,
   formatProfile, formatReceivable, nowSec, parseCreditForm, safeFileName, sniffType, streamFile,
 } from '../lib/credit.js';
+import { creditInsuranceEligible, loadCreditInsurance, publicCreditInsurance } from '../lib/credit-insurance.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
@@ -52,10 +54,11 @@ async function ledgerFor(env, userId, now) {
 
 async function mine(env, user) {
   const now = nowSec();
-  const [apps, profile, account] = await Promise.all([
+  const [apps, profile, account, insurance] = await Promise.all([
     env.DB.prepare('SELECT * FROM credit_applications WHERE user_id = ? ORDER BY created_at DESC LIMIT 10').bind(user.id).all(),
     env.DB.prepare('SELECT * FROM credit_profiles WHERE user_id = ?').bind(user.id).first(),
     creditAccount(env, user.id, now),
+    loadCreditInsurance(env),
   ]);
   const rows = apps.results || [];
   const grouped = await filesFor(env, rows.map((r) => r.id));
@@ -64,10 +67,14 @@ async function mine(env, user) {
     const { profile: _p, ...summary } = account;
     ledger = { ...summary, ...(await ledgerFor(env, user.id, now)) };
   }
+  const formattedProfile = formatProfile(profile);
+  // Quyền lợi bảo hiểm tính theo hạn mức ĐÃ DUYỆT (không theo mức khách đề nghị).
+  if (formattedProfile) formattedProfile.insuranceEligible = creditInsuranceEligible(insurance, formattedProfile.creditLimit);
   return json({
     applications: rows.map((r) => formatApplication(r, grouped[r.id] || [])),
-    profile: formatProfile(profile),
+    profile: formattedProfile,
     ledger,
+    insurance: publicCreditInsurance(insurance),
   }, 200, NO_STORE);
 }
 
@@ -291,6 +298,9 @@ async function removeFile(env, user, id) {
 
 export async function handle(request, env, segments) {
   const [head, id, sub, index] = segments;
+  if (head === 'credit-insurance' && !id && request.method === 'GET') {
+    return json({ insurance: publicCreditInsurance(await loadCreditInsurance(env)) }, 200, { 'Cache-Control': 'public, max-age=300' });
+  }
   if (head !== 'credit-applications' && head !== 'credit-files') return null;
   const { user, response } = await requireUser(request, env);
   if (!user) return response;

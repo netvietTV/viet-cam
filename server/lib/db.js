@@ -1075,6 +1075,16 @@ const EXTRA_MIGRATIONS = [
         EXTRACT(EPOCH FROM NOW())::INTEGER, 'migration')
       ON CONFLICT (key) DO NOTHING;`,
   },
+  {
+    id: 71,
+    // v71 — Khoá 'credit_insurance': quyền lợi bảo hiểm Bảo Minh cho khách có hạn mức công nợ ĐƯỢC DUYỆT từ ngưỡng
+    //  (chủ dự án chốt 17/12/2026: ngưỡng 200.000.000₫; gói "Bảo hiểm Chăm sóc sức khỏe" A 500tr / B 1 tỷ / C 300tr).
+    //  Chỉnh trong Admin → Công nợ → Quyền lợi bảo hiểm.
+    sql: `INSERT INTO app_settings (key, value, updated_at, updated_by)
+      VALUES ('credit_insurance', '{"enabled":true,"minLimit":200000000,"insurer":"Bảo Minh","programName":"Bảo hiểm Chăm sóc sức khỏe","benefits":[{"code":"A","title":"Tử vong do ốm đau, bệnh tật, thai sản","amount":500000000},{"code":"B","title":"Tử vong, thương tật thân thể do tai nạn","amount":1000000000},{"code":"C","title":"Nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản","amount":300000000}],"note":"Áp dụng khi hạn mức công nợ được Việt Cam phê duyệt đạt mức tối thiểu. Quyền lợi theo quy tắc, điều kiện của Bảo Minh; Việt Cam liên hệ hướng dẫn thủ tục sau khi duyệt."}',
+        EXTRACT(EPOCH FROM NOW())::INTEGER, 'migration')
+      ON CONFLICT (key) DO NOTHING;`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

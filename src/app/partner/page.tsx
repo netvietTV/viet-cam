@@ -5,6 +5,7 @@
 // Lần tải đầu server dựng sẵn HTML cho Google (server/seo.js · partnerPage).
 
 import { Icon } from '../../components/icon.tsx';
+import { CreditInsuranceBand } from '../../components/credit-insurance.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -316,6 +317,7 @@ export default function PartnerPage(_props: PageProps) {
       </header>
 
       <div className="container pa-body">
+        <CreditInsuranceBand id="pa-insurance" />
         <section aria-labelledby="pa-types-h">
           <h2 id="pa-types-h" className="pa-h2">Ba hình thức hợp tác</h2>
           <div className="pa-type-grid">

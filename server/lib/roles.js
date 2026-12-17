@@ -133,6 +133,8 @@ export function modulesForEndpoint(rest, method) {
     case 'credit-profiles':
     // Công nợ phải thu (GĐ6): sổ công nợ, ghi nhận khoản thu, đối chiếu.
     case 'credit-accounts':
+    // Quyền lợi bảo hiểm theo hạn mức công nợ (cấu hình).
+    case 'credit-insurance-settings':
     case 'receivables': return ['cong-no'];
     // Cài đặt → Thanh toán: tài khoản ngân hàng nhận tiền + giao dịch SePay (đổi tài khoản: thêm kiểm tra vai trò trong route).
     case 'bank-accounts':
