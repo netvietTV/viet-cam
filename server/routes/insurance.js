@@ -127,25 +127,19 @@ async function programBags(env, minBagKg) {
   const { results } = await env.DB.prepare(
     `SELECT id, name, weight_kg, thumb FROM products
      WHERE active = 1 AND weight_kg > 0 AND weight_kg >= ? AND thumb IS NOT NULL AND thumb <> ''
-     ORDER BY weight_kg ASC, sold DESC LIMIT 60`,
+     ORDER BY weight_kg DESC, sold DESC LIMIT 60`,
   ).bind(Number(minBagKg) || 0).all();
-  // Tối đa 3 túi: trước hết mỗi cỡ túi một túi bán chạy nhất, sau đó thêm túi bán chạy của loại gạo khác
-  // (không lặp cùng một loại gạo); hiển thị nhẹ trước — túi lớn nhất nằm cuối, to nhất.
+  // Tối đa 3 túi cùng cỡ lớn nhất đang bán (chủ dự án yêu cầu 17/12/2026: cả 3 đều là túi 5kg),
+  // mỗi túi một loại gạo khác nhau, ưu tiên bán chạy; thiếu loại thì mới lấy cỡ nhỏ hơn.
   const rows = results || [];
   const lineOf = (row) => String(row.name || '').replace(/\s*[—–-]\s*túi.*$/i, '').trim().toLowerCase();
   const picked = [];
   const used = new Set();
-  const take = (row) => { picked.push(row); used.add(lineOf(row)); };
-  for (const kg of [...new Set(rows.map((r) => Number(r.weight_kg)))]) {
-    const best = rows.filter((r) => Number(r.weight_kg) === kg && !used.has(lineOf(r)))[0];
-    if (best && picked.length < 3) take(best);
-  }
   for (const row of rows) {
     if (picked.length >= 3) break;
-    if (!picked.includes(row) && !used.has(lineOf(row))) take(row);
+    if (!used.has(lineOf(row))) { picked.push(row); used.add(lineOf(row)); }
   }
   return picked
-    .sort((a, b) => Number(a.weight_kg) - Number(b.weight_kg))
     .map((row) => ({ kg: Number(row.weight_kg), name: row.name, image: row.thumb, href: '/san-pham/' + row.id }));
 }
 
