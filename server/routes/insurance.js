@@ -162,11 +162,16 @@ async function cartOffer(request, env) {
   return json({ offer });
 }
 
-async function publicProgram(env) {
+/** Chương trình đang chạy (kèm ảnh túi) cho trang /bao-hiem — dùng chung cho API và bản dựng sẵn SEO. */
+export async function loadPublicProgram(env) {
   const program = await activeProgram(env);
-  if (!program) return json({ program: null });
+  if (!program) return null;
   const bags = await programBags(env, program.min_bag_kg).catch(() => []);
-  return json({ program: { ...programView(program), bags } });
+  return { ...programView(program), bags };
+}
+
+async function publicProgram(env) {
+  return json({ program: await loadPublicProgram(env) });
 }
 
 function vnDate(seconds) {

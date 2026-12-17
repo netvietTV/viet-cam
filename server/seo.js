@@ -14,13 +14,14 @@ import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
 import { PRODUCTS_WITH_FLASH } from './lib/flash.js';
 import { listPublicDealers } from './routes/dealers.js';
+import { loadPublicProgram } from './routes/insurance.js';
 import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from './routes/posts.js';
 import { BRAND_SEO } from './lib/brand-seo.js';
 import { loadShipping, shippingRates } from './lib/shipping.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/,
+const HTML_ROUTES = [/^\/bao-hiem\/?$/, /^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/,
   // Trang thông tin ở URL gọn (/gioi-thieu, /lien-he…); /trang/<tên> cũ được chuyển hướng 301.
   ...Object.values(INFO_PATHS).map((p) => new RegExp('^' + p + '/?$'))];
 
@@ -580,7 +581,8 @@ export async function handleSeo(request, env, url) {
     let response = null;
     let m;
     const infoKey = infoSlugOf(path);
-    if (path === '/dai-ly') response = await dealersPage(env, origin, template);
+    if (path === '/bao-hiem') response = await insurancePosterPage(env, origin, template);
+    else if (path === '/dai-ly') response = await dealersPage(env, origin, template);
     else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
     else if (path === '/yeu-cau-bao-gia') response = quoteRequestPage(origin, template);
     else if (path === '/dang-ky-cong-no') response = creditPage(origin, template);
@@ -803,6 +805,57 @@ function creditPage(origin, template) {
     ].join('\n  '),
     body,
   }), 200, 600);
+}
+
+// ------------------------------------------------------------------ poster chương trình /bao-hiem
+// Nội dung đọc từ chương trình đang chạy (cùng nguồn với poster React), không ghi cứng quyền lợi.
+function insuranceDuration(days) {
+  if (days >= 28 && days <= 31) return '01 tháng';
+  if (days > 0 && days % 30 === 0) return String(days / 30).padStart(2, '0') + ' tháng';
+  return days + ' ngày';
+}
+
+async function insurancePosterPage(env, origin, template) {
+  const program = await loadPublicProgram(env);
+  const canonical = origin + '/bao-hiem';
+  const esc = escapeHtml;
+  const title = 'Mua gạo Việt Cam tặng bảo hiểm';
+  if (!program) {
+    return htmlResponse(render(template, {
+      title: title + ' | Việt Cam',
+      description: 'Chương trình mua gạo Việt Cam tặng bảo hiểm hiện đang tạm dừng. Vui lòng quay lại sau.',
+      canonical,
+      body: '<h1>' + esc(title) + '</h1><p>Chương trình hiện đang tạm dừng. Xem <a href="/the-le-bao-hiem">thể lệ chương trình</a>.</p>',
+    }), 200, 300);
+  }
+  const vnd = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN');
+  const sizes = [...new Set((program.bags || []).map((b) => b.kg))];
+  const bagText = sizes.length ? sizes.map((kg) => kg + 'kg').join(', ') : 'từ ' + program.minBagKg + 'kg';
+  const duration = program.durationDays ? insuranceDuration(program.durationDays) : '';
+  const description = truncate('Mua 01 túi gạo Việt Cam ' + bagText + ' nhận quyền lợi bảo hiểm' + (duration ? ' trong ' + duration : '') + '. '
+    + program.benefits.map((b) => (b.note || b.title) + ' lên đến ' + vnd(b.amount) + ' đồng').join('; ') + '. Kích hoạt trực tuyến bằng CCCD.', 160);
+  const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: title, path: '/bao-hiem' }];
+  const body =
+    crumbsHtml(crumbs) +
+    '<h1>' + esc(title) + '</h1>' +
+    '<p>' + esc(program.name) + '</p>' +
+    '<section><h2>Quyền lợi bảo hiểm</h2><ul>' + program.benefits.map((b) =>
+      '<li><strong>' + esc(b.title) + '</strong>' + (b.note ? ' – ' + esc(b.note) : '') + ': lên đến ' + vnd(b.amount) + ' đồng</li>').join('') + '</ul></section>' +
+    (program.qualityItems.length ? '<section><h2>' + esc(program.qualityTitle || 'Bảo hiểm chất lượng gạo') + '</h2><ul>'
+      + program.qualityItems.map((i) => '<li>' + esc(i) + '</li>').join('') + '</ul></section>' : '') +
+    ((program.bags || []).length ? '<section><h2>Sản phẩm áp dụng</h2><ul>' + program.bags.map((b) =>
+      '<li><a href="' + esc(b.href) + '">' + esc(b.name) + ' – túi ' + esc(String(b.kg)) + 'kg</a></li>').join('') + '</ul></section>' : '') +
+    (program.terms ? '<section><h2>Điều kiện chương trình</h2><p>' + esc(program.terms) + '</p></section>' : '') +
+    '<p><a href="/kich-hoat">Kích hoạt bảo hiểm</a> · <a href="/the-le-bao-hiem">Xem thể lệ đầy đủ</a> · Hotline ' + esc(BRAND_DATA.hotline) + '</p>';
+  const firstImage = (program.bags || [])[0];
+  return htmlResponse(render(template, {
+    title: title + ' | Việt Cam',
+    description,
+    canonical,
+    image: absolute(origin, firstImage ? firstImage.image : '/images/logo.png'),
+    extraHead: jsonLd(breadcrumb(origin, crumbs)),
+    body,
+  }), 200, 300);
 }
 
 /** Xuất cho test: dựng trang từ template tuỳ ý. */

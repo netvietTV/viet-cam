@@ -29,6 +29,10 @@
       "destination": "/api"
     },
     {
+      "source": "/bao-hiem",
+      "destination": "/api"
+    },
+    {
       "source": "/dai-ly",
       "destination": "/api"
     },
