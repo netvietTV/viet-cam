@@ -1,4 +1,5 @@
 import { Icon } from '../../components/icon.tsx';
+import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { CheckoutSteps, MobileTotalBar } from '../../components/checkout-steps.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { addToCart, clearCart, getCart, getCartMaxQty, removeItem, restoreItem, setQty, subscribeCart } from '../../features/cart/store.ts';
@@ -75,6 +76,7 @@ export default function CartPage() {
   const lineOf = (id: string) => (quote ? quote.lines.find((l) => l.id === id) : undefined);
   const [removed, setRemoved] = React.useState<{ item: CartItem; index: number } | null>(null);
   const [catalog, setCatalog] = React.useState<Product[]>([]);
+  const [askClear, setAskClear] = React.useState(false);
 
   React.useEffect(() => {
     fetchProducts({ page: 1, pageSize: 12, sort: 'popular' })
@@ -187,15 +189,20 @@ export default function CartPage() {
 
             <div className="cl-actions">
               <a href="/danh-muc/all"><Icon name="arrow-left" size={15} /> Tiếp tục mua sắm</a>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('Xoá toàn bộ sản phẩm trong giỏ hàng?')) clearCart();
-                }}
-              >
+              <button type="button" id="cart-clear" onClick={() => setAskClear(true)}>
                 Xoá tất cả
               </button>
             </div>
+            <ConfirmDialog
+              open={askClear}
+              danger
+              title="Xoá toàn bộ giỏ hàng?"
+              message={'Tất cả ' + count + ' sản phẩm sẽ bị xoá khỏi giỏ hàng.'}
+              confirmText="Xoá tất cả"
+              cancelText="Giữ lại"
+              onCancel={() => setAskClear(false)}
+              onConfirm={() => { setAskClear(false); clearCart(); }}
+            />
 
             {suggestions.length ? (
               <div className="cs-block">
