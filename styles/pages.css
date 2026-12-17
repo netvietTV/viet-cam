@@ -1545,7 +1545,6 @@ button.cr-file-name:hover { text-decoration: underline; }
   .bp-shield b { font-size: 10px; }
   .bp-title { padding-right: 92px; }
   .bp-intro { grid-template-columns: 1fr; }
-  .bp-photo img { max-height: 220px; }
   .bp-quality li { font-size: 13px; }
   .bp-cards.n2, .bp-cards.n3 { grid-template-columns: 1fr; }
   .bp-panel-title { white-space: normal; text-align: center; width: max-content; max-width: 92%; }
@@ -1602,10 +1601,10 @@ button.cr-file-name:hover { text-decoration: underline; }
 .bp-photos::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: 14px; height: 20px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.45), rgba(0,0,0,0)); }
 .bp-photo { position: relative; z-index: 1; display: grid; justify-items: center; transition: transform .2s; text-decoration: none; }
 .bp-photo:hover { transform: translateY(-4px); }
-.bp-photo img { position: relative; z-index: 1; display: block; width: 100%; height: auto; max-height: 280px; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 10px 14px rgba(0,0,0,.45)); }
-.bp-photo.wait img { visibility: hidden; aspect-ratio: 3 / 4; }
+.bp-photo img { position: relative; z-index: 1; display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; max-height: none; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 10px 14px rgba(0,0,0,.45)); }
+.bp-photo.wait img { visibility: hidden; }
 .bp-photo.raw img { height: auto; aspect-ratio: 1 / 1; border-radius: 14px; background: #fff; filter: none; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
-.bp-photo-kg { position: absolute; z-index: 2; left: 50%; bottom: -10px; transform: translateX(-50%); font-size: 14px; font-weight: 900; color: #fff; background: linear-gradient(180deg, #ef2b2b, #b30f15); border: 2px solid #fff; padding: 1px 10px; border-radius: 9px; box-shadow: 0 3px 6px rgba(0,0,0,.35); white-space: nowrap; }
+.bp-photo-kg { position: absolute; z-index: 2; left: 50%; bottom: -12px; transform: translateX(-50%); font-size: 14px; font-weight: 900; color: #fff; background: linear-gradient(180deg, #ef2b2b, #b30f15); border: 2px solid #fff; padding: 1px 10px; border-radius: 9px; box-shadow: 0 3px 6px rgba(0,0,0,.35); white-space: nowrap; }
 @media (max-width: 600px) {
   .bp-page { padding: 0 0 20px; }
   .bp-tool span { display: none; }
