@@ -173,7 +173,8 @@ async function sitemap(env, origin) {
   };
   const [products, categories, posts, postCats, dealerCount] = await Promise.all([
     query('SELECT id, name, thumb, created_at FROM products WHERE active = 1 ORDER BY sort_index ASC'),
-    query('SELECT slug FROM categories ORDER BY sort_order ASC'),
+    // Chỉ danh mục đang có sản phẩm bán: danh mục trống bị gắn noindex, không đưa vào sitemap.
+    query('SELECT c.slug FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.active = 1 AND p.category_slug = c.slug) ORDER BY c.sort_order ASC'),
     query(`SELECT slug, title, cover, updated_at, publish_at FROM posts WHERE ${PUBLIC_POST} ORDER BY publish_at DESC`, now),
     query(`SELECT DISTINCT category FROM posts WHERE ${PUBLIC_POST} AND category IS NOT NULL`, now),
     query("SELECT COUNT(*) AS n FROM agents WHERE type = 'dealer' AND status = 'active' AND is_public = 1"),
