@@ -344,7 +344,9 @@ function cutoutImage(src: string): Promise<string> {
         ctx.drawImage(img, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h);
         const px = data.data;
+        // Nền = điểm trong suốt (ảnh WebP nền trong) hoặc trắng sát mép (ảnh JPG cũ).
         const light = (i: number) => {
+          if (px[i + 3] < 24) return true;
           const r = px[i], g = px[i + 1], b = px[i + 2];
           return Math.min(r, g, b) > 246 && Math.max(r, g, b) - Math.min(r, g, b) < 10;
         };
@@ -378,7 +380,7 @@ function cutoutImage(src: string): Promise<string> {
             if (bg[p]) { px[p * 4 + 3] = 0; continue; }
             // Viền mềm: điểm sáng sát nền → bán trong suốt.
             const edge = (x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (y > 0 && bg[p - w]) || (y < h - 1 && bg[p + w]);
-            if (edge && Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) > 228) px[p * 4 + 3] = 120;
+            if (edge && px[p * 4 + 3] > 200 && Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) > 228) px[p * 4 + 3] = 120;
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
             if (y < minY) minY = y;
