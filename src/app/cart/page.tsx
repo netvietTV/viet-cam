@@ -77,6 +77,7 @@ export default function CartPage() {
   const [removed, setRemoved] = React.useState<{ item: CartItem; index: number } | null>(null);
   const [catalog, setCatalog] = React.useState<Product[]>([]);
   const [askClear, setAskClear] = React.useState(false);
+  const [askRemove, setAskRemove] = React.useState<CartItem | null>(null);
 
   React.useEffect(() => {
     fetchProducts({ page: 1, pageSize: 12, sort: 'popular' })
@@ -184,7 +185,7 @@ export default function CartPage() {
             ) : null}
 
             <ul className="cl-list" id="cart-rows">
-              {items.map((item) => <CartLine key={item.id} item={item} line={lineOf(item.id)} onRemove={remove} />)}
+              {items.map((item) => <CartLine key={item.id} item={item} line={lineOf(item.id)} onRemove={setAskRemove} />)}
             </ul>
 
             <div className="cl-actions">
@@ -193,6 +194,16 @@ export default function CartPage() {
                 Xoá tất cả
               </button>
             </div>
+            <ConfirmDialog
+              open={!!askRemove}
+              danger
+              title="Bỏ sản phẩm khỏi giỏ?"
+              message={askRemove ? askRemove.name + ' (' + askRemove.qty + ' túi) sẽ bị bỏ khỏi giỏ hàng.' : ''}
+              confirmText="Bỏ khỏi giỏ"
+              cancelText="Giữ lại"
+              onCancel={() => setAskRemove(null)}
+              onConfirm={() => { const it = askRemove; setAskRemove(null); if (it) remove(it); }}
+            />
             <ConfirmDialog
               open={askClear}
               danger
