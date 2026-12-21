@@ -3,7 +3,7 @@
 import { json, bad, cleanText, clampInt, cacheDel } from '../../lib/http.js';
 import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { STATUSES, ORDER_TYPES } from '../orders.js';
-import { activeProgram, issueForProgram } from '../../lib/insurance.js';
+import { activeProgram, activateOrderPolicies, issueForProgram } from '../../lib/insurance.js';
 import { DAY_SECONDS } from '../../lib/credit.js';
 
 const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
@@ -207,12 +207,14 @@ async function updateOrderStatus(request, env, code, guard) {
   // Đơn vừa được xác nhận → cấp suất bảo hiểm cho các túi hợp lệ ngay (idempotent).
   // Lỗi cấp suất không được làm hỏng việc đổi trạng thái đơn.
   let issued = 0;
-  if (status === 'confirmed' || status === 'completed') {
+  if (status === 'confirmed' || status === 'shipping' || status === 'completed') {
     try {
+      // Suất tạo lúc đặt đơn (kèm thông tin khách đã điền) có hiệu lực từ lúc xác nhận.
+      issued += await activateOrderPolicies(env, code);
       const program = await activeProgram(env);
       if (program) {
         const result2 = await issueForProgram(env, program.id);
-        issued = Number((result2 && result2.created) || 0);
+        issued += Number((result2 && result2.created) || 0);
       }
     } catch (error) {
       console.error('[admin] issue policies after status change failed: ' + String((error && error.message) || error));

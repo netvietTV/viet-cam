@@ -26,9 +26,7 @@ import { PostsModule } from '../features/admin/posts.tsx';
 import { QrToolModule } from '../features/admin/qr-tool.tsx';
 import { AgentsModule } from '../features/admin/agents.tsx';
 import { FlashSalesModule } from '../features/admin/flash-sales.tsx';
-import { ProgramsModule } from '../features/admin/programs.tsx';
-import { QrModule } from '../features/admin/qr.tsx';
-import { PremiumsModule } from '../features/admin/premiums.tsx';
+import { InsuranceRegistrationsModule } from '../features/admin/insurance-registrations.tsx';
 import { ReconciliationModule } from '../features/admin/reconciliation.tsx';
 import { ReportsModule } from '../features/admin/reports.tsx';
 import { StaffModule } from '../features/admin/staff.tsx';
@@ -72,9 +70,13 @@ const MODULES: ModuleDef[] = [
   { key: 'dai-ly', label: 'Đại lý & KOC', icon: 'handshake', group: 'Tăng trưởng', render: () => <AgentsModule /> },
   { key: 'doi-tac', label: 'Hồ sơ đối tác', icon: 'file-check', group: 'Tăng trưởng', render: () => <PartnersModule /> },
   { key: 'bang-gia', label: 'Bảng giá sỉ', icon: 'tags', group: 'Tăng trưởng', render: () => <PricingModule /> },
-  { key: 'chuong-trinh', label: 'Chương trình bảo hiểm', icon: 'shield', group: 'Bảo hiểm', render: () => <ProgramsModule /> },
-  { key: 'qr', label: 'QR & suất bảo hiểm', icon: 'qr-code', group: 'Bảo hiểm', render: () => <QrModule /> },
-  { key: 'phi-bao-hiem', label: 'Phí bảo hiểm', icon: 'receipt', group: 'Bảo hiểm', render: () => <PremiumsModule /> },
+  {
+    key: 'bao-hiem',
+    label: 'Đăng ký bảo hiểm',
+    icon: 'shield-check',
+    group: 'Bảo hiểm',
+    render: (query) => <InsuranceRegistrationsModule initialQuery={(query.q || '').slice(0, 60)} />,
+  },
   { key: 'doi-soat', label: 'Đối soát', icon: 'scale', group: 'Tài chính', render: () => <ReconciliationModule /> },
   { key: 'bao-cao', label: 'Báo cáo', icon: 'table', group: 'Tài chính', render: () => <ReportsModule /> },
   { key: 'nhan-vien', label: 'Nhân viên', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
@@ -89,6 +91,8 @@ const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 
 export function moduleHref(key: string): string {
   return key === 'dashboard' ? '/admin' : '/admin/' + key;
 }
+
+const LEGACY_KEYS: Record<string, string> = { 'chuong-trinh': 'bao-hiem', qr: 'bao-hiem', 'phi-bao-hiem': 'bao-hiem' };
 
 export function isModuleKey(key: string): boolean {
   return MODULES.some((module) => module.key === key);
@@ -130,7 +134,9 @@ function labelTableCells(root: HTMLElement) {
 export function AdminShell({ moduleKey, query, user }: ShellProps) {
   // Chỉ hiện phân hệ mà chức vụ được xem. Mở thẳng link của phân hệ không có quyền → báo rõ.
   const visible = MODULES.filter((module) => canRead(module.key));
-  const requestedKey = isModuleKey(moduleKey) ? moduleKey : 'dashboard';
+  // Link cũ của 3 mục bảo hiểm đã gộp (thông báo, bookmark) → mục "Đăng ký bảo hiểm".
+  const mappedKey = LEGACY_KEYS[moduleKey] || moduleKey;
+  const requestedKey = isModuleKey(mappedKey) ? mappedKey : 'dashboard';
   const allowed = canRead(requestedKey);
   const current = (allowed ? MODULES.find((module) => module.key === requestedKey) : null) || visible[0] || MODULES[0];
   const currentKey = current.key;

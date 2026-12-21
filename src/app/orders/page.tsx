@@ -1,6 +1,7 @@
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
-import { DatePicker, todayIso } from '../../components/date-picker.tsx';
+import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import type { InsuredInput } from '../../components/insured-form.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -215,28 +216,26 @@ function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
   );
 }
 
-const POLICY_STATUS: Record<string, string> = { activated: 'Đang hiệu lực', expired: 'Đã hết hạn', cancelled: 'Đã huỷ', issued: 'Chờ kích hoạt' };
+const POLICY_STATUS: Record<string, string> = { activated: 'Đang hiệu lực', expired: 'Đã hết hạn', cancelled: 'Đã huỷ', issued: 'Chờ xác nhận đơn' };
 
-/** Khai người được bảo hiểm cho một suất (một lần): bản thân hoặc người thân + CCCD. */
-function DeclareForm({ policy, buyerName, onDone, onCancel }: { policy: OrderPolicy; buyerName: string; onDone: (p: OrderPolicy) => void; onCancel: () => void }) {
-  const [relation, setRelation] = React.useState<'self' | 'relative'>(policy.relation === 'relative' ? 'relative' : 'self');
-  const [form, setForm] = React.useState({ name: policy.beneficiaryName || buyerName, idNumber: '', dob: '' });
+/** Khai người được bảo hiểm cho một suất (một lần) — đủ các ô của Giấy chứng nhận Bảo Minh. */
+function DeclareForm({ policy, order, onDone, onCancel }: { policy: OrderPolicy; order: Order; onDone: (p: OrderPolicy) => void; onCancel: () => void }) {
+  const buyer = { name: order.name || '', phone: order.phone || '', email: order.email || '' };
+  const [value, setValue] = React.useState<InsuredInput>(() => emptyInsured(policy.seq === 1 ? 'self' : 'relative', buyer));
+  const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
   const [consent, setConsent] = React.useState(false);
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const set = (key: keyof typeof form) => (e: any) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const pick = (next: 'self' | 'relative') => { setRelation(next); setError(''); setForm({ name: next === 'self' ? buyerName : '', idNumber: '', dob: '' }); };
   const submit = async (e: any) => {
     e.preventDefault();
     setError('');
-    const digits = form.idNumber.replace(/[\s.-]/g, '');
-    if (form.name.trim().length < 2) return setError('Vui lòng nhập họ tên người được bảo hiểm.');
-    if (!/^[0-9]{12}$/.test(digits)) return setError('Số CCCD phải gồm đúng 12 chữ số.');
-    if (relation === 'relative' && !form.dob) return setError('Vui lòng nhập ngày sinh của người thân.');
-    if (!consent) return setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.');
+    const found = checkInsured(value);
+    setErrors(found);
+    if (Object.keys(found).length) return setError('Vui lòng kiểm tra các ô được đánh dấu.');
+    if (!consent) return setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho Bảo Minh.');
     setBusy(true);
     try {
-      await post('/insurance/policies/' + encodeURIComponent(policy.code) + '/declare', { relation, name: form.name.trim(), idNumber: digits, dob: form.dob, consent: true });
+      await post('/insurance/policies/' + encodeURIComponent(policy.code) + '/declare', { ...insuredPayload(value), consent: true });
       toast('Đã lưu thông tin người được bảo hiểm', 'ok');
       onDone(policy);
     } catch (err) {
@@ -248,21 +247,10 @@ function DeclareForm({ policy, buyerName, onDone, onCancel }: { policy: OrderPol
   const fid = 'od-ins-' + policy.seq;
   return (
     <form className="od-ins-form" onSubmit={submit} noValidate id={fid}>
-      <div className="ka-relation" role="radiogroup" aria-label="Người được bảo hiểm">
-        {([['self', 'Bản thân tôi'], ['relative', 'Người thân']] as const).map(([value, label]) => (
-          <label key={value} className={'ka-rel' + (relation === value ? ' on' : '')}>
-            <input type="radio" name={fid + '-rel'} checked={relation === value} onChange={() => pick(value)} /> {label}
-          </label>
-        ))}
-      </div>
-      <div className="grid-2">
-        <div className="field"><label htmlFor={fid + '-name'}>Họ tên</label><input className="input" id={fid + '-name'} value={form.name} onChange={set('name')} /></div>
-        <div className="field"><label htmlFor={fid + '-id'}>Số CCCD (12 số)</label><input className="input" id={fid + '-id'} inputMode="numeric" maxLength={15} value={form.idNumber} onChange={set('idNumber')} /></div>
-        <div className="field"><label htmlFor={fid + '-dob'}>{'Ngày sinh' + (relation === 'self' ? ' (không bắt buộc)' : '')}</label><DatePicker id={fid + '-dob'} value={form.dob} max={todayIso()} onChange={(v) => set('dob')({ target: { value: v } })} /></div>
-      </div>
+      <InsuredFields idPrefix={fid} value={value} buyer={buyer} errors={errors} onChange={(next) => { setValue(next); setErrors({}); }} />
       <label className="ka-consent">
         <input type="checkbox" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
-        <span>Tôi xác nhận thông tin chính xác, đã được người được bảo hiểm đồng ý, và đồng ý để Việt Cam chia sẻ thông tin này cho đơn vị bảo hiểm.</span>
+        <span>Tôi xác nhận thông tin chính xác, đã được người được bảo hiểm đồng ý, và đồng ý để Việt Cam chia sẻ thông tin này cho Bảo Minh.</span>
       </label>
       {error ? <div className="form-error" role="alert">{error}</div> : null}
       <div className="row" style={{ gap: 8 }}>
@@ -286,8 +274,10 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
     <section className="card pad od-ins" id="order-insurance">
       <b style={{ fontSize: 15 }}><Icon name="shield-check" size={16} /> {'Bảo hiểm của đơn (' + list.length + ' suất)'}</b>
       <p className="tiny muted" style={{ margin: 0 }}>
-        {'Có hiệu lực từ ' + formatDate(list[0].activatedAt, true) + ' đến ' + formatDate(list[0].expiresAt) + '. '}
-        {missing ? 'Vui lòng bổ sung CCCD người được bảo hiểm để đơn vị bảo hiểm ghi nhận đầy đủ.' : ''}
+        {list[0].activatedAt
+          ? 'Có hiệu lực từ ' + formatDate(list[0].activatedAt, true) + ' đến ' + formatDate(list[0].expiresAt) + '. '
+          : 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng. '}
+        {missing ? 'Còn ' + missing + ' suất chưa có thông tin người được bảo hiểm — bấm "Điền thông tin" để đăng ký.' : ''}
       </p>
       <ul>
         {list.map((p) => (
@@ -298,16 +288,16 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
                 <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ' · ' + p.code}</span>
               </div>
               <div className="od-ins-right">
-                {p.needsInfo && !external ? <span className="chip chip-amber">Cần bổ sung CCCD</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
+                {p.needsInfo && !external ? <span className="chip chip-amber">Chưa điền thông tin</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
                 {p.hasCertificate ? (
                   <a className="btn btn-ghost btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>Giấy chứng nhận</a>
                 ) : null}
                 {p.needsInfo && !external && open !== p.code ? (
-                  <button className="btn btn-ghost btn-sm" type="button" data-declare={p.seq} onClick={() => setOpen(p.code)}>Khai thông tin</button>
+                  <button className="btn btn-ghost btn-sm" type="button" data-declare={p.seq} onClick={() => setOpen(p.code)}>Điền thông tin</button>
                 ) : null}
               </div>
             </div>
-            {open === p.code ? <DeclareForm policy={p} buyerName={order.name} onCancel={() => setOpen('')} onDone={() => { setOpen(''); onChanged(); }} /> : null}
+            {open === p.code ? <DeclareForm policy={p} order={order} onCancel={() => setOpen('')} onDone={() => { setOpen(''); onChanged(); }} /> : null}
           </li>
         ))}
       </ul>

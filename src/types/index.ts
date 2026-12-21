@@ -385,4 +385,6 @@ export interface InsuranceOffer {
   benefits: { title: string; note: string; amount: number; logo?: string }[];
   /** Link đăng ký bảo hiểm của đơn vị bảo hiểm (rỗng = dùng luồng khai CCCD trên web). */
   registerUrl?: string;
+  /** Số người điền thông tin ngay ở trang thanh toán (tối đa). */
+  formLimit?: number;
 }

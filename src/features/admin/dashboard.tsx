@@ -258,7 +258,7 @@ export function DashboardModule() {
         <section className="adm-panel">
           <div className="adm-panel-head">
             <h2>Chương trình bảo hiểm</h2>
-            <a className="tiny bold" href="/admin/chuong-trinh" style={{ color: 'var(--blue)' }}>Quản lý →</a>
+            <a className="tiny bold" href="/admin/bao-hiem" style={{ color: 'var(--blue)' }}>Người đăng ký →</a>
           </div>
           <div className="adm-panel-body" style={{ display: 'grid', gap: 14 }}>
             {program ? (
@@ -362,9 +362,9 @@ export function DashboardModule() {
                 <span>Đơn chưa tạo vận đơn</span>
                 <b>{overview.pendingShipments}</b>
               </a>
-              <a className="adm-list-row" href="/admin/phi-bao-hiem?status=pending">
-                <span>Phí bảo hiểm chờ thanh toán</span>
-                <b>{money(overview.policies.premium)}</b>
+              <a className="adm-list-row" href="/admin/bao-hiem">
+                <span>Suất bảo hiểm đã cấp</span>
+                <b>{overview.policies.issued}</b>
               </a>
               <a className="adm-list-row" href="/admin/ton-kho">
                 <span>Sản phẩm sắp hết hàng</span>

@@ -52,7 +52,9 @@ export async function handle(request, env, segments, url) {
   const allowed = modules.some((key) => can(guard.permissions, key, level));
   const mutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
   // Tải tài liệu hồ sơ công nợ (giấy phép, báo cáo tài chính…) cũng ghi nhật ký: ai đã xem tài liệu nào.
-  const audited = mutating || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files');
+  const audited = mutating || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files')
+    // Xuất danh sách người được bảo hiểm (có đủ CCCD, ngày sinh) ra Excel: ghi ai đã tải.
+    || (rest[0] === 'policies' && rest[1] === 'export');
   const actor = guard.user ? { ...guard.user, role: guard.role } : { id: 'owner', email: 'owner@nexrall', role: 'admin' };
 
   let body;

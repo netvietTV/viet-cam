@@ -547,11 +547,31 @@ export interface InsurancePolicy {
   relation?: string;
   beneficiaryDob?: string;
   consentAt?: number;
+  beneficiaryGender?: string;
+  beneficiaryPhone?: string;
+  beneficiaryEmail?: string;
+  /** Trạng thái đơn hàng gốc (suất theo đơn web). */
+  orderStatus?: string;
+  consentIp?: string;
+  /** Đã điền đủ thông tin người được bảo hiểm. */
+  hasInfo?: boolean;
+}
+
+export interface RegistrationStats {
+  total: number;
+  registered: number;
+  missing: number;
+  pending: number;
+  active: number;
+  expired: number;
+  cancelled: number;
+  last7: number;
 }
 
 export interface PoliciesResponse {
   policies: InsurancePolicy[];
   summary: { issued: number; activated: number; cancelled: number; premium: number };
+  stats?: RegistrationStats;
   total: number;
   page: number;
   hasMore: boolean;

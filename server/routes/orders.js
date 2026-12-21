@@ -1,8 +1,8 @@
 import { LIVE_FLASH } from '../lib/flash.js';
-import { orderInsuranceOffer, orderPolicies } from '../lib/insurance.js';
+import { orderInsuranceOffer, orderPolicies, validateInsured, issueForOrder, CHECKOUT_INSURED_MAX } from '../lib/insurance.js';
 import { can } from '../lib/roles.js';
 import { loadAccess } from '../lib/rbac.js';
-import { json, bad, cleanText, clampInt, isOwner } from '../lib/http.js';
+import { json, bad, cleanText, clampInt, isOwner, clientIp } from '../lib/http.js';
 import { notify, vnd } from '../lib/notify.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
@@ -148,6 +148,20 @@ async function createOrder(request, env) {
   const payment = PAYMENT_METHODS.includes(body.payment) ? body.payment : 'cod';
   const note = cleanText(body.note, 300);
   const email = cleanText(body.email, 120);
+
+  // Đăng ký bảo hiểm ngay ở trang thanh toán: mỗi phần tử = người được bảo hiểm của một suất (theo thứ tự túi).
+  // Phần tử null = khách điền sau ở trang đơn hàng. Có điền thì phải đúng và đủ (theo mẫu giấy chứng nhận Bảo Minh).
+  const insured = [];
+  const rawInsured = Array.isArray(body.insured) ? body.insured.slice(0, CHECKOUT_INSURED_MAX) : [];
+  for (let k = 0; k < rawInsured.length; k++) {
+    if (!rawInsured[k]) { insured.push(null); continue; }
+    const checked = validateInsured(rawInsured[k], { name, phone, email });
+    if (checked.error) return json({ error: 'Người được bảo hiểm ' + (k + 1) + ': ' + checked.error, field: 'insured', index: k, insuredField: checked.field }, 400);
+    insured.push(checked.data);
+  }
+  if (insured.some(Boolean) && body.insuranceConsent !== true) {
+    return json({ error: 'Vui lòng đồng ý chia sẻ thông tin người được bảo hiểm cho Bảo Minh', field: 'insuranceConsent' }, 400);
+  }
 
   const ids = [...wanted.keys()];
   const placeholders = ids.map(() => '?').join(',');
@@ -318,6 +332,16 @@ async function createOrder(request, env) {
     }
     console.error('[orders] create failed', msg);
     return bad('Không tạo được đơn hàng, vui lòng thử lại', 500);
+  }
+
+  // Tạo suất bảo hiểm (chờ xác nhận đơn) kèm thông tin khách vừa điền. Lỗi không làm hỏng đơn: khách vẫn khai được
+  // ở trang đơn hàng, và khi xác nhận đơn hệ thống tự bù suất còn thiếu.
+  try {
+    await issueForOrder(env, { id, code, name, phone, email, userId: user.id }, insured, {
+      ip: clientIp(request), ua: cleanText(request.headers.get('user-agent'), 300),
+    });
+  } catch (error) {
+    console.error('[orders] issue insurance failed', String((error && error.message) || error));
   }
 
   await notify(env, {

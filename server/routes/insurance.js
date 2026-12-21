@@ -5,7 +5,8 @@ import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
-  maskCccd, normalizeDob, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate, cccdInfo,
+  maskCccd, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate,
+  validateInsured, certificateData,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
 
@@ -67,7 +68,8 @@ async function activate(request, env) {
   if (name.length < 2) return bad('Vui lòng nhập họ tên người được bảo hiểm');
 
   const row = await env.DB.prepare(FIND_POLICY).bind(key, key.toUpperCase()).first();
-  if (!row) return bad('Không tìm thấy suất bảo hiểm này', 404);
+  // Suất của đơn web có hiệu lực khi Việt Cam xác nhận đơn — không kích hoạt bằng mã ở đây.
+  if (!row || row.order_id) return bad('Không tìm thấy suất bảo hiểm này', 404);
 
   if (row.status === 'cancelled') return bad('Suất bảo hiểm này đã bị huỷ', 409);
   if (row.status === 'activated') return json({ ok: true, alreadyActivated: true, policy: publicView(row) });
@@ -212,17 +214,9 @@ async function activatePackaging(request, env, program, body) {
   const now = Math.floor(Date.now() / 1000);
   if (program.ends_at && Number(program.ends_at) < now) return bad('Chương trình đã kết thúc', 409);
 
-  const relation = body.relation === 'relative' ? 'relative' : 'self';
-  const name = cleanText(body.name, 120) || (relation === 'self' ? cleanText(user.name, 120) : '');
-  if (name.length < 2) return json({ error: 'Vui lòng nhập họ tên người được bảo hiểm', field: 'name' }, 400);
-  const cccd = normalizeCccd(body.idNumber);
-  if (!cccd) return json({ error: 'Số CCCD phải gồm đúng 12 chữ số', field: 'idNumber' }, 400);
-  const dobRaw = cleanText(body.dob, 20);
-  const dob = normalizeDob(dobRaw);
-  if (relation === 'relative' && !dob) return json({ error: 'Vui lòng nhập ngày sinh hợp lệ của người thân', field: 'dob' }, 400);
-  if (relation === 'self' && dobRaw && !dob) return json({ error: 'Ngày sinh không hợp lệ', field: 'dob' }, 400);
-  const phone = cleanText(body.phone, 20).replace(/[\s.]/g, '') || String(user.phone || '').replace(/[\s.]/g, '');
-  if (!/^\+?[0-9]{9,12}$/.test(phone)) return json({ error: 'Vui lòng nhập số điện thoại liên hệ hợp lệ', field: 'phone' }, 400);
+  const checked = validateInsured(body, { name: user.name, phone: user.phone, email: user.email });
+  if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
+  const { relation, name, idNumber: cccd, dob, gender, phone, email } = checked.data;
   if (body.consent !== true) {
     return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
   }
@@ -260,13 +254,14 @@ async function activatePackaging(request, env, program, body) {
       env.DB.prepare(
         `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
            customer_name, customer_phone, customer_email, beneficiary_name, beneficiary_id, beneficiary_dob,
+           beneficiary_gender, beneficiary_phone, beneficiary_email,
            status, premium_fee, premium_status, benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
            source, user_id, beneficiary_relation, id_hash, consent_at, consent_version, consent_ip, consent_ua)
-         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,'activated',?,'pending',?,?,NULL,?,?,?,'packaging',?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,?,?,?,'activated',?,'pending',?,?,NULL,?,?,?,'packaging',?,?,?,?,?,?,?)`,
       ).bind(
         crypto.randomUUID(), code, program.id, 'Mã trên bao bì',
-        cleanText(user.name, 120) || name, phone, user.email || '',
-        name, cccd, dob || null,
+        cleanText(user.name, 120) || name, String(user.phone || '').replace(/[\s.]/g, '') || phone, user.email || '',
+        name, cccd, dob, gender, phone, email || null,
         premiumFee, Number(program.benefit_amount || 0), newToken(), now, now, expiresAt,
         user.id, relation, idHash, now, CONSENT_VERSION, clientIp(request),
         cleanText(request.headers.get('user-agent'), 300),
@@ -285,7 +280,7 @@ async function activatePackaging(request, env, program, body) {
   }
   const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(code).first();
   await notify(env, {
-    type: 'insurance.activated', module: 'qr', ref: code, link: '/admin/qr',
+    type: 'insurance.activated', module: 'bao-hiem', ref: code, link: '/admin/bao-hiem?q=' + code,
     title: 'Kích hoạt bảo hiểm từ bao bì ' + code,
     body: (cleanText(user.name, 120) || 'Khách hàng') + ' · ' + (relation === 'relative' ? 'cho người thân' : 'cho bản thân'),
   });
@@ -313,30 +308,26 @@ async function declare(request, env, code) {
     return bad('Không tìm thấy suất bảo hiểm này', 404);
   }
   const now = Math.floor(Date.now() / 1000);
-  if (row.status !== 'activated' || (row.expires_at && Number(row.expires_at) <= now)) {
+  // 'issued' = đơn chưa được xác nhận (khai trước được); 'activated' còn hạn.
+  if (!(row.status === 'issued' || (row.status === 'activated' && !(row.expires_at && Number(row.expires_at) <= now)))) {
     return bad('Suất bảo hiểm này không còn hiệu lực', 409);
   }
   if (row.beneficiary_id) {
     return bad('Suất này đã khai báo người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', 409);
   }
-  const relation = body.relation === 'relative' ? 'relative' : 'self';
-  const name = cleanText(body.name, 120) || (relation === 'self' ? cleanText(row.beneficiary_name || user.name, 120) : '');
-  if (name.length < 2) return json({ error: 'Vui lòng nhập họ tên người được bảo hiểm', field: 'name' }, 400);
-  const cccd = normalizeCccd(body.idNumber);
-  if (!cccd) return json({ error: 'Số CCCD phải gồm đúng 12 chữ số', field: 'idNumber' }, 400);
-  const dobRaw = cleanText(body.dob, 20);
-  const dob = normalizeDob(dobRaw);
-  if (relation === 'relative' && !dob) return json({ error: 'Vui lòng nhập ngày sinh hợp lệ của người thân', field: 'dob' }, 400);
-  if (dobRaw && !dob) return json({ error: 'Ngày sinh không hợp lệ', field: 'dob' }, 400);
+  const checked = validateInsured(body, { name: row.customer_name || user.name, phone: row.customer_phone || user.phone, email: row.customer_email || user.email });
+  if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
+  const { relation, name, idNumber: cccd, dob, gender, phone, email } = checked.data;
   if (body.consent !== true) {
     return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
   }
   const result = await env.DB.prepare(
     `UPDATE insurance_policies SET beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, beneficiary_relation = ?,
+       beneficiary_gender = ?, beneficiary_phone = ?, beneficiary_email = ?,
        id_hash = ?, user_id = COALESCE(user_id, ?), consent_at = ?, consent_version = ?, consent_ip = ?, consent_ua = ?
      WHERE code = ? AND (beneficiary_id IS NULL OR beneficiary_id = '')`,
   ).bind(
-    name, cccd, dob || null, relation, await cccdHash(cccd), user.id, now, CONSENT_VERSION, clientIp(request),
+    name, cccd, dob, relation, gender, phone, email || null, await cccdHash(cccd), user.id, now, CONSENT_VERSION, clientIp(request),
     cleanText(request.headers.get('user-agent'), 300), row.code,
   ).run();
   if (!result.meta || !result.meta.changes) {
@@ -372,27 +363,7 @@ async function certificate(request, env, code) {
     }
     return bad('Suất bảo hiểm này chưa có giấy chứng nhận', 409);
   }
-  const info = cccdInfo(row.beneficiary_id);
-  return json({
-    certificate: {
-      code: row.code,
-      status,
-      programName: row.program_name || '',
-      insured: {
-        name: row.beneficiary_name || '',
-        dob: row.beneficiary_dob || '',
-        birthYear: info.birthYear,
-        idNumber: row.beneficiary_id,
-        gender: info.gender,
-        relation: row.beneficiary_relation === 'relative' ? 'relative' : 'self',
-        phone: row.customer_phone || '',
-        email: row.customer_email || '',
-      },
-      startAt: Number(row.activated_at || 0),
-      endAt: Number(row.expires_at || 0),
-      issuedAt: Number(row.consent_at || row.activated_at || 0),
-    },
-  }, 200, { 'Cache-Control': 'private, no-store' });
+  return json({ certificate: certificateData(row, status) }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 /** Suất bảo hiểm khách đã kích hoạt bằng tài khoản của mình. */

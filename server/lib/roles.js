@@ -35,7 +35,7 @@ export const ROLE_LABELS = {
 /** Danh sách phân hệ — key trùng với đường dẫn /admin/<key>. */
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
-  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'chuong-trinh', 'qr', 'phi-bao-hiem', 'doi-soat', 'bao-cao',
+  'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'bao-hiem', 'doi-soat', 'bao-cao',
   'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu',
 ];
 
@@ -56,10 +56,10 @@ export const ROLE_PERMISSIONS = {
   },
   accountant: {
     dashboard: 'r', 'don-hang': 'r', 'thanh-toan': 'w', 'khach-hang': 'r', 'ton-kho': 'r',
-    'phi-bao-hiem': 'w', 'doi-soat': 'w', 'bao-cao': 'r', 'dai-ly': 'r', 'bang-gia': 'r', 'bao-gia': 'r', 'cong-no': 'w',
+    'bao-hiem': 'r', 'doi-soat': 'w', 'bao-cao': 'r', 'dai-ly': 'r', 'bang-gia': 'r', 'bao-gia': 'r', 'cong-no': 'w',
   },
   insurance: {
-    dashboard: 'r', 'don-hang': 'r', 'chuong-trinh': 'w', qr: 'w', 'tao-qr': 'w', 'phi-bao-hiem': 'r',
+    dashboard: 'r', 'don-hang': 'r', 'bao-hiem': 'w', 'tao-qr': 'w',
     'dai-ly': 'r', 'bao-cao': 'r',
   },
   marketing: {
@@ -118,9 +118,10 @@ export function modulesForEndpoint(rest, method) {
     case 'posts':
     case 'post-categories': return ['bai-viet'];
     // Tổng quan hiển thị tiến độ chương trình bảo hiểm → ai xem được tổng quan thì đọc được chương trình.
-    case 'programs': return read ? ['chuong-trinh', 'dashboard'] : ['chuong-trinh'];
-    case 'policies': return ['qr'];
-    case 'premiums': return ['phi-bao-hiem'];
+    // "Đăng ký bảo hiểm" (21/12/2026) gộp 3 phân hệ cũ: chương trình, QR & suất, phí bảo hiểm.
+    case 'programs': return read ? ['bao-hiem', 'dashboard'] : ['bao-hiem'];
+    case 'policies':
+    case 'premiums': return ['bao-hiem'];
     case 'agents': return ['dai-ly'];
     // Duyệt hồ sơ đăng ký khách sỉ / đại lý / NPP: cấp quyền thương mại → quyền riêng.
     case 'partner-applications': return ['doi-tac'];

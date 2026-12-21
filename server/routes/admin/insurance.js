@@ -3,7 +3,7 @@
 import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
-import { issueForProgram, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
+import { certificateData, cccdHash, cccdInfo, issueForProgram, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
 
 /** Trường mới (v67): kiểu quyền lợi, bảo hiểm chất lượng gạo. */
 function extraProgramFields(body, existing) {
@@ -184,58 +184,147 @@ function policyRow(row) {
     issuedAt: row.issued_at, activatedAt: Number(row.activated_at || 0), expiresAt: Number(row.expires_at || 0),
     source: row.source || 'order', relation: row.beneficiary_relation || '', beneficiaryDob: row.beneficiary_dob || '',
     consentAt: Number(row.consent_at || 0), consentVersion: row.consent_version || '',
+    // Đủ các ô của Giấy chứng nhận Bảo Minh (giới tính / SĐT / email của người được bảo hiểm; suất cũ: suy ra / của người mua).
+    beneficiaryGender: row.beneficiary_gender || cccdInfo(row.beneficiary_id).gender || '',
+    beneficiaryPhone: row.beneficiary_phone || (row.beneficiary_id ? row.customer_phone || '' : ''),
+    beneficiaryEmail: row.beneficiary_email || '',
+    orderStatus: row.order_status || '',
+    consentIp: row.consent_ip || '',
+    hasInfo: !!row.beneficiary_id,
   };
 }
 
-async function listPolicies(request, env, url) {
-  const { page, pageSize, offset } = paging(url, 20);
+/** Bộ lọc dùng chung cho danh sách & xuất Excel người đăng ký bảo hiểm. */
+function policyFilter(url) {
   const status = cleanText(url.searchParams.get('status'), 20);
   const program = cleanText(url.searchParams.get('program'), 60);
   const premium = cleanText(url.searchParams.get('premium'), 20);
+  const info = cleanText(url.searchParams.get('info'), 20);
+  const source = cleanText(url.searchParams.get('source'), 20);
   const q = searchTerm(url);
-
   const clauses = [];
   const binds = [];
-  if (POLICY_STATUSES.includes(status)) { clauses.push('i.status = ?'); binds.push(status); }
+  const now = nowSeconds();
+  // 'expired' gồm cả suất đã quá hạn nhưng chưa chuyển trạng thái; 'activated' chỉ suất còn hạn.
+  if (status === 'expired') {
+    clauses.push("(i.status = 'expired' OR (i.status = 'activated' AND i.expires_at IS NOT NULL AND i.expires_at <= ?))"); binds.push(now);
+  } else if (status === 'activated') {
+    clauses.push("i.status = 'activated' AND (i.expires_at IS NULL OR i.expires_at > ?)"); binds.push(now);
+  } else if (POLICY_STATUSES.includes(status)) { clauses.push('i.status = ?'); binds.push(status); }
   if (PREMIUM_STATUSES.includes(premium)) { clauses.push('i.premium_status = ?'); binds.push(premium); }
   if (program) { clauses.push('i.program_id = ?'); binds.push(program); }
-  const source = cleanText(url.searchParams.get('source'), 20);
   if (source === 'order' || source === 'packaging') { clauses.push('i.source = ?'); binds.push(source); }
+  if (info === 'done') clauses.push("(i.beneficiary_id IS NOT NULL AND i.beneficiary_id <> '')");
+  if (info === 'missing') clauses.push("(i.beneficiary_id IS NULL OR i.beneficiary_id = '') AND i.status IN ('issued', 'activated')");
   if (q) {
-    clauses.push('(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ? OR i.beneficiary_name LIKE ?)');
-    binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
+    clauses.push(`(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ? OR i.beneficiary_name LIKE ?
+      OR i.beneficiary_id LIKE ? OR i.beneficiary_phone LIKE ? OR i.beneficiary_email LIKE ?)`);
+    for (let k = 0; k < 8; k++) binds.push('%' + q + '%');
   }
-  const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
+  return { where: clauses.length ? clauses.join(' AND ') : '1 = 1', binds };
+}
 
-  const [rows, totalRow, sumRow] = await Promise.all([
-    env.DB.prepare(
-      `SELECT i.*, p.name AS program_name, p.duration_days
-       FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
-       WHERE ${where} ORDER BY i.issued_at DESC LIMIT ? OFFSET ?`,
-    ).bind(...binds, pageSize, offset).all(),
+const POLICY_SELECT = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.status AS order_status
+  FROM insurance_policies i
+  LEFT JOIN insurance_programs p ON p.id = i.program_id
+  LEFT JOIN orders o ON o.id = i.order_id`;
+
+/** Thống kê nhanh cho màn "Đăng ký bảo hiểm" (toàn bộ, không theo bộ lọc). */
+async function registrationStats(env) {
+  const now = nowSeconds();
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS total,
+       COALESCE(SUM(CASE WHEN beneficiary_id IS NOT NULL AND beneficiary_id <> '' AND status <> 'cancelled' THEN 1 ELSE 0 END),0) AS registered,
+       COALESCE(SUM(CASE WHEN (beneficiary_id IS NULL OR beneficiary_id = '') AND status IN ('issued','activated') THEN 1 ELSE 0 END),0) AS missing,
+       COALESCE(SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END),0) AS pending,
+       COALESCE(SUM(CASE WHEN status = 'activated' AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END),0) AS active,
+       COALESCE(SUM(CASE WHEN status = 'expired' OR (status = 'activated' AND expires_at IS NOT NULL AND expires_at <= ?) THEN 1 ELSE 0 END),0) AS expired,
+       COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
+       COALESCE(SUM(CASE WHEN issued_at >= ? THEN 1 ELSE 0 END),0) AS last7
+     FROM insurance_policies`,
+  ).bind(now, now, now - 7 * 86400).first();
+  const n = (k) => Number((row && row[k]) || 0);
+  return { total: n('total'), registered: n('registered'), missing: n('missing'), pending: n('pending'), active: n('active'), expired: n('expired'), cancelled: n('cancelled'), last7: n('last7') };
+}
+
+function csvCell(value) {
+  const v = String(value === null || value === undefined ? '' : value);
+  // Chặn công thức khi mở bằng Excel (=, +, -, @ ở đầu ô) và giữ số CCCD / SĐT dạng chữ (không mất số 0 đầu).
+  const safe = /^[=+\-@]/.test(v) ? "'" + v : v;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+function vnDateTime(seconds, withTime) {
+  if (!seconds) return '';
+  const opts = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' };
+  if (withTime) Object.assign(opts, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Intl.DateTimeFormat('vi-VN', opts).format(new Date(Number(seconds) * 1000));
+}
+
+const STATUS_TEXT = { issued: 'Chờ xác nhận đơn', activated: 'Đang hiệu lực', expired: 'Hết hạn', cancelled: 'Đã huỷ' };
+
+/** GET /admin/policies/export — danh sách người đăng ký bảo hiểm ra CSV (mở bằng Excel), theo bộ lọc đang chọn. */
+async function exportPolicies(request, env, url) {
+  const { where, binds } = policyFilter(url);
+  const { results } = await env.DB.prepare(POLICY_SELECT + ` WHERE ${where} ORDER BY i.issued_at DESC LIMIT 10000`).bind(...binds).all();
+  const now = nowSeconds();
+  const head = ['Mã suất', 'Trạng thái', 'Họ và tên NĐBH', 'Ngày sinh', 'Số CCCD/Hộ chiếu', 'Giới tính', 'Mối quan hệ với BMBH',
+    'Số điện thoại', 'Email', 'Hiệu lực từ', 'Hiệu lực đến', 'Ngày cấp', 'Mã đơn', 'Người mua', 'SĐT người mua', 'Email người mua',
+    'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc'];
+  const lines = [head.map(csvCell).join(',')];
+  for (const row of results || []) {
+    const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
+    const c = certificateData(row, status);
+    const dob = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.insured.dob || '');
+    lines.push([
+      row.code, STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
+      c.insured.idNumber, row.beneficiary_id ? c.insured.gender : '',
+      row.beneficiary_id ? (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
+      row.beneficiary_id ? c.insured.phone : '', row.beneficiary_id ? c.insured.email : '',
+      vnDateTime(c.startAt, true), vnDateTime(c.endAt, true), vnDateTime(c.issuedAt),
+      row.order_code || '', row.customer_name || '', row.customer_phone || '', row.customer_email || '',
+      row.product_name || '', row.source === 'packaging' ? 'QR trên bao bì' : 'Đơn hàng web',
+      vnDateTime(row.issued_at, true), vnDateTime(row.consent_at, true),
+    ].map(csvCell).join(','));
+  }
+  const stamp = new Date().toISOString().slice(0, 10);
+  return new Response('\uFEFF' + lines.join('\r\n'), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="dang-ky-bao-hiem-' + stamp + '.csv"',
+      'Cache-Control': 'private, no-store',
+    },
+  });
+}
+
+/** GET /admin/policies/:code/certificate — dữ liệu điền Giấy chứng nhận (Word) cho admin. */
+async function policyCertificate(request, env, code) {
+  const row = await env.DB.prepare(POLICY_SELECT + ' WHERE i.code = ?').bind(code).first();
+  if (!row) return bad('Không tìm thấy suất bảo hiểm', 404);
+  if (!row.beneficiary_id) return bad('Suất này chưa có thông tin người được bảo hiểm', 409);
+  const now = nowSeconds();
+  const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
+  return json({ certificate: certificateData(row, status) }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+async function listPolicies(request, env, url) {
+  const { page, pageSize, offset } = paging(url, 30);
+  const { where, binds } = policyFilter(url);
+  const [rows, totalRow, stats] = await Promise.all([
+    env.DB.prepare(POLICY_SELECT + ` WHERE ${where} ORDER BY i.issued_at DESC, i.seq ASC LIMIT ? OFFSET ?`).bind(...binds, pageSize, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM insurance_policies i WHERE ${where}`).bind(...binds).first(),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS issued,
-              COALESCE(SUM(CASE WHEN i.status = 'activated' THEN 1 ELSE 0 END),0) AS activated,
-              COALESCE(SUM(CASE WHEN i.status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
-              COALESCE(SUM(i.premium_fee),0) AS premium
-       FROM insurance_policies i WHERE ${where}`,
-    ).bind(...binds).first(),
+    registrationStats(env),
   ]);
-
   const total = Number((totalRow && totalRow.n) || 0);
   return json({
     policies: (rows.results || []).map(policyRow),
-    summary: {
-      issued: Number((sumRow && sumRow.issued) || 0),
-      activated: Number((sumRow && sumRow.activated) || 0),
-      cancelled: Number((sumRow && sumRow.cancelled) || 0),
-      premium: Number((sumRow && sumRow.premium) || 0),
-    },
+    stats,
+    summary: { issued: stats.total, activated: stats.active, cancelled: stats.cancelled, premium: 0 },
     total,
     page,
     hasMore: offset + (rows.results || []).length < total,
-  });
+  }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 async function getPolicy(request, env, code) {
@@ -257,6 +346,14 @@ async function updatePolicy(request, env, code) {
      LEFT JOIN insurance_programs p ON p.id = i.program_id WHERE i.code = ?`,
   ).bind(code).first();
   if (!existing) return bad('Không tìm thấy suất bảo hiểm', 404);
+
+  // Thông tin người được bảo hiểm theo Giấy chứng nhận (admin sửa khi khách báo nhầm) — kiểm tra trước khi ghi gì.
+  let insured = null;
+  if (body.insured && typeof body.insured === 'object') {
+    const checked = validateInsured(body.insured, {});
+    if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
+    insured = checked.data;
+  }
 
   const status = body.status !== undefined && POLICY_STATUSES.includes(cleanText(body.status, 20))
     ? cleanText(body.status, 20)
@@ -292,6 +389,15 @@ async function updatePolicy(request, env, code) {
     expiresAt,
     code,
   ).run();
+
+  if (insured) {
+    const d = insured;
+    await env.DB.prepare(
+      `UPDATE insurance_policies SET beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, beneficiary_gender = ?,
+         beneficiary_phone = ?, beneficiary_email = ?, beneficiary_relation = ?, id_hash = ?
+       WHERE code = ?`,
+    ).bind(d.name, d.idNumber, d.dob, d.gender, d.phone, d.email || null, d.relation, await cccdHash(d.idNumber), code).run();
+  }
 
   return json({ ok: true, status, premiumStatus });
 }
@@ -554,6 +660,8 @@ export async function handle(request, env, segments, url) {
 
   if (segments[0] === 'policies') {
     if (!segments[1] && request.method === 'GET') return listPolicies(request, env, url);
+    if (segments[1] === 'export' && request.method === 'GET') return exportPolicies(request, env, url);
+    if (segments[1] && segments[2] === 'certificate' && request.method === 'GET') return policyCertificate(request, env, segments[1]);
     if (segments[1] && segments[2] === 'qr' && request.method === 'POST') return regenerateQr(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return getPolicy(request, env, segments[1]);
     if (segments[1] && request.method === 'PATCH') return updatePolicy(request, env, segments[1]);

@@ -223,6 +223,33 @@ export function cccdInfo(value) {
   return { gender: code % 2 === 0 ? 'Nam' : 'Nữ', birthYear: century + Number(v.slice(4, 6)) };
 }
 
+/**
+ * Dữ liệu điền Giấy chứng nhận (mẫu Bảo Minh) của một suất — dùng chung cho trang khách và admin.
+ * Giới tính / SĐT / email: ưu tiên thông tin khách khai cho người được bảo hiểm; suất cũ chưa có thì suy từ
+ * CCCD / lấy của người mua.
+ */
+export function certificateData(row, status) {
+  const info = cccdInfo(row.beneficiary_id);
+  return {
+    code: row.code,
+    status,
+    programName: row.program_name || '',
+    insured: {
+      name: row.beneficiary_name || '',
+      dob: row.beneficiary_dob || '',
+      birthYear: info.birthYear,
+      idNumber: row.beneficiary_id || '',
+      gender: row.beneficiary_gender || info.gender,
+      relation: row.beneficiary_relation === 'relative' ? 'relative' : 'self',
+      phone: row.beneficiary_phone || row.customer_phone || '',
+      email: row.beneficiary_email || (row.beneficiary_relation === 'relative' ? '' : row.customer_email || ''),
+    },
+    startAt: Number(row.activated_at || 0),
+    endAt: Number(row.expires_at || 0),
+    issuedAt: Number(row.activated_at || row.consent_at || 0),
+  };
+}
+
 export function maskCccd(value) {
   const v = String(value || '');
   return v.length >= 8 ? v.slice(0, 4) + '****' + v.slice(-4) : v ? '****' : '';
@@ -246,6 +273,105 @@ export function normalizeDob(value) {
   if (date > now) return '';
   if (now.getUTCFullYear() - date.getUTCFullYear() > 120) return '';
   return v;
+}
+
+// ------------------------------------------------------------ thông tin người được bảo hiểm (theo Giấy chứng nhận Bảo Minh)
+//
+// Các ô cần điền của mẫu "GIẤY CHỨNG NHẬN BẢO HIỂM-SỨC KHỎE TOÀN DIỆN.docx": Họ và tên, Ngày sinh, Số CCCD/Hộ chiếu,
+// Giới tính, Mối quan hệ với Bên mua bảo hiểm, Số điện thoại, Email. Thời hạn và Ngày cấp do hệ thống điền.
+
+/** Số CCCD 12 số hoặc hộ chiếu Việt Nam (1 chữ cái + 7–8 số). Sai → ''. */
+export function normalizeIdDoc(value) {
+  const v = String(value || '').replace(/[\s.-]/g, '').toUpperCase();
+  if (/^[0-9]{12}$/.test(v)) return v;
+  if (/^[A-Z][0-9]{7,8}$/.test(v)) return v;
+  return '';
+}
+
+/**
+ * Kiểm tra & làm sạch thông tin một người được bảo hiểm. `fallback` = thông tin người mua (điền sẵn khi "bản thân").
+ * Trả { data } hoặc { error, field }.
+ */
+export function validateInsured(input, fallback = {}) {
+  const body = input || {};
+  const relation = body.relation === 'relative' ? 'relative' : 'self';
+  const self = relation === 'self';
+  const name = String(body.name || (self ? fallback.name : '') || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (name.length < 2) return { error: 'Vui lòng nhập họ tên người được bảo hiểm', field: 'name' };
+  const idNumber = normalizeIdDoc(body.idNumber);
+  if (!idNumber) return { error: 'Số CCCD phải gồm 12 chữ số (hoặc số hộ chiếu, vd. C1234567)', field: 'idNumber' };
+  const dob = normalizeDob(body.dob);
+  if (!dob) return { error: 'Vui lòng nhập ngày sinh hợp lệ', field: 'dob' };
+  const derived = cccdInfo(idNumber).gender;
+  const gender = body.gender === 'Nam' || body.gender === 'Nữ' ? body.gender : derived;
+  if (!gender) return { error: 'Vui lòng chọn giới tính', field: 'gender' };
+  const phone = String(body.phone || (self ? fallback.phone : '') || '').replace(/[\s.()-]/g, '').slice(0, 20);
+  if (!/^\+?[0-9]{9,12}$/.test(phone)) return { error: 'Vui lòng nhập số điện thoại hợp lệ', field: 'phone' };
+  const email = String(body.email || (self ? fallback.email : '') || '').trim().slice(0, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email không hợp lệ', field: 'email' };
+  return { data: { relation, name, idNumber, dob, gender, phone, email } };
+}
+
+/** Số túi đủ điều kiện bảo hiểm của một đơn (theo khối lượng tối thiểu của chương trình). */
+async function eligibleBags(env, program, orderId) {
+  const minBagKg = Number(program.min_bag_kg || 0);
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags,
+            MIN(i.name) AS product_name
+     FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
+  ).bind(minBagKg, minBagKg, orderId).first();
+  return { bags: Math.min(Number((row && row.bags) || 0), MAX_BAGS_PER_ORDER), productName: (row && row.product_name) || '' };
+}
+
+/**
+ * Tạo suất ngay khi khách đặt đơn (trạng thái 'issued' = chờ Việt Cam xác nhận đơn), kèm thông tin người được
+ * bảo hiểm khách đã điền ở trang thanh toán (insured[k] cho suất k+1; thiếu → khách điền sau ở trang đơn hàng).
+ * Có hiệu lực khi đơn được xác nhận (activateOrderPolicies); huỷ đơn → huỷ suất (admin/sales.js).
+ * Lỗi ở đây không được làm hỏng đơn hàng — nơi gọi tự bắt lỗi.
+ */
+export async function issueForOrder(env, order, insured, consent) {
+  const program = await activeProgram(env);
+  if (!program) return { created: 0 };
+  const now = Math.floor(Date.now() / 1000);
+  if (program.ends_at && Number(program.ends_at) < now) return { created: 0 };
+  const { bags, productName } = await eligibleBags(env, program, order.id);
+  if (bags < Math.max(1, Number(program.min_bags || 1))) return { created: 0 };
+  const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE program_id = ?').bind(program.id).first();
+  const room = Math.max(0, Number(program.quota_total || 0) - Number((used && used.n) || 0));
+  const count = Math.min(bags, room);
+  const statements = [];
+  for (let seq = 1; seq <= count; seq++) {
+    const info = (insured || [])[seq - 1] || null;
+    statements.push(env.DB.prepare(
+      `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
+         customer_name, customer_phone, customer_email, status, premium_fee, premium_status, benefit_amount, qr_token,
+         agent_code, issued_at, source, user_id, beneficiary_name, beneficiary_relation, beneficiary_id, beneficiary_dob,
+         beneficiary_gender, beneficiary_phone, beneficiary_email, id_hash, consent_at, consent_version, consent_ip, consent_ua)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,NULL,?,'order',?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT DO NOTHING`,
+    ).bind(
+      crypto.randomUUID(), newPolicyCode(now) + '-' + seq, program.id, order.code, order.id, seq, productName,
+      order.name || '', order.phone || '', order.email || '',
+      Number(program.premium_fee || 0), Number(program.benefit_amount || 0), newToken(), now, order.userId || null,
+      info ? info.name : order.name || '', info ? info.relation : 'self', info ? info.idNumber : null, info ? info.dob : null,
+      info ? info.gender : null, info ? info.phone : null, info ? info.email || null : null,
+      info ? await cccdHash(info.idNumber) : null,
+      info ? now : null, info ? CONSENT_VERSION : null, info ? consent.ip : null, info ? consent.ua : null,
+    ));
+  }
+  if (statements.length) await env.DB.batch(statements);
+  return { created: statements.length };
+}
+
+/** Đơn được xác nhận → các suất 'issued' của đơn có hiệu lực từ lúc này, thời hạn theo chương trình. */
+export async function activateOrderPolicies(env, orderCode) {
+  const now = Math.floor(Date.now() / 1000);
+  const result = await env.DB.prepare(
+    `UPDATE insurance_policies SET status = 'activated', activated_at = ?,
+       expires_at = ? + COALESCE((SELECT p.duration_days FROM insurance_programs p WHERE p.id = insurance_policies.program_id), 30) * 86400
+     WHERE order_code = ? AND status = 'issued' AND source = 'order'`,
+  ).bind(now, now, orderCode).run();
+  return Number((result.meta && result.meta.changes) || 0);
 }
 
 // ------------------------------------------------------------ suất theo đơn web (trang đơn hàng)
@@ -296,8 +422,13 @@ function offerFromBags(program, bags) {
     benefitMode: program.benefit_mode === 'choose' ? 'choose' : 'all',
     benefits: parseBenefits(program.benefits).map((b) => ({ title: b.title, note: b.note, amount: b.amount, logo: b.logo })),
     registerUrl: program.register_url || '',
+    // Số người khách điền thông tin ngay ở trang thanh toán (tối đa); suất còn lại điền sau ở trang đơn hàng.
+    formLimit: Math.min(bags, CHECKOUT_INSURED_MAX),
   };
 }
+
+/** Trang thanh toán nhận tối đa ngần này người được bảo hiểm trong một đơn. */
+export const CHECKOUT_INSURED_MAX = 20;
 
 export async function orderPolicies(env, orderCode) {
   const { results } = await env.DB.prepare(
@@ -317,7 +448,7 @@ export async function orderPolicies(env, orderCode) {
       relation: row.beneficiary_relation || 'self',
       beneficiaryName: row.beneficiary_name || '',
       beneficiaryId: maskCccd(row.beneficiary_id),
-      needsInfo: status === 'activated' && !row.beneficiary_id,
+      needsInfo: (status === 'activated' || status === 'issued') && !row.beneficiary_id,
       hasCertificate: hasCertificate(row, status),
       activatedAt: Number(row.activated_at || 0),
       expiresAt: Number(row.expires_at || 0),

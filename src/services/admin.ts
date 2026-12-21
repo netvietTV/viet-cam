@@ -2,6 +2,7 @@
 // Endpoint cũ (overview / products / orders) giữ nguyên chữ ký để không phá vỡ luồng đang chạy.
 
 import { api, ApiError, authFetch, del, get, patch, post, put } from '../lib/api.ts';
+import type { BmCertificateData } from '../lib/bao-minh-word.ts';
 import type { MyPolicy, MyPoliciesResponse,
   ActivateResponse,
   AdminCustomersResponse,
@@ -347,7 +348,7 @@ export const issuePolicies = (id: string): Promise<IssueResult> =>
 // ------------------------------------------------------------- suất / QR
 
 export const fetchPolicies = (
-  params: { page?: number; status?: string; premium?: string; program?: string; q?: string } = {},
+  params: { page?: number; status?: string; premium?: string; program?: string; q?: string; info?: string; source?: string } = {},
 ): Promise<PoliciesResponse> =>
   get<PoliciesResponse>('/admin/policies' + qs({
     page: params.page || 1,
@@ -355,7 +356,32 @@ export const fetchPolicies = (
     premium: params.premium,
     program: params.program,
     q: params.q,
+    info: params.info,
+    source: params.source,
   }));
+
+/** Dữ liệu điền Giấy chứng nhận Bảo Minh (Word) của một suất — có số CCCD đầy đủ. */
+export const fetchPolicyCertificate = (code: string): Promise<{ certificate: BmCertificateData & { status: string } }> =>
+  get<{ certificate: BmCertificateData & { status: string } }>('/admin/policies/' + encodeURIComponent(code) + '/certificate');
+
+/** Tải file CSV (mở bằng Excel) danh sách người đăng ký bảo hiểm theo bộ lọc. */
+export async function downloadPoliciesCsv(params: { status?: string; q?: string; info?: string; source?: string }): Promise<void> {
+  const response = await authFetch('/admin/policies/export' + qs({ status: params.status, q: params.q, info: params.info, source: params.source }));
+  if (!response.ok) {
+    let message = 'Không xuất được danh sách';
+    try { message = ((await response.json()) as any).error || message; } catch (_) { /* ignore */ }
+    throw new ApiError(message, response.status);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'nguoi-dang-ky-bao-hiem-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
 
 export const fetchPolicy = (code: string): Promise<{ policy: InsurancePolicy }> =>
   get<{ policy: InsurancePolicy }>('/admin/policies/' + encodeURIComponent(code));
@@ -371,6 +397,7 @@ export const updatePolicy = (
     agentCode: string;
     customerName: string;
     customerPhone: string;
+    insured: { relation: string; name: string; dob: string; idNumber: string; gender: string; phone: string; email: string };
   }>,
 ): Promise<{ ok: boolean; status: string; premiumStatus: string }> =>
   patch<{ ok: boolean; status: string; premiumStatus: string }>('/admin/policies/' + encodeURIComponent(code), body);
@@ -462,7 +489,9 @@ export const activatePackaging = (body: {
   name: string;
   idNumber: string;
   dob: string;
+  gender: string;
   phone: string;
+  email: string;
   consent: boolean;
 }): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', { ...body, mode: 'packaging' });
 

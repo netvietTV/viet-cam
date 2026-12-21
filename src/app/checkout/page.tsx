@@ -1,6 +1,8 @@
 import { Icon } from '../../components/icon.tsx';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import type { InsuranceOffer } from '../../types/index.ts';
+import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import type { InsuredInput } from '../../components/insured-form.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { clearCart, getCart } from '../../features/cart/store.ts';
@@ -49,10 +51,21 @@ export default function CheckoutPage() {
   const noVoucher = partnerOrder || flashOrder;
   // Quà tặng bảo hiểm của giỏ hàng (server đếm túi đủ điều kiện theo chương trình đang chạy).
   const [insOffer, setInsOffer] = React.useState<InsuranceOffer | null>(null);
+  // Đăng ký bảo hiểm ngay khi mua: mỗi túi đủ điều kiện = 1 người được bảo hiểm. null = "điền sau" (trang đơn hàng).
+  const [insured, setInsured] = React.useState<(InsuredInput | null)[]>([]);
+  const [insErrors, setInsErrors] = React.useState<Record<number, Partial<Record<keyof InsuredInput, string>>>>({});
+  const [insConsent, setInsConsent] = React.useState(false);
   React.useEffect(() => {
     if (!items.length) return;
     post<{ offer: InsuranceOffer | null }>('/insurance/offer', { items: items.map((item) => ({ id: item.id, qty: item.qty })) })
-      .then((res) => setInsOffer(res.offer || null))
+      .then((res) => {
+        const offer = res.offer || null;
+        setInsOffer(offer);
+        const slots = offer && !offer.registerUrl ? Math.max(0, Math.min(offer.formLimit || offer.bags, 20)) : 0;
+        const buyer = { name: (user && user.name) || '', phone: (user && user.phone) || '', email: (user && user.email) || '' };
+        // Suất 1 điền sẵn thông tin người mua (bản thân); các suất sau mở khi khách bấm "Điền thông tin".
+        setInsured(Array.from({ length: slots }, (_, k) => (k === 0 ? emptyInsured('self', buyer) : null)));
+      })
       .catch(() => setInsOffer(null));
   }, []);
   React.useEffect(() => {
@@ -249,6 +262,31 @@ export default function CheckoutPage() {
     return next;
   };
 
+  /** Kiểm tra phần đăng ký bảo hiểm; lỗi → hiện dưới từng ô, cuộn tới ô đầu tiên. Trả true khi hợp lệ. */
+  const validateInsurance = () => {
+    const all: Record<number, Partial<Record<keyof InsuredInput, string>>> = {};
+    let firstSel = '';
+    insured.forEach((v, k) => {
+      if (!v) return;
+      const e = checkInsured(v);
+      if (Object.keys(e).length) {
+        all[k] = e;
+        if (!firstSel) firstSel = '#ck-ins-' + k + '-' + Object.keys(e)[0];
+      }
+    });
+    setInsErrors(all);
+    let message = firstSel ? 'Vui lòng kiểm tra thông tin người được bảo hiểm.' : '';
+    if (!message && insured.some(Boolean) && !insConsent) {
+      message = 'Vui lòng đánh dấu đồng ý chia sẻ thông tin người được bảo hiểm cho Bảo Minh.';
+      firstSel = '#ck-ins-consent';
+    }
+    if (!message) return true;
+    const el = document.querySelector(firstSel) as HTMLElement | null;
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus({ preventScroll: true }); }
+    toast(message, 'err');
+    return false;
+  };
+
   const placeOrder = async (event?: any) => {
     if (event && event.preventDefault) event.preventDefault();
     if (placing || creditBlock) return;
@@ -264,6 +302,7 @@ export default function CheckoutPage() {
       toast(next[first], 'err');
       return;
     }
+    if (!validateInsurance()) return;
 
     setPlacing(true);
     try {
@@ -282,6 +321,8 @@ export default function CheckoutPage() {
         voucher: noVoucher ? '' : voucherCode,
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
+        insured: insured.map((v) => (v ? insuredPayload(v) : null)),
+        insuranceConsent: insured.some(Boolean) ? insConsent : undefined,
       });
       if (!addressId && saveAddress && addresses.length < 10) {
         await addAddress({
@@ -486,6 +527,59 @@ export default function CheckoutPage() {
                 </div>
               ) : null}
             </section>
+
+            {insured.length > 0 && insOffer ? (
+              <section className="ck-card ck-ins" id="ck-insurance">
+                <div className="ck-card-head">
+                  <span className="ck-no">5</span>
+                  <div>
+                    <h2>Đăng ký bảo hiểm</h2>
+                    <p>
+                      {'Đơn có ' + insOffer.bags + ' túi đủ điều kiện = ' + insOffer.bags + ' suất Bảo hiểm Chăm sóc sức khỏe Bảo Minh. '}
+                      Điền thông tin người được bảo hiểm để Việt Cam đăng ký và cấp giấy chứng nhận.
+                    </p>
+                  </div>
+                </div>
+                {insured.map((v, k) => (
+                  <div className={'ck-ins-slot' + (v ? ' open' : '')} key={k} id={'ck-ins-slot-' + k}>
+                    <div className="ck-ins-head">
+                      <b><Icon name="shield-check" size={15} /> {'Người được bảo hiểm ' + (k + 1)}</b>
+                      {v ? (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setInsured((list) => list.map((x, i) => (i === k ? null : x))); setInsErrors((e) => ({ ...e, [k]: {} })); }}>
+                          Điền sau
+                        </button>
+                      ) : (
+                        <button type="button" className="btn btn-outline btn-sm" data-ins-open={k} onClick={() => setInsured((list) => list.map((x, i) => (i === k ? emptyInsured(k === 0 ? 'self' : 'relative', { name: form.name, phone: form.phone, email: form.email }) : x)))}>
+                          Điền thông tin
+                        </button>
+                      )}
+                    </div>
+                    {v ? (
+                      <InsuredFields
+                        idPrefix={'ck-ins-' + k}
+                        value={v}
+                        buyer={{ name: form.name, phone: form.phone, email: form.email }}
+                        errors={insErrors[k]}
+                        onChange={(next) => {
+                          setInsured((list) => list.map((x, i) => (i === k ? next : x)));
+                          if (insErrors[k]) setInsErrors((e) => ({ ...e, [k]: {} }));
+                        }}
+                      />
+                    ) : <p className="tiny muted" style={{ margin: 0 }}>Chưa điền — bạn có thể điền sau tại trang đơn hàng.</p>}
+                  </div>
+                ))}
+                {insOffer.bags > insured.length ? (
+                  <p className="tiny muted" style={{ margin: 0 }}>{'Các suất còn lại (' + (insOffer.bags - insured.length) + ') điền tại trang đơn hàng sau khi đặt.'}</p>
+                ) : null}
+                {insured.some(Boolean) ? (
+                  <label className="ka-consent" htmlFor="ck-ins-consent">
+                    <input id="ck-ins-consent" type="checkbox" checked={insConsent} onChange={(e: any) => setInsConsent(e.target.checked)} />
+                    <span>Tôi xác nhận thông tin trên chính xác, đã được người được bảo hiểm đồng ý, và đồng ý để Việt Cam chia sẻ thông tin này cho Bảo Minh để đăng ký bảo hiểm.</span>
+                  </label>
+                ) : null}
+                <p className="tiny muted" style={{ margin: 0 }}>Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng; giấy chứng nhận xem và tải tại trang đơn hàng.</p>
+              </section>
+            ) : null}
           </div>
 
           <div className="ck-side co-side">

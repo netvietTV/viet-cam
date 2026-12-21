@@ -18,6 +18,9 @@ export interface CreateOrderBody {
   voucher: string;
   refCode: string;
   idempotencyKey: string;
+  /** Người được bảo hiểm của từng suất (theo thứ tự túi); null = điền sau ở trang đơn hàng. */
+  insured?: (Record<string, string> | null)[];
+  insuranceConsent?: boolean;
 }
 
 export const createOrder = (body: CreateOrderBody): Promise<{ order: Order; duplicate?: boolean }> =>

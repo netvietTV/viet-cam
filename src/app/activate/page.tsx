@@ -5,7 +5,8 @@
 //    1 suất đang hiệu lực (server kiểm tra).
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 
-import { DatePicker, todayIso } from '../../components/date-picker.tsx';
+import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import type { InsuredInput } from '../../components/insured-form.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
@@ -84,9 +85,9 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
   const session = useStore(subscribeSession, getSession);
   const user = session.user;
   const [mine, setMine] = React.useState<MyPolicy[]>([]);
-  const [relation, setRelation] = React.useState<'self' | 'relative'>('self');
-  const [form, setForm] = React.useState({ name: '', idNumber: '', dob: '', phone: '' });
-  const [account, setAccount] = React.useState({ name: '', phone: '' });
+  const [form, setForm] = React.useState<InsuredInput>(() => emptyInsured('self'));
+  const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
+  const [account, setAccount] = React.useState({ name: '', phone: '', email: '' });
   const [consent, setConsent] = React.useState(false);
   const [error, setError] = React.useState('');
   const [field, setField] = React.useState('');
@@ -97,7 +98,7 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
     fetchMyPolicies()
       .then((r) => {
         setMine(r.policies);
-        setAccount(r.account);
+        setAccount({ name: r.account.name || '', phone: r.account.phone || '', email: (user && user.email) || '' });
         return r;
       })
       .catch(() => null);
@@ -105,41 +106,35 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
   React.useEffect(() => {
     if (!user) return;
     loadMine().then((r) => {
-      if (r) setForm((f) => ({ ...f, name: f.name || r.account.name, phone: f.phone || r.account.phone }));
+      if (r) setForm((f) => (f.relation === 'self' ? { ...f, name: f.name || r.account.name, phone: f.phone || r.account.phone, email: f.email || (user && user.email) || '' } : f));
     });
   }, [user && user.id]);
 
   const pickRelation = (next: 'self' | 'relative') => {
-    setRelation(next);
     setError('');
     setField('');
-    setForm((f) => ({ ...f, name: next === 'self' ? account.name : '', idNumber: '', dob: '' }));
+    setErrors({});
+    setForm(emptyInsured(next, account));
   };
-
-  const set = (key: keyof typeof form) => (event: any) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
   const submit = async (event: any) => {
     event.preventDefault();
     setError('');
     setField('');
-    const digits = form.idNumber.replace(/[\s.-]/g, '');
-    if (form.name.trim().length < 2) { setField('name'); setError('Vui lòng nhập họ tên người được bảo hiểm.'); return; }
-    if (!/^[0-9]{12}$/.test(digits)) { setField('idNumber'); setError('Số CCCD phải gồm đúng 12 chữ số.'); return; }
-    if (relation === 'relative' && !form.dob) { setField('dob'); setError('Vui lòng nhập ngày sinh của người thân.'); return; }
-    if (!/^\+?[0-9]{9,12}$/.test(form.phone.replace(/[\s.]/g, ''))) { setField('phone'); setError('Vui lòng nhập số điện thoại liên hệ hợp lệ.'); return; }
+    const found = checkInsured(form);
+    setErrors(found);
+    if (Object.keys(found).length) { setError('Vui lòng kiểm tra các ô được đánh dấu.'); return; }
     if (!consent) { setField('consent'); setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.'); return; }
     setBusy(true);
     try {
-      const result = await activatePackaging({
-        relation, name: form.name.trim(), idNumber: digits, dob: form.dob, phone: form.phone.trim(), consent: true,
-      });
+      const result = await activatePackaging({ ...insuredPayload(form), consent: true });
       setDone(result.policy);
       toast('Kích hoạt bảo hiểm thành công', 'ok');
       loadMine();
     } catch (submitError: any) {
       setError(errorMessage(submitError));
       const f = submitError && submitError.data && submitError.data.field;
-      if (f) setField(f);
+      if (f) { setField(f); if (f !== 'consent') setErrors({ [f]: errorMessage(submitError) }); }
     } finally {
       setBusy(false);
     }
@@ -194,32 +189,7 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
       ) : (
         <form className="card pad" style={{ display: 'grid', gap: 12 }} onSubmit={submit} id="ka-form" noValidate>
           <b style={{ fontSize: 15 }}>Khai báo người được bảo hiểm</b>
-          <div className="ka-relation" role="radiogroup" aria-label="Người được bảo hiểm">
-            {([['self', 'Bản thân tôi'], ['relative', 'Người thân']] as const).map(([value, label]) => (
-              <label key={value} className={'ka-rel' + (relation === value ? ' on' : '')}>
-                <input type="radio" name="ka-relation" value={value} checked={relation === value} onChange={() => pickRelation(value)} />
-                {label}
-              </label>
-            ))}
-          </div>
-          <div className="grid-2">
-            <div className="field">
-              <label htmlFor="ka-name">{relation === 'self' ? 'Họ tên (theo tài khoản)' : 'Họ tên người thân'}</label>
-              <input className="input" id="ka-name" autoComplete="name" value={form.name} onChange={set('name')} aria-invalid={field === 'name'} />
-            </div>
-            <div className="field">
-              <label htmlFor="ka-id">Số CCCD (12 số)</label>
-              <input className="input" id="ka-id" inputMode="numeric" maxLength={15} value={form.idNumber} onChange={set('idNumber')} aria-invalid={field === 'idNumber'} />
-            </div>
-            <div className="field">
-              <label htmlFor="ka-dob">{'Ngày sinh' + (relation === 'self' ? ' (không bắt buộc)' : '')}</label>
-              <DatePicker id="ka-dob" value={form.dob} max={todayIso()} onChange={(v) => set('dob')({ target: { value: v } })} invalid={field === 'dob'} />
-            </div>
-            <div className="field">
-              <label htmlFor="ka-phone">Số điện thoại liên hệ</label>
-              <input className="input" id="ka-phone" type="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} aria-invalid={field === 'phone'} />
-            </div>
-          </div>
+          <InsuredFields idPrefix="ka" value={form} buyer={account} errors={errors} onChange={(next) => { setForm(next); setErrors({}); }} />
           <label className={'ka-consent' + (field === 'consent' ? ' err' : '')}>
             <input type="checkbox" id="ka-consent" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
             <span>{CONSENT_TEXT}</span>

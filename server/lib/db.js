@@ -1144,6 +1144,22 @@ const EXTRA_MIGRATIONS = [
         WHERE sub LIKE '%Túi 1kg, 2kg, 5kg, 10kg, 25kg%';
       DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
   },
+  {
+    id: 74,
+    // v74 — Đăng ký bảo hiểm khi mua hàng (21/12/2026): khách điền người được bảo hiểm ngay ở trang thanh toán, đủ các ô
+    //  của Giấy chứng nhận Bảo Minh. Thêm giới tính / SĐT / email RIÊNG của người được bảo hiểm (trước lấy của người mua).
+    //  Admin: 3 phân hệ "Chương trình bảo hiểm", "QR & suất bảo hiểm", "Phí bảo hiểm" gộp thành "Đăng ký bảo hiểm"
+    //  (bao-hiem) — chép quyền cũ (mức cao nhất) sang phân hệ mới, kể cả vai trò tự tạo.
+    sql: `ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS beneficiary_gender TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS beneficiary_phone TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS beneficiary_email TEXT;
+      CREATE INDEX IF NOT EXISTS idx_policies_order_id ON insurance_policies (order_id);
+      INSERT INTO role_permissions (role_key, module_key, level)
+        SELECT role_key, 'bao-hiem', MAX(level) FROM role_permissions
+        WHERE module_key IN ('chuong-trinh', 'qr', 'phi-bao-hiem') GROUP BY role_key
+      ON CONFLICT DO NOTHING;
+      UPDATE admin_notifications SET module = 'bao-hiem', link = '/admin/bao-hiem' WHERE module IN ('qr', 'chuong-trinh', 'phi-bao-hiem');`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

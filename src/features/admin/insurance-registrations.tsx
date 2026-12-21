@@ -1,0 +1,371 @@
+// Phân hệ "Đăng ký bảo hiểm" — thay cho 3 mục cũ (Chương trình / QR & suất / Phí bảo hiểm).
+// Khách mua hàng → điền thông tin người được bảo hiểm ngay lúc đặt (hoặc bổ sung ở trang đơn hàng / QR bao bì).
+// Ở đây admin xem đủ các ô của Giấy chứng nhận Bảo Minh, sửa khi khách báo nhầm, tải Giấy chứng nhận (Word)
+// từng người và xuất danh sách (CSV mở bằng Excel) để gửi Bảo Minh.
+
+import { Icon } from '../../components/icon.tsx';
+import { LoadingRow } from '../../components/loading-row.tsx';
+import { PageError } from '../../components/page-error.tsx';
+import { InsuredFields, checkInsured, insuredPayload, type InsuredInput } from '../../components/insured-form.tsx';
+import { useLoad } from '../../hooks/use-load.ts';
+import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, updatePolicy } from '../../services/admin.ts';
+import { toast } from '../../features/toast/store.ts';
+import { errorMessage } from '../../lib/api.ts';
+import { bmRelationText, downloadBmWord } from '../../lib/bao-minh-word.ts';
+import { formatDate } from '../../lib/format.ts';
+import { STATUS_MAP } from '../../constants/index.ts';
+import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog } from './ui.tsx';
+import type { InsurancePolicy, PoliciesResponse } from '../../types/admin.ts';
+
+const STATUS_TABS: [string, string][] = [
+  ['', 'Tất cả'],
+  ['issued', 'Chờ xác nhận đơn'],
+  ['activated', 'Đang hiệu lực'],
+  ['expired', 'Hết hạn'],
+  ['cancelled', 'Đã huỷ'],
+];
+
+const INFO_TABS: [string, string][] = [
+  ['', 'Mọi hồ sơ'],
+  ['done', 'Đã điền thông tin'],
+  ['missing', 'Chưa điền thông tin'],
+];
+
+/** Trạng thái hiển thị: suất 'activated' đã quá hạn tính là hết hạn. */
+function statusOf(p: InsurancePolicy): { label: string; tone: string } {
+  if (p.status === 'activated' && p.expiresAt && p.expiresAt * 1000 <= Date.now()) return { label: 'Hết hạn', tone: 'grey' };
+  if (p.status === 'activated') return { label: 'Đang hiệu lực', tone: 'green' };
+  if (p.status === 'issued') return { label: 'Chờ xác nhận đơn', tone: 'blue' };
+  if (p.status === 'expired') return { label: 'Hết hạn', tone: 'grey' };
+  if (p.status === 'cancelled') return { label: 'Đã huỷ', tone: 'red' };
+  return { label: p.status, tone: 'grey' };
+}
+
+const orderLabel = (s: string): string => (STATUS_MAP[s] ? STATUS_MAP[s].label : s);
+
+function dobText(iso?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+
+async function downloadWordFor(code: string): Promise<void> {
+  try {
+    const { certificate } = await fetchPolicyCertificate(code);
+    await downloadBmWord(certificate);
+  } catch (e) {
+    toast(errorMessage(e), 'err');
+  }
+}
+
+function Info({ label, value }: { label: string; value?: any }) {
+  return (
+    <div className="adm-insreg-info">
+      <span>{label}</span>
+      <b>{value || '—'}</b>
+    </div>
+  );
+}
+
+function RegistrationPanel({ policy, onClose, onSaved }: { policy: InsurancePolicy; onClose: () => void; onSaved: () => void }) {
+  const [editing, setEditing] = React.useState(!policy.hasInfo && policy.status !== 'cancelled');
+  const [form, setForm] = React.useState<InsuredInput>({
+    relation: policy.relation === 'relative' ? 'relative' : 'self',
+    name: policy.beneficiaryName || (policy.relation === 'relative' ? '' : policy.customerName),
+    dob: policy.beneficiaryDob || '',
+    idNumber: policy.beneficiaryId || '',
+    gender: (policy.beneficiaryGender as InsuredInput['gender']) || '',
+    phone: policy.beneficiaryPhone || (policy.relation === 'relative' ? '' : policy.customerPhone),
+    email: policy.beneficiaryEmail || '',
+  });
+  const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
+  const [saving, setSaving] = React.useState(false);
+  const [wordBusy, setWordBusy] = React.useState(false);
+  const st = statusOf(policy);
+  const buyer = { name: policy.customerName, phone: policy.customerPhone, email: policy.customerEmail };
+
+  const save = async () => {
+    const found = checkInsured(form);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    try {
+      await updatePolicy(policy.code, { insured: insuredPayload(form) });
+      toast('Đã lưu thông tin suất ' + policy.code, 'ok');
+      onSaved();
+      onClose();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelPolicy = async () => {
+    const ok = await confirmDialog({
+      title: 'Huỷ suất bảo hiểm ' + policy.code + '?',
+      message: 'Suất bị huỷ không còn được bảo hiểm và không thể tải Giấy chứng nhận.',
+      confirmLabel: 'Huỷ suất',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await updatePolicy(policy.code, { status: 'cancelled' });
+      toast('Đã huỷ suất ' + policy.code, 'ok');
+      onSaved();
+      onClose();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    }
+  };
+
+  const word = async () => {
+    setWordBusy(true);
+    await downloadWordFor(policy.code);
+    setWordBusy(false);
+  };
+
+  return (
+    <Modal
+      title={'Hồ sơ bảo hiểm ' + policy.code}
+      onClose={onClose}
+      footer={
+        <>
+          {policy.status !== 'cancelled' ? (
+            <button className="btn btn-ghost" type="button" onClick={cancelPolicy}>Huỷ suất</button>
+          ) : null}
+          <span style={{ flex: 1 }} />
+          {editing ? (
+            <>
+              {policy.hasInfo ? <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>Thôi sửa</button> : null}
+              <button className="btn" type="button" id="adm-insreg-save" disabled={saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu thông tin'}</button>
+            </>
+          ) : (
+            <>
+              {policy.status !== 'cancelled' ? (
+                <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Sửa</button>
+              ) : null}
+              <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled'} onClick={word}>
+                <Icon name="file-down" size={14} /> {wordBusy ? 'Đang tạo…' : 'Tải Giấy chứng nhận (Word)'}
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <Chip tone={st.tone}>{st.label}</Chip>
+        <span className="chip chip-grey">{policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
+        {policy.orderStatus ? <span className="chip chip-grey">{'Đơn: ' + orderLabel(policy.orderStatus)}</span> : null}
+      </div>
+
+      <h4 className="adm-insreg-h">Người được bảo hiểm</h4>
+      {editing ? (
+        <InsuredFields idPrefix="adm-ins" value={form} onChange={setForm} buyer={buyer} errors={errors} />
+      ) : (
+        <div className="adm-insreg-grid">
+          <Info label="Họ và tên" value={policy.beneficiaryName && policy.beneficiaryName.toUpperCase()} />
+          <Info label="Ngày sinh" value={dobText(policy.beneficiaryDob)} />
+          <Info label="Số CCCD / Hộ chiếu" value={policy.beneficiaryId} />
+          <Info label="Giới tính" value={policy.beneficiaryGender} />
+          <Info label="Mối quan hệ với Bên mua BH" value={policy.hasInfo ? bmRelationText(policy.relation || 'self') : ''} />
+          <Info label="Điện thoại" value={policy.beneficiaryPhone} />
+          <Info label="Email" value={policy.beneficiaryEmail} />
+          <Info label="Đồng ý điều khoản" value={policy.consentAt ? formatDate(policy.consentAt, true) + (policy.consentIp ? ' · IP ' + policy.consentIp : '') : ''} />
+        </div>
+      )}
+
+      <h4 className="adm-insreg-h">Thời hạn bảo hiểm</h4>
+      <div className="adm-insreg-grid">
+        <Info label="Chương trình" value={policy.programName} />
+        <Info label="Từ" value={policy.activatedAt ? formatDate(policy.activatedAt, true) : 'Khi đơn hàng được xác nhận'} />
+        <Info label="Đến" value={policy.expiresAt ? formatDate(policy.expiresAt, true) : ''} />
+        <Info label="Ngày cấp suất" value={formatDate(policy.issuedAt, true)} />
+      </div>
+
+      <h4 className="adm-insreg-h">Người mua (khách đặt hàng)</h4>
+      <div className="adm-insreg-grid">
+        <Info label="Họ tên" value={policy.customerName} />
+        <Info label="Điện thoại" value={policy.customerPhone} />
+        <Info label="Email" value={policy.customerEmail} />
+        <Info label="Sản phẩm" value={policy.productName} />
+      </div>
+      {policy.orderCode ? (
+        <a className="tiny bold" href={'/admin/don-hang?q=' + encodeURIComponent(policy.orderCode)} style={{ color: 'var(--blue)' }}>Mở đơn {policy.orderCode} →</a>
+      ) : null}
+    </Modal>
+  );
+}
+
+export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQuery?: string }) {
+  const [status, setStatus] = React.useState('');
+  const [info, setInfo] = React.useState('');
+  const [input, setInput] = React.useState(initialQuery);
+  const [applied, setApplied] = React.useState(initialQuery);
+  const [page, setPage] = React.useState(1);
+  const [rows, setRows] = React.useState<InsurancePolicy[]>([]);
+  const [hasMore, setHasMore] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [selected, setSelected] = React.useState<InsurancePolicy | null>(null);
+  const [exporting, setExporting] = React.useState(false);
+  const [wordCode, setWordCode] = React.useState('');
+
+  const filters = { status, info, q: applied };
+  const { data, error, loading, reload } = useLoad<PoliciesResponse>(
+    () => fetchPolicies({ page: 1, ...filters }),
+    [status + '|' + info + '|' + applied],
+  );
+
+  React.useEffect(() => {
+    if (!data) return;
+    setRows(data.policies || []);
+    setPage(1);
+    setHasMore(!!data.hasMore);
+  }, [data]);
+
+  if (loading && !data) return <LoadingRow text="Đang tải danh sách đăng ký bảo hiểm…" />;
+  if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const result = await fetchPolicies({ page: next, ...filters });
+      setRows((current) => [...current, ...(result.policies || [])]);
+      setPage(next);
+      setHasMore(!!result.hasMore);
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      await downloadPoliciesCsv(filters);
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const word = async (code: string) => {
+    setWordCode(code);
+    await downloadWordFor(code);
+    setWordCode('');
+  };
+
+  const s = data.stats || { total: 0, registered: 0, missing: 0, pending: 0, active: 0, expired: 0, cancelled: 0, last7: 0 };
+
+  return (
+    <>
+      <ModuleHead
+        title="Đăng ký bảo hiểm"
+        sub="Người được bảo hiểm Bảo hiểm Chăm sóc sức khỏe Bảo Minh — khách điền khi đặt hàng. Tải Giấy chứng nhận (Word) từng người hoặc xuất danh sách gửi Bảo Minh."
+      >
+        <SearchBox
+          id="adm-ins-search"
+          value={input}
+          onChange={setInput}
+          onSubmit={() => setApplied(input.trim())}
+          placeholder="Tên / CCCD / SĐT / email / mã đơn"
+        />
+        <button className="btn btn-ghost btn-sm" type="button" id="adm-insreg-export" disabled={exporting} onClick={exportCsv}>
+          <Icon name="download" size={14} /> {exporting ? 'Đang xuất…' : 'Xuất Excel (CSV)'}
+        </button>
+      </ModuleHead>
+
+      <div className="adm-kpi">
+        <Kpi label="Đã đăng ký" value={s.registered} sub={s.last7 + ' suất mới trong 7 ngày'} tone="accent" icon="users" />
+        <Kpi label="Đang hiệu lực" value={s.active} sub={s.expired + ' đã hết hạn'} tone="green" icon="badge-check" />
+        <Kpi label="Chờ xác nhận đơn" value={s.pending} sub="Hiệu lực khi đơn được xác nhận" tone="blue" icon="clock" />
+        <Kpi label="Chưa điền thông tin" value={s.missing} sub={s.cancelled + ' suất đã huỷ'} tone="dark" icon="alert-triangle" />
+      </div>
+
+      <div className="adm-tabs">
+        {STATUS_TABS.map(([value, label]) => (
+          <button key={value || 'all'} className={status === value ? 'active' : ''} type="button" onClick={() => setStatus(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="adm-tabs">
+        {INFO_TABS.map(([value, label]) => (
+          <button key={value || 'all-info'} className={info === value ? 'active' : ''} type="button" onClick={() => setInfo(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <section className="adm-panel adm-table-tight">
+        <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
+          <table className="tbl adm-insreg-tbl">
+            <thead>
+              <tr>
+                <th>Người được bảo hiểm</th>
+                <th>Ngày sinh · Giới tính</th>
+                <th>CCCD / Hộ chiếu</th>
+                <th>Liên hệ</th>
+                <th>Quan hệ</th>
+                <th>Người mua · Đơn</th>
+                <th>Trạng thái · Thời hạn</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const st = statusOf(p);
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      {p.hasInfo ? <b>{p.beneficiaryName}</b> : <span className="chip chip-amber">Chưa điền thông tin</span>}
+                      <div className="tiny muted adm-code">{p.code}</div>
+                    </td>
+                    <td className="adm-nowrap">
+                      {dobText(p.beneficiaryDob) || '—'}
+                      <div className="tiny muted">{p.beneficiaryGender || ''}</div>
+                    </td>
+                    <td className="adm-nowrap">{p.beneficiaryId || '—'}</td>
+                    <td>
+                      {p.beneficiaryPhone || '—'}
+                      <div className="tiny muted">{p.beneficiaryEmail || ''}</div>
+                    </td>
+                    <td className="tiny">{p.hasInfo ? (p.relation === 'relative' ? 'Người thân' : 'Bản thân') : '—'}</td>
+                    <td>
+                      {p.customerName || '—'}
+                      <div className="tiny muted">
+                        {p.source === 'packaging' ? 'QR bao bì' : (p.orderCode || '—') + (p.orderStatus ? ' · ' + orderLabel(p.orderStatus) : '')}
+                      </div>
+                    </td>
+                    <td>
+                      <Chip tone={st.tone}>{st.label}</Chip>
+                      <div className="tiny muted adm-nowrap" style={{ marginTop: 3 }}>
+                        {p.activatedAt ? formatDate(p.activatedAt) + ' → ' + formatDate(p.expiresAt) : 'Cấp ' + formatDate(p.issuedAt)}
+                      </div>
+                    </td>
+                    <td className="adm-nowrap">
+                      <button className="btn btn-ghost btn-sm" type="button" data-ins-open={p.code} onClick={() => setSelected(p)}>
+                        {p.hasInfo ? 'Chi tiết' : 'Điền'}
+                      </button>
+                      {p.hasInfo && p.status !== 'cancelled' ? (
+                        <button className="btn btn-ghost btn-sm" type="button" title="Tải Giấy chứng nhận (Word)" data-ins-word={p.code} disabled={wordCode === p.code} onClick={() => word(p.code)}>
+                          <Icon name="file-down" size={14} /> Word
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!rows.length ? <EmptyRow colSpan={8} text="Chưa có người đăng ký bảo hiểm nào khớp bộ lọc." /> : null}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} hasMore={hasMore} loading={loadingMore} onMore={loadMore} total={data.total} />
+      </section>
+
+      {selected ? <RegistrationPanel policy={selected} onClose={() => setSelected(null)} onSaved={reload} /> : null}
+    </>
+  );
+}

@@ -186,7 +186,7 @@ export function InsuranceSection() {
       <SectionHead
         title="Bảo hiểm của tôi"
         sub={list.length ? list.length + ' suất bảo hiểm' + (pending ? ' · ' + pending + ' suất chờ kích hoạt' : '') : undefined}
-        action={<a className="btn btn-sm" href="/kich-hoat">Kích hoạt / bổ sung CCCD</a>}
+        action={<a className="btn btn-sm" href="/kich-hoat">Kích hoạt / điền thông tin</a>}
       />
       {!list.length ? (
         <EmptyState icon="shield-check" title="Chưa có suất bảo hiểm" sub="Mỗi túi gạo đủ điều kiện kèm 01 suất bảo hiểm. Suất sẽ hiện ở đây sau khi đơn được xác nhận." action={<a className="btn" href="/bao-hiem">Xem chương trình</a>} />

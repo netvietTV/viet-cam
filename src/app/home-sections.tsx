@@ -92,9 +92,9 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
           {all ? 'Mỗi suất hưởng đồng thời ' + program.benefits.length + ' quyền lợi: ' + program.benefits.map((b) => (b.note || b.title) + ' đến ' + shortVnd(Number(b.amount) || 0)).join(' và ') + '.' : program.benefits.length >= 2 ? 'Chọn một trong các gói quyền lợi.' : 'Quyền lợi: ' + (program.benefits[0].note || program.benefits[0].title) + ' đến ' + shortVnd(Number(program.benefits[0].amount) || 0) + '.'}
         </p>
         <ol className="hm-ins-steps">
-          <li><b>1</b>Mua túi gạo trên web hoặc tại đại lý</li>
-          <li><b>2</b>Việt Cam xác nhận đơn, hoặc kích hoạt tại {location.host.replace(/^www\./, '')}/bao-hiem</li>
-          <li><b>3</b>Bảo hiểm có hiệu lực ngay, bổ sung CCCD là xong</li>
+          <li><b>1</b>Mua túi gạo trên web, điền thông tin người được bảo hiểm khi đặt hàng</li>
+          <li><b>2</b>Việt Cam xác nhận đơn (mua tại đại lý: kích hoạt tại {location.host.replace(/^www\./, '')}/bao-hiem)</li>
+          <li><b>3</b>Bảo hiểm có hiệu lực, tải Giấy chứng nhận tại trang đơn hàng</li>
         </ol>
         <div className="hm-ins-cta">
           <a className="btn btn-gold" href="/bao-hiem">

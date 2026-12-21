@@ -14,7 +14,7 @@ import {
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { get, errorMessage } from '../../lib/api.ts';
-import { escapeXml, fillDocxTemplate, saveBlob } from '../../lib/docx-fill.ts';
+import { bmDobText, bmRelationText, downloadBmWord } from '../../lib/bao-minh-word.ts';
 import { toast } from '../../features/toast/store.ts';
 import { formatDate } from '../../lib/format.ts';
 import { setSeo } from '../../lib/seo.ts';
@@ -30,48 +30,8 @@ interface Certificate {
   issuedAt: number;
 }
 
-/** '1990-05-20' → '20/05/1990'; không có ngày sinh → năm sinh suy ra từ CCCD. */
-function dobText(c: Certificate): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.insured.dob || '');
-  if (m) return m[3] + '/' + m[2] + '/' + m[1];
-  return c.insured.birthYear ? 'Năm ' + c.insured.birthYear : '—';
-}
-
-const WORD_TEMPLATE = '/files/mau-giay-chung-nhan-bao-minh.docx';
-
-function relationText(c: Certificate): string {
-  return c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam';
-}
-
-/** Giấy chứng nhận dạng Word: mẫu gốc Bảo Minh Bến Nghé + thông tin của suất, thêm dòng "Số: <mã suất>" dưới tiêu đề. */
-async function downloadWord(c: Certificate): Promise<void> {
-  const i = c.insured;
-  const blob = await fillDocxTemplate(
-    WORD_TEMPLATE,
-    {
-      'HoTenNĐBH': i.name.toUpperCase(),
-      'NgaySinhNĐBH': dobText(c),
-      'SoCCCD/HochieuNĐBH': i.idNumber || '',
-      'GioiTinhBMBH': i.gender || '',
-      'MoiquanhevoiBMBH': relationText(c),
-      'DienThoaiNĐBH': i.phone || '',
-      'EmailNĐBH': i.email || '',
-      'NgayBatDauThoiHanBH': formatDate(c.startAt, true),
-      'NgayKetThucThoiHanBH': formatDate(c.endAt, true),
-      'NgayCap': formatDate(c.issuedAt),
-    },
-    (xml) => {
-      const title = 'SỨC KHỎE TOÀN DIỆN</w:t></w:r></w:p>';
-      const at = xml.indexOf(title);
-      if (at < 0) return xml;
-      const no = '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
-        + '<w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">Số: </w:t></w:r>'
-        + '<w:r><w:rPr><w:b/><w:bCs/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t>' + escapeXml(c.code) + '</w:t></w:r></w:p>';
-      return xml.slice(0, at + title.length) + no + xml.slice(at + title.length);
-    },
-  );
-  saveBlob(blob, 'Giay-chung-nhan-bao-hiem-' + c.code + '.docx');
-}
+const dobText = (c: Certificate): string => bmDobText(c);
+const downloadWord = (c: Certificate): Promise<void> => downloadBmWord(c);
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -159,7 +119,7 @@ export default function CertificatePage({ params }: PageProps) {
   if (!cert) return <div className="gcn-wrap">{bar}<LoadingRow text="Đang tải giấy chứng nhận…" /></div>;
 
   const insured = cert.insured;
-  const relation = relationText(cert);
+  const relation = bmRelationText(cert.insured.relation);
   let n = 7;
   return (
     <div className="gcn-wrap">
