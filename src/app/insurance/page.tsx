@@ -2,7 +2,7 @@
 // (layout.tsx bỏ header/footer cho đường dẫn này).
 //
 // Ảnh bao bì là ảnh THẬT của sản phẩm đang bán (API /insurance/program → bags, mỗi cỡ túi một ảnh);
-// chưa có ảnh thì dùng túi vẽ bằng CSS. Nội dung (quyền lợi MIC/Bảo Minh, bảo hiểm chất lượng gạo, thời hạn,
+// chưa có ảnh thì dùng túi vẽ bằng CSS. Nội dung (quyền lợi Bảo Minh, bảo hiểm chất lượng gạo, thời hạn,
 // điều kiện kg) đọc từ chương trình đang chạy — sửa ở /admin/chuong-trinh. Kích hoạt: /kich-hoat
 // (đăng nhập + CCCD). Mã QR (chỉ hiện khi in) trỏ về trang này. In được khổ A4 để dán tại cửa hàng / đại lý.
 
@@ -14,6 +14,7 @@ import { get } from '../../lib/api.ts';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { loadQrLib, qrSvg } from '../../lib/qr-code.ts';
 import { toast } from '../../features/toast/store.ts';
+import { BM_BENEFITS, BM_INSURER, BM_PRODUCT_NAME, BM_WEBSITE } from '../../constants/bao-minh-certificate.ts';
 
 import type { PublicProgram } from '../../types/admin.ts';
 
@@ -81,6 +82,8 @@ export default function InsurancePosterPage() {
   const all = program.benefitMode === 'all';
   const quality = program.qualityItems.length > 0;
   const double = all && program.benefits.length >= 2;
+  // Chương trình Bảo Minh → hiện phạm vi bảo hiểm A/B/C theo poster "Bảo hiểm Chăm sóc sức khỏe" của Bảo Minh.
+  const baoMinh = program.benefits.some((b) => /b[ảa]o\s*minh/i.test(b.title + ' ' + (b.note || '')));
 
   const downloadQr = () => {
     if (!qr) return;
@@ -182,6 +185,24 @@ export default function InsurancePosterPage() {
               </div>
             ))}
           </div>
+          {baoMinh ? (
+            <div className="bp-scope" id="bp-scope">
+              <h3>Phạm vi bảo hiểm · <span>{BM_PRODUCT_NAME}</span></h3>
+              <ol>
+                {BM_BENEFITS.map((b) => (
+                  <li key={b.key}>
+                    <span className="bp-scope-key">{b.key}</span>
+                    <span className="bp-scope-title">{b.title}</span>
+                    <strong>{Math.round(b.sum / 1000000)} <em>triệu</em></strong>
+                  </li>
+                ))}
+              </ol>
+              <p>
+                <span><Icon name="phone" size={13} /> Hotline Bảo Minh: <a href={'tel:' + BM_INSURER.hotline.replace(/\D/g, '')}>{BM_INSURER.hotline.replace('-', ' ').replace(/(\d{3})(\d{3})$/, '$1 $2')}</a></span>
+                <span><Icon name="globe" size={13} /> <a href={'https://www.' + BM_WEBSITE} target="_blank" rel="noopener noreferrer">{BM_WEBSITE}</a></span>
+              </p>
+            </div>
+          ) : null}
           <div className="bp-equation">
             <div className="bp-eq-item">
               <Icon name="shopping-bag" size={26} />

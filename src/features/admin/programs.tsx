@@ -78,7 +78,7 @@ function BenefitsEditor({ rows, onChange }: { rows: BenefitRow[]; onChange: (row
                 <option key={icon.value} value={icon.value}>{icon.label}</option>
               ))}
             </select>
-            <input className="input" placeholder="Tên gói, vd: Bảo hiểm MIC" value={row.title} onChange={(e: any) => set(index, 'title', e.target.value)} />
+            <input className="input" placeholder="Tên gói, vd: Bảo hiểm Bảo Minh" value={row.title} onChange={(e: any) => set(index, 'title', e.target.value)} />
             <input className="input" type="number" min={0} step={1000000} placeholder="Số tiền (₫)" value={row.amount} onChange={(e: any) => set(index, 'amount', e.target.value)} />
             <input className="input" placeholder="Ghi chú (tuỳ chọn)" value={row.note} onChange={(e: any) => set(index, 'note', e.target.value)} />
             <button className="btn btn-ghost btn-sm" type="button" aria-label="Xoá dòng" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
@@ -267,8 +267,8 @@ function ProgramForm({
         <label htmlFor="pg-register">Link đăng ký bảo hiểm (QR)</label>
         <input className="input" id="pg-register" type="url" inputMode="url" placeholder="https://…" maxLength={500} {...field('registerUrl')} />
         <div className="tiny muted">
-          Trang đăng ký của đơn vị bảo hiểm (vd. link MIC). Có link: sau khi thanh toán, trang đơn hàng hiện mã QR của link này;
-          nút "Kích hoạt bảo hiểm" và trang /kich-hoat đưa khách thẳng tới đây, không qua form trên web. Để trống = khách khai CCCD trên web như cũ.
+          Trang đăng ký riêng của đơn vị bảo hiểm (nếu có). Có link: sau khi thanh toán, trang đơn hàng hiện mã QR của link này;
+          nút "Kích hoạt bảo hiểm" và trang /kich-hoat đưa khách thẳng tới đây, không qua form trên web. Để trống = khách khai CCCD trên web và nhận Giấy chứng nhận Bảo Minh (xem, in PDF, tải Word).
         </div>
       </div>
       <div className="grid-2">

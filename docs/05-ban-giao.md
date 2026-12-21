@@ -28,7 +28,7 @@ Tài liệu gồm:
 | GĐ9 – Database & API | 67 migration chạy tự động khi khởi động, chỉ thêm, không xoá dữ liệu cũ. Khoá ngoại, ràng buộc CHECK, transaction cho các nghiệp vụ tiền và tồn kho. Lưu giá và nguồn giá trên từng dòng đơn tại thời điểm đặt. | Xong |
 | GĐ10 – Giao diện | Giữ màu và nhận diện Việt Cam. CTA: Mua ngay, Đăng ký đại lý, Đăng ký mua sỉ, Yêu cầu báo giá, Đăng ký mua công nợ. Ô chọn ngày tiếng Việt dùng chung toàn web. | Xong |
 
-Ngoài bản đặc tả, đã làm thêm: chương trình **bảo hiểm tặng kèm** (MIC + Bảo Minh, trang `/bao-hiem`, kích hoạt bằng QR trên bao bì), quản lý **tài khoản ngân hàng** và VietQR.
+Ngoài bản đặc tả, đã làm thêm: chương trình **bảo hiểm tặng kèm** (Bảo hiểm Chăm sóc sức khỏe của Bảo Minh, trang `/bao-hiem`, kích hoạt bằng QR trên bao bì, giấy chứng nhận xem/in PDF/tải Word), quản lý **tài khoản ngân hàng** và VietQR.
 
 ---
 
@@ -79,7 +79,7 @@ Bộ kiểm thử tự động `scripts/smoke-test.mjs` có **636 bài**. Lần 
 | Lập báo giá | **Yêu cầu báo giá** |
 | Giá sỉ, giá riêng | **Bảng giá sỉ** |
 | Flash Sale, mã giảm giá | **Flash Sale**, **Marketing** |
-| Chương trình bảo hiểm, phí trả MIC / Bảo Minh | **Chương trình bảo hiểm**, **QR & suất bảo hiểm**, **Phí bảo hiểm** |
+| Chương trình bảo hiểm, phí trả Bảo Minh | **Chương trình bảo hiểm**, **QR & suất bảo hiểm**, **Phí bảo hiểm** |
 | Nhân viên, vai trò | **Nhân viên**, **Vai trò & phân quyền** |
 | Ai đã làm gì | **Nhật ký thao tác** (không sửa, không xoá được) |
 
@@ -146,4 +146,4 @@ BASE_URL=http://localhost:3334 npm run test:smoke:local
 | Chuyển khoản thật qua SePay | Chủ doanh nghiệp | Chuyển thử một đơn nhỏ vào tài khoản MB đã liên kết. |
 | Liên kết VietinBank với SePay | Chủ doanh nghiệp | SePay báo số tài khoản không hợp lệ. Cần kiểm tra số gốc hoặc hỏi SePay. |
 | Email / SMS thông báo | Chủ doanh nghiệp | Hiện chỉ thông báo trên web. Muốn gửi email / SMS cần chọn nhà cung cấp. |
-| Logo gốc MIC / Bảo Minh | Chủ doanh nghiệp | Logo đang dùng: MIC lấy từ mic.vn (ảnh nhỏ), Bảo Minh vẽ lại. Có file gốc thì thay ở Admin → Chương trình bảo hiểm → Tải logo. |
+| Logo gốc Bảo Minh | Chủ doanh nghiệp | Logo đang dùng: Bảo Minh vẽ lại. Có file gốc thì thay ở Admin → Chương trình bảo hiểm → Tải logo. |

@@ -2,6 +2,8 @@
 // trình bày theo mẫu Bảo Minh Bến Nghé (Việt Cam là Bên mua bảo hiểm), điền thông tin người được bảo hiểm.
 // Dữ liệu: GET /api/insurance/policies/:code/certificate — chỉ chủ suất xem được (có số CCCD đầy đủ).
 // Trang hiển thị toàn màn hình (layout.tsx bỏ header/footer); nút "In / Lưu PDF" dùng hộp in của trình duyệt (khổ A4).
+// Nút "Tải file Word": điền mẫu Word gốc của Bảo Minh (public/files/mau-giay-chung-nhan-bao-minh.docx) ngay trên
+// trình duyệt — thông tin cá nhân không gửi thêm đi đâu.
 
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -12,6 +14,8 @@ import {
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { get, errorMessage } from '../../lib/api.ts';
+import { escapeXml, fillDocxTemplate, saveBlob } from '../../lib/docx-fill.ts';
+import { toast } from '../../features/toast/store.ts';
 import { formatDate } from '../../lib/format.ts';
 import { setSeo } from '../../lib/seo.ts';
 import type { PageProps } from '../../types/index.ts';
@@ -33,6 +37,42 @@ function dobText(c: Certificate): string {
   return c.insured.birthYear ? 'Năm ' + c.insured.birthYear : '—';
 }
 
+const WORD_TEMPLATE = '/files/mau-giay-chung-nhan-bao-minh.docx';
+
+function relationText(c: Certificate): string {
+  return c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam';
+}
+
+/** Giấy chứng nhận dạng Word: mẫu gốc Bảo Minh Bến Nghé + thông tin của suất, thêm dòng "Số: <mã suất>" dưới tiêu đề. */
+async function downloadWord(c: Certificate): Promise<void> {
+  const i = c.insured;
+  const blob = await fillDocxTemplate(
+    WORD_TEMPLATE,
+    {
+      'HoTenNĐBH': i.name.toUpperCase(),
+      'NgaySinhNĐBH': dobText(c),
+      'SoCCCD/HochieuNĐBH': i.idNumber || '',
+      'GioiTinhBMBH': i.gender || '',
+      'MoiquanhevoiBMBH': relationText(c),
+      'DienThoaiNĐBH': i.phone || '',
+      'EmailNĐBH': i.email || '',
+      'NgayBatDauThoiHanBH': formatDate(c.startAt, true),
+      'NgayKetThucThoiHanBH': formatDate(c.endAt, true),
+      'NgayCap': formatDate(c.issuedAt),
+    },
+    (xml) => {
+      const title = 'SỨC KHỎE TOÀN DIỆN</w:t></w:r></w:p>';
+      const at = xml.indexOf(title);
+      if (at < 0) return xml;
+      const no = '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+        + '<w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">Số: </w:t></w:r>'
+        + '<w:r><w:rPr><w:b/><w:bCs/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t>' + escapeXml(c.code) + '</w:t></w:r></w:p>';
+      return xml.slice(0, at + title.length) + no + xml.slice(at + title.length);
+    },
+  );
+  saveBlob(blob, 'Giay-chung-nhan-bao-hiem-' + c.code + '.docx');
+}
+
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="gcn-row">
@@ -47,6 +87,7 @@ export default function CertificatePage({ params }: PageProps) {
   const session = useStore(subscribeSession, getSession);
   const [cert, setCert] = React.useState<Certificate | null>(null);
   const [error, setError] = React.useState('');
+  const [wordBusy, setWordBusy] = React.useState(false);
 
   React.useEffect(() => {
     setSeo({ title: 'Giấy chứng nhận bảo hiểm ' + code, noindex: true });
@@ -66,7 +107,25 @@ export default function CertificatePage({ params }: PageProps) {
   const bar = (
     <div className="gcn-bar no-print">
       <a href="/tai-khoan#acc-insurance"><Icon name="arrow-left" size={16} /> Bảo hiểm của tôi</a>
-      {cert ? <button type="button" className="btn" id="gcn-print" onClick={() => window.print()}><Icon name="printer" size={16} /> In / Lưu PDF</button> : null}
+      {cert ? (
+        <span className="gcn-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            id="gcn-word"
+            disabled={wordBusy}
+            onClick={() => {
+              setWordBusy(true);
+              downloadWord(cert)
+                .catch((e) => toast(errorMessage(e), 'err'))
+                .finally(() => setWordBusy(false));
+            }}
+          >
+            <Icon name="file-text" size={16} /> {wordBusy ? 'Đang tạo…' : 'Tải file Word'}
+          </button>
+          <button type="button" className="btn" id="gcn-print" onClick={() => window.print()}><Icon name="printer" size={16} /> In / Lưu PDF</button>
+        </span>
+      ) : null}
     </div>
   );
 
@@ -100,7 +159,7 @@ export default function CertificatePage({ params }: PageProps) {
   if (!cert) return <div className="gcn-wrap">{bar}<LoadingRow text="Đang tải giấy chứng nhận…" /></div>;
 
   const insured = cert.insured;
-  const relation = insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam';
+  const relation = relationText(cert);
   let n = 7;
   return (
     <div className="gcn-wrap">

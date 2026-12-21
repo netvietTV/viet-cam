@@ -111,7 +111,7 @@ export const INFO_PAGES = {
     productLines: {
       intro: 'Việt Cam phát triển các dòng gạo phục vụ gia đình, nhà hàng, đại lý, siêu thị và khách hàng doanh nghiệp.',
       lines: ['Gạo ST25', 'Gạo trắng', 'Gạo tím', 'Gạo Đài Thơm', 'Gạo Japonica', 'Gạo thơm KDM', 'Gạo nếp', 'Các dòng gạo theo nhu cầu thị trường'],
-      packs: 'Quy cách sản phẩm: 2kg, 5kg, 50kg và các quy cách thương mại khác.',
+      packs: 'Quy cách bán lẻ: túi 5kg (riêng gạo tím than túi 2kg); bao 50kg và các quy cách thương mại khác cho đại lý, doanh nghiệp.',
       note: 'Mỗi sản phẩm được giới thiệu kèm hình ảnh, thông tin nguồn gốc, quy cách đóng gói và tiêu chuẩn chất lượng tương ứng.',
       factory: {
         title: 'Các dòng gạo sản xuất tại nhà máy Công Thành Út Hạnh',
@@ -164,7 +164,7 @@ export const INFO_PAGES = {
     nav: 'Chứng nhận & đối tác',
     seoTitle: 'Giấy chứng nhận đối tác & kết quả kiểm nghiệm gạo | Việt Cam',
     description:
-      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo hiểm MIC Đông Sài Gòn, Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
+      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
     kicker: 'Minh bạch',
     lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo, vùng trồng và nhà máy đóng gói.',
     image: '/images/hero-3.jpg',
@@ -190,18 +190,8 @@ export const INFO_PAGES = {
       {
         id: 'doi-tac',
         title: 'Đối tác chiến lược',
-        intro: 'Việt Cam được các đơn vị dưới đây xác nhận là đối tác chiến lược. Hai đối tác bảo hiểm là nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.',
+        intro: 'Việt Cam được các đơn vị dưới đây xác nhận là đối tác chiến lược. Bảo Minh Bến Nghé là đơn vị bảo hiểm của chương trình mua gạo nhận quyền lợi bảo hiểm.',
         docs: [
-          {
-            id: 'mic-dong-sai-gon',
-            kind: 'Giấy chứng nhận',
-            title: 'Đối tác chiến lược — Bảo hiểm MIC Đông Sài Gòn',
-            issuer: 'Công ty Bảo hiểm MIC Đông Sài Gòn (Tổng Công ty Cổ phần Bảo hiểm Quân đội)',
-            date: '2026-11-01',
-            summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm MIC 360.',
-            link: { href: '/bao-hiem', label: 'Xem chương trình bảo hiểm' },
-            pages: ['mic-1'],
-          },
           {
             id: 'bao-minh-ben-nghe',
             kind: 'Giấy chứng nhận',

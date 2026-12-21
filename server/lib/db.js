@@ -1085,6 +1085,47 @@ const EXTRA_MIGRATIONS = [
         EXTRACT(EPOCH FROM NOW())::INTEGER, 'migration')
       ON CONFLICT (key) DO NOTHING;`,
   },
+  {
+    id: 72,
+    // v72 — Bỏ hẳn Bảo hiểm MIC (21/12/2026): chương trình chỉ còn Bảo hiểm Chăm sóc sức khỏe của Bảo Minh
+    //  (A 20tr / B 50tr / C 10tr, tổng 80tr — theo poster và mẫu giấy chứng nhận của Bảo Minh Bến Nghé).
+    //  - Chương trình: đối tác, thể lệ, tổng quyền lợi; bỏ link đăng ký trang MIC (micpro.mic.vn) → khách kích hoạt
+    //    bằng CCCD ngay trên site và nhận giấy chứng nhận Bảo Minh.
+    //  - Bài viết đã đăng còn nhắc MIC: thay đúng các câu đó (REPLACE — câu không còn thì bỏ qua, không đụng phần khác).
+    sql: `UPDATE insurance_programs SET partner = 'Bảo Minh' WHERE partner ILIKE '%MIC%';
+      UPDATE insurance_programs SET register_url = NULL WHERE register_url ILIKE '%mic.vn%';
+      UPDATE insurance_programs SET benefit_amount = 80000000,
+        terms = 'Khi mua 01 túi gạo Việt Cam 2kg hoặc 5kg, khách hàng được hưởng quyền lợi Bảo hiểm Chăm sóc sức khỏe của Bảo Minh trong thời hạn 01 tháng, tổng quyền lợi lên đến 80.000.000 đồng: (A) tử vong do ốm đau, bệnh tật, thai sản 20.000.000 đồng; (B) tử vong, thương tật thân thể do tai nạn 50.000.000 đồng; (C) nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản 10.000.000 đồng. Mỗi túi gạo tương ứng một suất bảo hiểm.'
+        WHERE terms LIKE '%MIC%';
+      UPDATE posts SET body = REPLACE(body,
+        '(Bảo hiểm MIC 30 triệu đồng và Bảo hiểm Bảo Minh 80 triệu đồng)',
+        '(Bảo hiểm Chăm sóc sức khỏe Bảo Minh, tổng quyền lợi lên đến 80 triệu đồng)')
+        WHERE body LIKE '%Bảo hiểm MIC 30 triệu đồng%';
+      UPDATE posts SET body = REPLACE(body,
+        'được hưởng đồng thời <strong>Bảo hiểm MIC An Tâm</strong> và <strong>Bảo hiểm Sức khỏe Bảo Minh</strong> trong thời hạn 01 tháng',
+        'được hưởng <strong>Bảo hiểm Chăm sóc sức khỏe Bảo Minh</strong> (tổng quyền lợi lên đến 80.000.000 đồng) trong thời hạn 01 tháng')
+        WHERE body LIKE '%<strong>Bảo hiểm MIC An Tâm</strong> và%';
+      UPDATE posts SET
+        body = REPLACE(REPLACE(body,
+          '<li>Giấy chứng nhận đối tác chiến lược với Bảo hiểm MIC Đông Sài Gòn và Bảo Minh Bến Nghé.</li>',
+          '<li>Giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé.</li>'),
+          'gồm Bảo hiểm MIC An Tâm và Bảo hiểm Sức khỏe Bảo Minh',
+          'là Bảo hiểm Chăm sóc sức khỏe của Bảo Minh (tổng quyền lợi lên đến 80 triệu đồng)')
+        WHERE body LIKE '%MIC Đông Sài Gòn%' OR body LIKE '%gồm Bảo hiểm MIC An Tâm%';
+      UPDATE posts SET
+        title = 'Mua gạo tặng bảo hiểm: hướng dẫn nhận quyền lợi Bảo Minh',
+        excerpt = 'Mỗi túi gạo Việt Cam 2kg hoặc 5kg đủ điều kiện được hưởng Bảo hiểm Chăm sóc sức khỏe Bảo Minh trong 01 tháng, tổng quyền lợi lên đến 80 triệu đồng. Đây là cách nhận quyền lợi khi mua trên website và khi mua tại cửa hàng.',
+        meta_title = 'Mua gạo tặng bảo hiểm Bảo Minh: cách nhận quyền lợi | Việt Cam',
+        tags = REPLACE(tags, '"mic",', ''),
+        body = REPLACE(REPLACE(REPLACE(body,
+          'mỗi túi tương ứng một suất, hưởng đồng thời <strong>Bảo hiểm MIC An Tâm</strong> (quyền lợi đến 30.000.000 đồng) và <strong>Bảo hiểm Sức khỏe Bảo Minh</strong> (quyền lợi đến 80.000.000 đồng).',
+          'mỗi túi tương ứng một suất <strong>Bảo hiểm Chăm sóc sức khỏe Bảo Minh</strong>, tổng quyền lợi đến 80.000.000 đồng: tử vong do ốm đau, bệnh tật, thai sản 20.000.000 đồng; tử vong, thương tật thân thể do tai nạn 50.000.000 đồng; nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản 10.000.000 đồng.'),
+          'Đây là hai quyền lợi bảo hiểm riêng biệt của hai đơn vị bảo hiểm, áp dụng theo điều kiện của từng đơn vị.',
+          'Quyền lợi áp dụng theo quy tắc Bảo hiểm Sức khỏe toàn diện của Bảo Minh.'),
+          '<p>Bảo hiểm MIC và Bảo Minh. Giấy chứng nhận đối tác',
+          '<p>Công ty Bảo Minh Bến Nghé (Tổng Công ty Cổ phần Bảo Minh). Sau khi kích hoạt, bạn xem và tải giấy chứng nhận bảo hiểm (PDF hoặc Word) tại Tài khoản → Bảo hiểm của tôi. Giấy chứng nhận đối tác')
+        WHERE title = 'Mua gạo tặng bảo hiểm: hướng dẫn nhận quyền lợi MIC và Bảo Minh';`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

@@ -23,10 +23,14 @@ export const BM_INTRO =
   'Trên cơ sở Bên mua bảo hiểm đã được cung cấp các điều khoản, quy tắc bảo hiểm, đã được tư vấn, giải thích đầy đủ về sản phẩm bảo hiểm liên quan, bao gồm các điều khoản loại trừ trách nhiệm bảo hiểm, và đã đề nghị giao kết thông qua việc kê khai/xác nhận Bản yêu cầu bảo hiểm, Bảo Minh đồng ý nhận bảo hiểm cho Người được bảo hiểm theo các nội dung dưới đây:';
 
 export const BM_BENEFITS = [
-  { key: 'A', label: 'Quyền lợi bảo hiểm A: Tử vong do ốm đau, bệnh tật, thai sản', amount: '20.000.000 đồng/người/vụ' },
-  { key: 'B', label: 'Quyền lợi bảo hiểm B: Tử vong, thương tật thân thể do tai nạn', amount: '50.000.000 đồng/người/vụ' },
-  { key: 'C', label: 'Quyền lợi bảo hiểm C: Nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản', amount: '10.000.000 đồng/người/năm' },
+  { key: 'A', label: 'Quyền lợi bảo hiểm A: Tử vong do ốm đau, bệnh tật, thai sản', amount: '20.000.000 đồng/người/vụ', title: 'Tử vong do ốm đau, bệnh tật, thai sản', sum: 20000000 },
+  { key: 'B', label: 'Quyền lợi bảo hiểm B: Tử vong, thương tật thân thể do tai nạn', amount: '50.000.000 đồng/người/vụ', title: 'Tử vong, thương tật thân thể do tai nạn', sum: 50000000 },
+  { key: 'C', label: 'Quyền lợi bảo hiểm C: Nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản', amount: '10.000.000 đồng/người/năm', title: 'Nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản', sum: 10000000 },
 ];
+
+/** Tên sản phẩm trên poster của Bảo Minh ("Bảo hiểm Chăm sóc sức khỏe"); giấy chứng nhận ghi "Bảo hiểm Sức khỏe toàn diện". */
+export const BM_PRODUCT_NAME = 'Bảo hiểm Chăm sóc sức khỏe';
+export const BM_WEBSITE = 'baominh.com.vn';
 
 export const BM_RULE_DECISION =
   'Theo Quy tắc Bảo Hiểm sức khỏe toàn diện ban hành kèm theo Quyết định số 0680/2025-BM/CN ngày 10/04/2025 của Tổng Giám đốc Tổng Công ty Cổ phần Bảo Minh.';
