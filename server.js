@@ -31,10 +31,13 @@ export async function handle(request, env) {
   // Trang dựng sẵn cho Google (robots.txt, sitemap.xml, tin tức, sản phẩm, danh mục) — xem server/seo.js.
   // Database lỗi thì handleSeo vẫn trả trang gốc: SEO không bao giờ được làm hỏng trang bán hàng.
   if ((request.method === 'GET' || request.method === 'HEAD') && isSeoPath(url.pathname)) {
-    try {
-      await migrate(env);
-    } catch (error) {
-      console.error('[seo] migrate thất bại: ' + String((error && error.message) || error));
+    // Trang chủ không đọc database → không chờ migrate (trang chủ không bao giờ chậm / lỗi vì database).
+    if (url.pathname !== '/') {
+      try {
+        await migrate(env);
+      } catch (error) {
+        console.error('[seo] migrate thất bại: ' + String((error && error.message) || error));
+      }
     }
     try {
       return await handleSeo(request, env, url);

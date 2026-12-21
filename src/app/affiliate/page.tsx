@@ -52,7 +52,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
           <span className="aff-card-dot" />
           <b>Link giới thiệu của bạn</b>
         </div>
-        <code>vietcam360.vn/?ref=MA-CUA-BAN</code>
+        <code>{location.host.replace(/^www\./, '')}/?ref=MA-CUA-BAN</code>
         <div className="aff-card-rates">
           <div>
             <small>{AFFILIATE_TIERS.ctv.label}</small>

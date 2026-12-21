@@ -106,14 +106,18 @@
       "destination": "/api"
     },
     {
+      "source": "/",
+      "destination": "/api"
+    },
+    {
       "source": "/:path*",
-      "destination": "/index.html"
+      "destination": "/app.html"
     }
   ],
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/app.html"
     }
   },
   "headers": [

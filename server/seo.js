@@ -1,5 +1,6 @@
 // SEO phía server — để Google đọc được nội dung mà không cần chạy JavaScript.
 //
+//   /                      trang chủ: khung app.html với canonical / og / JSON-LD đúng tên miền đang truy cập
 //   /robots.txt            quy tắc thu thập + đường dẫn sitemap
 //   /sitemap.xml           trang chủ, danh mục, sản phẩm, bài viết, chuyên mục, trang thông tin
 //   /tin-tuc…, /san-pham/:id, /danh-muc/:slug
@@ -21,7 +22,21 @@ import { loadShipping, shippingRates } from './lib/shipping.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
-const HTML_ROUTES = [/^\/bao-hiem\/?$/, /^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/,
+// Các tên miền CHÍNH chạy song song (cùng nội dung): mỗi tên miền tự làm canonical / sitemap / robots cho mình.
+// Thêm tên miền: biến môi trường SITE_HOSTS (cách nhau dấu phẩy) hoặc sửa danh sách này. Tên miền khác
+// (bản preview *.vercel.app…) → dùng SITE_URL như trước để Google không lập chỉ mục bản preview.
+const DEFAULT_SITE_HOSTS = ['www.vietcam360.vn', 'vietcam360.vn', 'www.vtvvietcam.vn', 'vtvvietcam.vn'];
+// Tên miền ghi cứng trong index.html (canonical, og, JSON-LD) — thay bằng tên miền đang truy cập khi dựng trang.
+const TEMPLATE_ORIGIN = 'https://www.vietcam360.vn';
+
+export function siteOrigin(env, url) {
+  const hosts = String(env.SITE_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const host = url.hostname.toLowerCase();
+  if ((hosts.length ? hosts : DEFAULT_SITE_HOSTS).includes(host)) return 'https://' + host;
+  return env.SITE_URL || url.origin;
+}
+
+const HTML_ROUTES = [/^\/$/, /^\/bao-hiem\/?$/, /^\/dai-ly\/?$/, /^\/dang-ky-dai-ly\/?$/, /^\/yeu-cau-bao-gia\/?$/, /^\/dang-ky-cong-no\/?$/, /^\/tin-tuc\/?$/, /^\/tin-tuc\/.+/, /^\/san-pham\/[^/]+$/, /^\/danh-muc\/[^/]+$/, /^\/trang\/[^/]+\/?$/,
   // Trang thông tin ở URL gọn (/gioi-thieu, /lien-he…); /trang/<tên> cũ được chuyển hướng 301.
   ...Object.values(INFO_PATHS).map((p) => new RegExp('^' + p + '/?$'))];
 
@@ -31,17 +46,19 @@ export function isSeoPath(pathname) {
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-// ------------------------------------------------------------------ template index.html
+// ------------------------------------------------------------------ template app.html
+// Khung trang bán hàng = index.html sau khi build, lưu tên dist/app.html (KHÔNG để dist/index.html: Vercel
+// ưu tiên file tĩnh nên "/" sẽ không qua function và không đổi được canonical theo tên miền).
 let templateCache = null;
 let templateMtime = 0;
 
 async function loadTemplate(url) {
-  // 1) Local / gói function có kèm dist/index.html (vercel.json → includeFiles).
+  // 1) Local / gói function có kèm dist/app.html (vercel.json → includeFiles).
   //    Đọc lại khi file đổi (chạy local, build lại frontend không cần khởi động lại server).
   try {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const candidate = path.join(process.cwd(), 'dist', 'index.html');
+    const candidate = path.join(process.cwd(), 'dist', 'app.html');
     if (fs.existsSync(candidate)) {
       const mtime = fs.statSync(candidate).mtimeMs;
       if (!templateCache || mtime !== templateMtime) {
@@ -53,8 +70,8 @@ async function loadTemplate(url) {
   } catch (_) { /* không có fs (môi trường khác) → thử cách 2 */ }
   if (templateCache) return templateCache;
   // 2) Lấy file tĩnh từ chính site (CDN phục vụ, không đi qua function này)
-  const response = await fetch(new URL('/index.html', url), { headers: { 'x-vietcam-ssr': '1' } });
-  if (!response.ok) throw new Error('Không tải được index.html (' + response.status + ')');
+  const response = await fetch(new URL('/app.html', url), { headers: { 'x-vietcam-ssr': '1' } });
+  if (!response.ok) throw new Error('Không tải được app.html (' + response.status + ')');
   templateCache = await response.text();
   return templateCache;
 }
@@ -558,7 +575,7 @@ async function infoPage(env, origin, template, slug) {
 }
 
 export async function handleSeo(request, env, url) {
-  const origin = env.SITE_URL || url.origin;
+  const origin = siteOrigin(env, url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (path === '/robots.txt') return robots(origin);
   if (path === '/sitemap.xml') return sitemap(env, origin);
@@ -577,7 +594,10 @@ export async function handleSeo(request, env, url) {
     }
   }
 
-  const template = await loadTemplate(url);
+  const raw = await loadTemplate(url);
+  const template = origin === TEMPLATE_ORIGIN ? raw : raw.split(TEMPLATE_ORIGIN).join(origin);
+  // Trang chủ: khung gốc (tiêu đề, mô tả, JSON-LD trong index.html), chỉ đổi tên miền.
+  if (path === '/') return htmlResponse(template, 200, 3600);
   try {
     let response = null;
     let m;

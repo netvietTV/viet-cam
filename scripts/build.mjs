@@ -3,7 +3,7 @@
 //    → dist/assets/<tên>-<hash>.js. Trước đây mỗi file .ts(x) là một module riêng (≈110 file): trình duyệt
 //    phải tải nối đuôi theo chuỗi import nên giao diện hiện chậm (khách thấy HTML dựng sẵn chưa có giao diện).
 //  - CSS chép sang dist/styles/<tên>-<hash>.css. Tên file đổi theo nội dung → cache 1 năm (vercel.json).
-//  - index.html / admin.html được viết lại để trỏ đúng tên file có hash.
+//  - index.html / admin.html được viết lại để trỏ đúng tên file có hash (index.html → dist/app.html, xem buildHtml).
 //  - Thư viện UMD (React, ReactDOM, lucide) vào dist/vendor/*, font tự host vào dist/fonts/.
 import * as esbuild from 'esbuild';
 import crypto from 'node:crypto';
@@ -83,8 +83,12 @@ function buildHtml() {
     html = html.replace(/<script type="module" src="\/src\/[^"]+"><\/script>/, '<script type="module" src="/' + assetNames[entry] + '"></script>');
     html = html.replace(/href="\/(styles\/[^"]+\.css)"/g, (m, rel) => (assetNames[rel] ? 'href="/' + assetNames[rel] + '"' : m));
     if (!html.includes(assetNames[entry])) throw new Error('Không tìm thấy thẻ <script type="module" src="/src/…"> trong ' + page);
-    fs.writeFileSync(path.join(out, page), html);
+    // Trang bán hàng ghi ra dist/app.html, KHÔNG phải dist/index.html: Vercel ưu tiên file tĩnh, nên có
+    // index.html thì "/" không qua function → không đổi được canonical theo tên miền (chạy song song
+    // vietcam360.vn + vtvvietcam.vn). "/" do server/seo.js dựng, các đường dẫn SPA khác rewrite về /app.html.
+    fs.writeFileSync(path.join(out, page === 'index.html' ? 'app.html' : page), html);
   }
+  fs.rmSync(path.join(out, 'index.html'), { force: true });
 }
 
 function buildCdn() {

@@ -93,7 +93,7 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
         </p>
         <ol className="hm-ins-steps">
           <li><b>1</b>Mua túi gạo trên web hoặc tại đại lý</li>
-          <li><b>2</b>Việt Cam xác nhận đơn, hoặc kích hoạt tại vietcam360.vn/bao-hiem</li>
+          <li><b>2</b>Việt Cam xác nhận đơn, hoặc kích hoạt tại {location.host.replace(/^www\./, '')}/bao-hiem</li>
           <li><b>3</b>Bảo hiểm có hiệu lực ngay, bổ sung CCCD là xong</li>
         </ol>
         <div className="hm-ins-cta">

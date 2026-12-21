@@ -59,11 +59,11 @@ async function serveApi(req, res, url) {
 function serveStatic(req, res, url) {
   let file = path.join(dist, decodeURIComponent(url.pathname));
   if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
-  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-  // Giống rewrite trong vercel.json: /admin/* → admin.html, còn lại → index.html.
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'app.html');
+  // Giống rewrite trong vercel.json: /admin/* → admin.html, còn lại → app.html.
   if (!fs.existsSync(file)) {
     const isAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
-    file = path.join(dist, isAdmin ? 'admin.html' : 'index.html');
+    file = path.join(dist, isAdmin ? 'admin.html' : 'app.html');
   }
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',

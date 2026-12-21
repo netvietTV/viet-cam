@@ -102,7 +102,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
         </header>
         <div className="tl-ways">
           <div className="tl-way">
-            <span className="tl-way-tag"><Icon name="globe" size={15} /> Mua trên vietcam360.vn</span>
+            <span className="tl-way-tag"><Icon name="globe" size={15} /> Mua trên {location.host.replace(/^www\./, '')}</span>
             <ol>
               <li><b>Đặt mua gạo</b> {bag} trên website.</li>
               <li>Khi Việt Cam <b>xác nhận đơn</b>, suất bảo hiểm tự có hiệu lực.</li>
@@ -112,7 +112,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
           <div className="tl-way">
             <span className="tl-way-tag"><Icon name="store" size={15} /> Mua tại cửa hàng, đại lý</span>
             <ol>
-              <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>vietcam360.vn</b>.</li>
+              <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>{location.host.replace(/^www\./, '')}</b>.</li>
               <li>Bấm <b>Kích hoạt bảo hiểm</b>, đăng nhập tài khoản.</li>
               <li>Khai <b>CCCD</b> của bạn hoặc người thân → <b>có hiệu lực ngay</b>.</li>
             </ol>

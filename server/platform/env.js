@@ -12,6 +12,8 @@
 //   LOCAL_STORAGE_DIR          chạy local không có Supabase: lưu ảnh vào thư mục này
 //                              (tài liệu riêng tư lưu ở thư mục anh em <dir>-private)
 //   SITE_URL                   tên miền chính, vd https://www.vietcam360.vn (canonical, sitemap).
+//   SITE_HOSTS                 (tuỳ chọn) các tên miền chính chạy song song, cách nhau dấu phẩy — mỗi tên miền tự làm
+//                              canonical/sitemap cho mình. Bỏ trống = danh sách mặc định trong server/seo.js.
 //                              Không đặt → dùng tên miền của request.
 
 import path from 'node:path';
@@ -81,6 +83,7 @@ export function getEnv(source = process.env) {
     APP_ID: source.APP_ID || 'vietcam',
     APP_SESSION_SECRET: source.APP_SESSION_SECRET,
     SITE_URL: String(source.SITE_URL || '').replace(/\/+$/, ''),
+    SITE_HOSTS: String(source.SITE_HOSTS || ''),
     // Khoá xác thực webhook SePay (header "Authorization: Apikey <khoá>"). Chỉ đọc ở server, không trả về trình duyệt.
     SEPAY_WEBHOOK_API_KEY: source.SEPAY_WEBHOOK_API_KEY || '',
     // Không còn danh tính "chủ app" của Nexrall: quản trị viên là app_users.role = 'admin'.
