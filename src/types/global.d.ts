@@ -27,6 +27,7 @@ declare const React: {
 
 declare const ReactDOM: {
   createRoot: (container: Element) => { render: (node: any) => void };
+  createPortal: (children: any, container: Element) => any;
 };
 
 declare namespace JSX {

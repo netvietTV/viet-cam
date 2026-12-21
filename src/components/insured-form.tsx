@@ -43,13 +43,24 @@ export function genderFromCccd(value: string): '' | 'Nam' | 'Nữ' {
   return Number(v[3]) % 2 === 0 ? 'Nam' : 'Nữ';
 }
 
+/** CCCD 12 số: chữ số thứ 4 = thế kỷ + giới tính, chữ số 5–6 = 2 số cuối năm sinh. */
+export function birthYearFromCccd(value: string): number {
+  const v = value.replace(/[\s.-]/g, '');
+  if (!/^\d{12}$/.test(v)) return 0;
+  const century = [1900, 1900, 2000, 2000, 2100, 2100, 2200, 2200, 1800, 1800][Number(v[3])];
+  return century + Number(v.slice(4, 6));
+}
+
 /** Kiểm tra phía trình duyệt. Trả { ô: lỗi } — rỗng = hợp lệ. */
 export function checkInsured(v: InsuredInput): Partial<Record<keyof InsuredInput, string>> {
   const out: Partial<Record<keyof InsuredInput, string>> = {};
   if (v.name.trim().length < 2) out.name = 'Nhập họ tên người được bảo hiểm.';
-  if (!v.dob) out.dob = 'Chọn ngày sinh.';
   const id = v.idNumber.replace(/[\s.-]/g, '').toUpperCase();
   if (!/^[0-9]{12}$/.test(id) && !/^[A-Z][0-9]{7,8}$/.test(id)) out.idNumber = 'CCCD gồm 12 số (hoặc số hộ chiếu, vd. C1234567).';
+  const idYear = birthYearFromCccd(id);
+  if (!v.dob) out.dob = 'Chọn ngày sinh.';
+  else if (v.dob >= todayIso()) out.dob = 'Ngày sinh phải trước ngày hôm nay.';
+  else if (idYear && idYear !== Number(v.dob.slice(0, 4))) out.dob = 'Năm sinh không khớp số CCCD (CCCD cho năm sinh ' + idYear + ').';
   if (!v.gender && !genderFromCccd(v.idNumber)) out.gender = 'Chọn giới tính.';
   if (!/^\+?[0-9]{9,12}$/.test(v.phone.replace(/[\s.()-]/g, ''))) out.phone = 'Số điện thoại chưa đúng.';
   if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) out.email = 'Email chưa đúng.';

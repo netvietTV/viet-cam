@@ -302,6 +302,14 @@ export function validateInsured(input, fallback = {}) {
   if (!idNumber) return { error: 'Số CCCD phải gồm 12 chữ số (hoặc số hộ chiếu, vd. C1234567)', field: 'idNumber' };
   const dob = normalizeDob(body.dob);
   if (!dob) return { error: 'Vui lòng nhập ngày sinh hợp lệ', field: 'dob' };
+  // Ngày sinh phải trước hôm nay (giờ Việt Nam) — chặn trường hợp để nguyên ngày mặc định của ô chọn ngày.
+  const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  if (dob >= todayVn) return { error: 'Ngày sinh phải trước ngày hôm nay', field: 'dob' };
+  // CCCD 12 số mã hoá năm sinh (chữ số 4–6) — năm sinh khai phải khớp.
+  const idYear = cccdInfo(idNumber).birthYear;
+  if (idYear && idYear !== Number(dob.slice(0, 4))) {
+    return { error: 'Năm sinh không khớp số CCCD (CCCD cho năm sinh ' + idYear + ')', field: 'dob' };
+  }
   const derived = cccdInfo(idNumber).gender;
   const gender = body.gender === 'Nam' || body.gender === 'Nữ' ? body.gender : derived;
   if (!gender) return { error: 'Vui lòng chọn giới tính', field: 'gender' };

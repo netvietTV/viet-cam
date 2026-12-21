@@ -11,7 +11,8 @@ import { useLoad } from '../../hooks/use-load.ts';
 import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, updatePolicy } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { bmRelationText, downloadBmWord } from '../../lib/bao-minh-word.ts';
+import { bmRelationText, downloadBmWord, type BmCertificateData } from '../../lib/bao-minh-word.ts';
+import { CertificateDocument } from '../../components/bao-minh-certificate-doc.tsx';
 import { formatDate } from '../../lib/format.ts';
 import { STATUS_MAP } from '../../constants/index.ts';
 import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog } from './ui.tsx';
@@ -57,6 +58,61 @@ async function downloadWordFor(code: string): Promise<void> {
   }
 }
 
+/**
+ * Xem Giấy chứng nhận ngay trong admin (toàn màn hình) — cùng bản trình bày với trang của khách.
+ * In: chỉ in phần giấy (class adm-print-gcn trên body, xem styles/admin.css).
+ */
+function CertificateViewer({ code, onClose }: { code: string; onClose: () => void }) {
+  const [cert, setCert] = React.useState<(BmCertificateData & { status: string }) | null>(null);
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    fetchPolicyCertificate(code)
+      .then((r) => { if (alive) setCert(r.certificate); })
+      .catch((e) => { if (alive) setError(errorMessage(e)); });
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('adm-lock');
+    return () => { alive = false; document.removeEventListener('keydown', onKey); document.body.classList.remove('adm-lock'); };
+  }, [code]);
+  const print = () => {
+    document.body.classList.add('adm-print-gcn');
+    const done = () => { document.body.classList.remove('adm-print-gcn'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  };
+  const word = async () => {
+    if (!cert) return;
+    setBusy(true);
+    try { await downloadBmWord(cert); } catch (e) { toast(errorMessage(e), 'err'); }
+    setBusy(false);
+  };
+  return ReactDOM.createPortal(
+    <div className="adm-gcn-overlay" role="dialog" aria-modal="true" aria-label={'Giấy chứng nhận ' + code}>
+      <div className="gcn-wrap">
+        <div className="gcn-bar no-print">
+          <button type="button" className="btn btn-ghost" onClick={onClose}><Icon name="arrow-left" size={16} /> Đóng</button>
+          {cert ? (
+            <span className="gcn-actions">
+              <button type="button" className="btn btn-ghost" id="adm-gcn-word" disabled={busy} onClick={word}>
+                <Icon name="file-text" size={16} /> {busy ? 'Đang tạo…' : 'Tải file Word'}
+              </button>
+              <button type="button" className="btn" id="adm-gcn-print" onClick={print}><Icon name="printer" size={16} /> In / Lưu PDF</button>
+            </span>
+          ) : null}
+        </div>
+        {error ? <section className="card pad">{error}</section> : null}
+        {!cert && !error ? <LoadingRow text="Đang tải giấy chứng nhận…" /> : null}
+        {cert && cert.status === 'expired' ? <p className="gcn-flag no-print">{'Suất này đã hết thời hạn bảo hiểm (' + formatDate(cert.endAt) + ').'}</p> : null}
+        {cert && cert.status === 'issued' ? <p className="gcn-flag no-print">Đơn hàng chưa được xác nhận — thời hạn bảo hiểm sẽ tính từ lúc xác nhận đơn.</p> : null}
+        {cert ? <CertificateDocument cert={cert} /> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function Info({ label, value }: { label: string; value?: any }) {
   return (
     <div className="adm-insreg-info">
@@ -66,7 +122,7 @@ function Info({ label, value }: { label: string; value?: any }) {
   );
 }
 
-function RegistrationPanel({ policy, onClose, onSaved }: { policy: InsurancePolicy; onClose: () => void; onSaved: () => void }) {
+function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: InsurancePolicy; onClose: () => void; onSaved: () => void; onView: () => void }) {
   const [editing, setEditing] = React.useState(!policy.hasInfo && policy.status !== 'cancelled');
   const [form, setForm] = React.useState<InsuredInput>({
     relation: policy.relation === 'relative' ? 'relative' : 'self',
@@ -144,6 +200,9 @@ function RegistrationPanel({ policy, onClose, onSaved }: { policy: InsurancePoli
               {policy.status !== 'cancelled' ? (
                 <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Sửa</button>
               ) : null}
+              {policy.hasInfo && policy.status !== 'cancelled' ? (
+                <button className="btn btn-ghost" type="button" onClick={onView}><Icon name="eye" size={14} /> Xem giấy chứng nhận</button>
+              ) : null}
               <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled'} onClick={word}>
                 <Icon name="file-down" size={14} /> {wordBusy ? 'Đang tạo…' : 'Tải Giấy chứng nhận (Word)'}
               </button>
@@ -208,6 +267,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
   const [selected, setSelected] = React.useState<InsurancePolicy | null>(null);
   const [exporting, setExporting] = React.useState(false);
   const [wordCode, setWordCode] = React.useState('');
+  const [viewCode, setViewCode] = React.useState('');
 
   const filters = { status, info, q: applied };
   const { data, error, loading, reload } = useLoad<PoliciesResponse>(
@@ -350,6 +410,11 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
                         {p.hasInfo ? 'Chi tiết' : 'Điền'}
                       </button>
                       {p.hasInfo && p.status !== 'cancelled' ? (
+                        <button className="btn btn-ghost btn-sm" type="button" title="Xem Giấy chứng nhận" data-ins-view={p.code} onClick={() => setViewCode(p.code)}>
+                          <Icon name="eye" size={14} /> Xem
+                        </button>
+                      ) : null}
+                      {p.hasInfo && p.status !== 'cancelled' ? (
                         <button className="btn btn-ghost btn-sm" type="button" title="Tải Giấy chứng nhận (Word)" data-ins-word={p.code} disabled={wordCode === p.code} onClick={() => word(p.code)}>
                           <Icon name="file-down" size={14} /> Word
                         </button>
@@ -365,7 +430,8 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
         <Pager page={page} hasMore={hasMore} loading={loadingMore} onMore={loadMore} total={data.total} />
       </section>
 
-      {selected ? <RegistrationPanel policy={selected} onClose={() => setSelected(null)} onSaved={reload} /> : null}
+      {selected ? <RegistrationPanel policy={selected} onClose={() => setSelected(null)} onSaved={reload} onView={() => { setViewCode(selected.code); setSelected(null); }} /> : null}
+      {viewCode ? <CertificateViewer code={viewCode} onClose={() => setViewCode('')} /> : null}
     </>
   );
 }
