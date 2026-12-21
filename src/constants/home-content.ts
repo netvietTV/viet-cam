@@ -32,7 +32,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     image: '/images/hero-2.jpg',
     eyebrow: 'Từ vùng trồng đến bữa cơm',
     title: 'Gạo mới theo lứa, quy cách rõ ràng',
-    sub: 'Túi 1kg, 2kg, 5kg, 10kg, 25kg — chọn đúng lượng dùng cho gia đình. Mỗi túi có mã lô để đối chiếu khi cần hỗ trợ.',
+    sub: 'Gạo đóng túi 5kg, riêng gạo tím than túi 2kg — vừa lượng dùng cho gia đình. Mỗi túi có mã lô để đối chiếu khi cần hỗ trợ.',
     cta: [
       { label: 'Gạo dùng hàng ngày', href: '/danh-muc/gao-hang-ngay', cls: 'btn' },
       { label: 'Combo tiết kiệm', href: '/danh-muc/combo-tiet-kiem', cls: 'btn btn-ghost' },

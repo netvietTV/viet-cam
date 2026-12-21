@@ -1126,6 +1126,24 @@ const EXTRA_MIGRATIONS = [
           '<p>Công ty Bảo Minh Bến Nghé (Tổng Công ty Cổ phần Bảo Minh). Sau khi kích hoạt, bạn xem và tải giấy chứng nhận bảo hiểm (PDF hoặc Word) tại Tài khoản → Bảo hiểm của tôi. Giấy chứng nhận đối tác')
         WHERE title = 'Mua gạo tặng bảo hiểm: hướng dẫn nhận quyền lợi MIC và Bảo Minh';`,
   },
+  {
+    id: 73,
+    // v73 — Quy cách bán (chủ dự án chốt 21/12/2026): chỉ GẠO TÍM THAN có túi 2kg, mọi loại gạo khác chỉ túi 5kg.
+    //  - TẮT (không xoá) các sản phẩm 2kg còn lại — bật lại được trong Admin → Sản phẩm nếu sau này có hàng.
+    //  - Bài viết: bỏ link "túi 2kg" trỏ tới các sản phẩm vừa tắt; câu "Mỗi túi từ 2kg" → "Mỗi túi".
+    //  - Banner trang chủ còn câu "Túi 1kg, 2kg, 5kg, 10kg, 25kg"; xoá cache trang chủ / danh mục để hiện ngay.
+    sql: `UPDATE products SET active = 0 WHERE weight_kg = 2 AND id <> 'gao-tim-than-2kg' AND slug <> 'gao-tim-than-2kg';
+      UPDATE posts SET body = REPLACE(REPLACE(
+          regexp_replace(body, '(, | và | hoặc )<a href="/san-pham/ut-hanh-[a-z0-9-]+-2kg">túi 2kg</a>', '', 'g'),
+          'Mỗi túi từ 2kg đều kèm', 'Mỗi túi đều kèm'),
+          'Mỗi túi từ 2kg được tặng', 'Mỗi túi được tặng')
+        WHERE body ~ '/san-pham/ut-hanh-[a-z0-9-]+-2kg';
+      UPDATE banners SET sub = REPLACE(sub,
+        'Túi 1kg, 2kg, 5kg, 10kg, 25kg — chọn đúng lượng dùng cho gia đình.',
+        'Gạo đóng túi 5kg, riêng gạo tím than túi 2kg — vừa lượng dùng cho gia đình.')
+        WHERE sub LIKE '%Túi 1kg, 2kg, 5kg, 10kg, 25kg%';
+      DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */
