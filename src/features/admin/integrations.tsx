@@ -162,7 +162,7 @@ function modelLabel(m: AiModelRow): string {
 
 // Danh sách model chat của Nexrall theo tài liệu (gợi ý khi chưa bấm "Kiểm tra khoá"; danh sách thật lấy từ GET /models).
 const NEXRALL_MODELS = [
-  'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'gpt-5.4-mini', 'gpt-5.4', 'gpt-4.1', 'gpt-4o-mini',
+  'gpt-4.1', 'gpt-4o-mini', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'gpt-5.4-mini', 'gpt-5.4',
   'gpt-6-luna', 'gpt-6-sol', 'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol', 'qwen3.7-max', 'glm-5.3',
 ];
 
@@ -310,7 +310,7 @@ function SettingsForm({ ai, onSaved }: { ai: AiSettingsView; onSaved: (ai: AiSet
         ) : null}
         {form.provider !== 'off' ? (
           <div className="tiny muted" style={{ marginBottom: 10 }}>
-            Model phải đọc được ảnh. Gợi ý: Claude Sonnet 5.5 (chính xác, khoảng 200₫/ảnh) hoặc Claude Haiku 5.5 (khoảng 10₫/ảnh).
+            Model phải đọc được ảnh. Đã thử qua Nexrall: gpt-4.1 đọc đúng cả CCCD lẫn số seri (khoảng 40–100₫/ảnh); gpt-4o-mini cũng đúng nhưng đắt hơn; gpt-5.4-mini hay đọc thiếu số seri.
             Bấm "Thử đọc ảnh" bên dưới để so trước khi lưu.
           </div>
         ) : null}

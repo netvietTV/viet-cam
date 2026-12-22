@@ -6,7 +6,7 @@
 //
 // Nhà cung cấp — chọn trong Admin → Tích hợp API (app_settings, khoá 'ai'; khoá API được mã hoá, xem secret-box.js):
 //  - 'nexrall'   Nexrall Media API (https://api.nexrall.com/api/v1), POST /chat/completions kiểu OpenAI, chọn được
-//                nhiều model (Claude, GPT…). Ảnh gửi dạng image_url (data URL).
+//                nhiều model (Claude, GPT…). Ảnh gửi dạng khối { type: 'image', source: base64 } (kiểu Anthropic).
 //  - 'anthropic' gọi thẳng Claude bằng @anthropic-ai/sdk (structured outputs).
 //  - 'off'       tắt; khách tự nhập (đọc QR trên CCCD ở trình duyệt vẫn chạy).
 // Chưa cấu hình trong admin → dùng biến môi trường: NEXRALL_API_KEY (ưu tiên) hoặc ANTHROPIC_API_KEY.
@@ -16,7 +16,8 @@ import { openSecret } from './secret-box.js';
 
 export const AI_PROVIDERS = ['nexrall', 'anthropic', 'off'];
 export const NEXRALL_BASE_URL = 'https://api.nexrall.com/api/v1';
-export const DEFAULT_MODELS = { nexrall: 'claude-sonnet-5-5', anthropic: 'claude-opus-5-5' };
+// Nexrall: gpt-4.1 đọc đúng cả CCCD tiếng Việt lẫn số seri khi thử thật (22/12/2026), ~95₫/ảnh CCCD.
+export const DEFAULT_MODELS = { nexrall: 'gpt-4.1', anthropic: 'claude-opus-5-5' };
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 45_000;
@@ -174,8 +175,10 @@ async function extractNexrall(cfg, model, image, instruction, schema, meta) {
           {
             role: 'user',
             content: [
+              // Nexrall BỎ QUA khối kiểu OpenAI { type: 'image_url' } (model không thấy ảnh) nhưng nhận khối ảnh kiểu
+              // Anthropic và tự chuyển cho model (kiểm tra thật 22/12/2026 với gpt-4o-mini: đọc đúng số seri).
+              { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
               { type: 'text', text: instruction },
-              { type: 'image_url', image_url: { url: 'data:' + image.mediaType + ';base64,' + image.data } },
             ],
           },
         ],
