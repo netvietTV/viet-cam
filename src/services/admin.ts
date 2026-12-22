@@ -504,6 +504,9 @@ export const scanIdImage = (image: string) => post<{ fields: ScannedIdFields }>(
 /** Ảnh số seri trên bao bì → seri + đã được dùng chưa. */
 export const scanSerialImage = (image: string) => post<{ serial: string; used: boolean }>('/insurance/scan/serial', { image });
 
+/** Mã máy khách tự quét được (mã vạch / QR) → chuẩn hoá + đã dùng chưa (không cần AI). */
+export const checkSerialCode = (serial: string) => post<{ serial: string; used: boolean }>('/insurance/serial/check', { serial });
+
 export interface ApplyOtpResponse { otpId: string; channel?: 'sms' | 'email'; to?: string; phone: string; expiresIn: number; devCode?: string }
 
 /** Mã OTP đăng ký bảo hiểm gửi qua SMS hay email (admin chọn). */

@@ -2962,3 +2962,27 @@ ul.gcn-p { padding-left: 18px; }
 .acc-row-end .acc-doc-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: inherit; color: inherit; }
 /* Bản yêu cầu bảo hiểm (/bao-hiem/ban-yeu-cau/:code) */
 #app-doc { max-width: 900px; margin: 0 auto; }
+
+/* /kich-hoat: camera có khung ngắm chụp số seri */
+.scam { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; flex-direction: column; color: #fff; }
+.scam-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.scam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scam-frame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 10px;
+  outline: 100vmax solid rgba(0, 0, 0, .5); pointer-events: none; z-index: 1; }
+.scam-frame span { position: absolute; width: 26px; height: 26px; border: 3px solid #fff; }
+.scam-frame span:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
+.scam-frame span:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 10px; }
+.scam-frame span:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 10px; }
+.scam-frame span:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
+.scam-tip { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(50% + 21vw + 18px); margin: 0; text-align: center; font-size: 14px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: none; }
+.scam-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
+.scam-bar { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; background: #000; }
+.scam-zoom { display: flex; align-items: center; gap: 10px; }
+.scam-zoom input { flex: 1; accent-color: #fff; }
+.scam-actions { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.scam-close { justify-self: start; background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .6); }
+.scam-shutter { width: 68px; height: 68px; border-radius: 50%; border: 4px solid #fff; background: #fff; box-shadow: inset 0 0 0 3px #000; cursor: pointer; }
+.scam-shutter:disabled { opacity: .4; }
+.ap-serial-crop { display: block; max-width: 100%; max-height: 110px; margin: 8px auto 0; border-radius: 6px; border: 1px solid var(--line, #e7e5e4); }
+#ap-serial-photo img.ap-serial-cropped { width: auto; max-width: 100%; height: auto; max-height: 120px; object-fit: contain; }

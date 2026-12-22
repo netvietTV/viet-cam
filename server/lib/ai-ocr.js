@@ -300,9 +300,12 @@ const SERIAL_SCHEMA = {
 /** Ảnh số seri trên bao bì → chuỗi seri đã chuẩn hoá (A-Z, 0-9) hoặc ''. */
 export async function readSerial(env, image, opts) {
   const out = await extract(env, 'serial', image,
-    'Đây là ảnh chụp số seri in trên bao bì túi gạo. Đọc chính xác số seri (thường in gần chữ "Số seri", "Serial", ' +
-    '"S/N" hoặc "Seri"). Không đọc nhầm sang ngày sản xuất, hạn sử dụng, mã vạch EAN hay số điện thoại. ' +
-    'Nếu không thấy rõ số seri thì trả found = false và serial rỗng.',
+    'Đây là ảnh chụp (thường đã cắt sát khung ngắm) phần in số seri trên bao bì túi gạo. Đọc chính xác số seri: ' +
+    'ưu tiên dãy chữ/số in cạnh chữ "Số seri", "Serial", "S/N", "Seri" hoặc "Lô". ' +
+    // Bản thử (chưa có bao bì chính thức, 22/12/2026): ảnh chỉ có mã vạch thì lấy dãy số in dưới mã vạch.
+    'Nếu ảnh không có số seri riêng mà chỉ có mã vạch, đọc dãy số in ngay dưới mã vạch (bỏ khoảng trắng, bỏ phần trong ngoặc như "(01)"). ' +
+    'Không đọc ngày sản xuất, hạn sử dụng, khối lượng hay số điện thoại. ' +
+    'Nếu không thấy rõ dãy số nào như trên thì trả found = false và serial rỗng.',
     SERIAL_SCHEMA, opts);
   if (!out || out.found !== true) return '';
   return normalizeSerial(out.serial);

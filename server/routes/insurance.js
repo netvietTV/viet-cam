@@ -343,6 +343,20 @@ async function scanSerial(request, env) {
   return json({ serial, used: await serialUsed(env, serial) });
 }
 
+/** POST /insurance/serial/check { serial } — số seri máy khách tự quét được (mã vạch / QR): chuẩn hoá + đã dùng chưa. */
+async function checkSerialCode(request, env) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-serial-check:' + user.id, 30, 600))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi ít phút', 429);
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const serial = normalizeSerial(body && body.serial);
+  if (!serial) return json({ error: 'Mã quét được không phải số seri hợp lệ (4–32 chữ và số)', code: 'unreadable' }, 422);
+  return json({ serial, used: await serialUsed(env, serial) });
+}
+
 /**
  * Phần kiểm tra chung của "gửi OTP" và "xác nhận OTP": chương trình còn chạy, bản yêu cầu hợp lệ, seri chưa dùng,
  * ảnh seri hợp lệ, còn suất. payloadHash = băm nội dung khách đã xem trước (kể cả ảnh seri) — mã OTP chỉ xác nhận
@@ -674,6 +688,7 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'scan' && segments[2] === 'id' && request.method === 'POST') return scanId(request, env);
   if (segments[1] === 'scan' && segments[2] === 'serial' && request.method === 'POST') return scanSerial(request, env);
   if (segments[1] === 'apply' && segments[2] === 'channel' && request.method === 'GET') return applyChannel(env);
+  if (segments[1] === 'serial' && segments[2] === 'check' && request.method === 'POST') return checkSerialCode(request, env);
   if (segments[1] === 'apply' && segments[2] === 'otp' && request.method === 'POST') return requestOtp(request, env);
   if (segments[1] === 'apply' && segments[2] === 'confirm' && request.method === 'POST') return confirmApply(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {

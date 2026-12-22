@@ -22,7 +22,8 @@ import type { IdCardFields } from '../../lib/cccd-qr.ts';
 import { saveBlob } from '../../lib/docx-fill.ts';
 import { compressForAi } from '../../lib/image-compress.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { confirmApply, fetchApplyChannel, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
+import { checkSerialCode, confirmApply, fetchApplyChannel, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
+import { SerialCamera, cameraSupported, type SerialCapture } from '../../components/serial-camera.tsx';
 import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
 
 // Bước 1 gộp ảnh CCCD + ảnh số seri (hai ảnh đọc song song), sau đó kiểm tra thông tin → xem trước → OTP.
@@ -256,6 +257,9 @@ export function ApplicationWizard({ program, account, onDone }: {
   const [scanError, setScanError] = React.useState('');
   const [filledFromImage, setFilledFromImage] = React.useState(false);
   const [serialPhoto, setSerialPhoto] = React.useState('');
+  const [serialCrop, setSerialCrop] = React.useState('');
+  const [cameraOpen, setCameraOpen] = React.useState(false);
+  const serialFileRef = React.useRef<HTMLInputElement | null>(null);
   const [serialBusy, setSerialBusy] = React.useState(false);
   const [serialState, setSerialState] = React.useState<{ kind: '' | 'ok' | 'used' | 'manual'; text: string }>({ kind: '', text: '' });
   const [docBlob, setDocBlob] = React.useState<Blob | null>(null);
@@ -340,28 +344,49 @@ export function ApplicationWizard({ program, account, onDone }: {
   };
 
   // ---- bước 1 (số seri)
+  /** photo: ảnh lưu làm bằng chứng; aiImage: ảnh gửi AI đọc (vùng cắt trong khung ngắm); code: mã máy tự quét được. */
+  const readSerialFrom = async (photo: string, aiImage: string, code?: string) => {
+    setSerialPhoto(photo);
+    try {
+      const r = code ? await checkSerialCode(code) : await scanSerialImage(aiImage);
+      setApp((a) => ({ ...a, serial: r.serial, serialRead: r.serial }));
+      setSerialState(r.used
+        ? { kind: 'used', text: 'Số seri ' + r.serial + ' đã được dùng để đăng ký. Mỗi túi gạo chỉ đăng ký được 01 lần.' }
+        : { kind: 'ok', text: (code ? 'Đã quét được mã.' : 'Đã đọc số seri từ ảnh.') + ' Vui lòng so lại với bao bì, sửa nếu chưa đúng.' });
+    } catch (e: any) {
+      setApp((a) => ({ ...a, serialRead: '' }));
+      setSerialState({ kind: 'manual', text: errorMessage(e) + ' Bạn có thể chụp lại hoặc tự nhập số seri bên dưới.' });
+    }
+  };
   const pickSerial = async (file: File) => {
     setSerialBusy(true);
     setSerialState({ kind: '', text: '' });
+    setSerialCrop('');
     setFormError('');
     try {
       const image = await compressForAi(file);
-      setSerialPhoto(image);
-      try {
-        const r = await scanSerialImage(image);
-        setApp((a) => ({ ...a, serial: r.serial, serialRead: r.serial }));
-        setSerialState(r.used
-          ? { kind: 'used', text: 'Số seri ' + r.serial + ' đã được dùng để đăng ký. Mỗi túi gạo chỉ đăng ký được 01 lần.' }
-          : { kind: 'ok', text: 'Đã đọc số seri từ ảnh. Vui lòng so lại với bao bì, sửa nếu chưa đúng.' });
-      } catch (e: any) {
-        setApp((a) => ({ ...a, serialRead: '' }));
-        setSerialState({ kind: 'manual', text: errorMessage(e) + ' Bạn có thể tự nhập số seri bên dưới.' });
-      }
+      await readSerialFrom(image, image);
     } catch (e) {
       toast(errorMessage(e), 'err');
     } finally {
       setSerialBusy(false);
     }
+  };
+  const onSerialShot = async (shot: SerialCapture) => {
+    setCameraOpen(false);
+    setSerialBusy(true);
+    setSerialState({ kind: '', text: '' });
+    setSerialCrop(shot.crop);
+    setFormError('');
+    try {
+      await readSerialFrom(shot.photo, shot.crop, shot.code);
+    } finally {
+      setSerialBusy(false);
+    }
+  };
+  const openSerialCamera = () => {
+    if (cameraSupported()) setCameraOpen(true);
+    else if (serialFileRef.current) serialFileRef.current.click();
   };
 
   /** Bước 1 → 2: bắt buộc có ảnh + số seri hợp lệ, chưa dùng. Ảnh CCCD không bắt buộc (khách tự nhập ở bước 2). */
@@ -496,13 +521,28 @@ export function ApplicationWizard({ program, account, onDone }: {
 
           <div className="ap-scan-block" id="ap-serial-block">
             <h3 className="ap-sub"><span className="ap-scan-no">2</span> Số seri trên bao bì *</h3>
-            <p className="tiny muted" style={{ margin: '0 0 8px' }}>Chụp gần, rõ nét phần <b>số seri</b> in trên túi gạo Việt Cam. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
+            <p className="tiny muted" style={{ margin: '0 0 8px' }}>Bấm <b>Chụp số seri</b>, đưa dãy số in trên túi gạo Việt Cam vào giữa khung rồi chụp. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
             <div className={'ka-proof' + (formError && !serialPhoto ? ' err' : '')} id="ap-serial-photo">
-              {serialPhoto ? <img src={serialPhoto} alt="Ảnh số seri trên bao bì" /> : (
+              {serialPhoto ? <img src={serialCrop || serialPhoto} className={serialCrop ? 'ap-serial-cropped' : undefined} alt="Ảnh số seri trên bao bì" /> : (
                 <span className="ka-proof-empty"><Icon name="scan-line" size={26} />{serialBusy ? 'Đang đọc số seri…' : 'Chưa có ảnh'}</span>
               )}
             </div>
-            <PhotoButtons id="ap-serial" onFile={pickSerial} busy={serialBusy} primary={serialPhoto ? 'Chụp lại' : 'Chụp số seri'} />
+            <div className="ap-photo-btns">
+              <button type="button" className={'btn' + (serialBusy ? ' disabled' : '')} id="ap-serial-camera-open" disabled={serialBusy} onClick={openSerialCamera}>
+                <Icon name="scan-line" size={16} /> {serialPhoto ? 'Chụp lại' : 'Chụp số seri'}
+              </button>
+              <label className={'btn btn-outline' + (serialBusy ? ' disabled' : '')} id="ap-serial-file">
+                <Icon name="image" size={16} /> Chọn ảnh có sẵn
+                <input type="file" accept="image/*" hidden disabled={serialBusy}
+                  onChange={(e: any) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) pickSerial(f); }} />
+              </label>
+              <input ref={serialFileRef} type="file" accept="image/*" capture="environment" hidden
+                onChange={(e: any) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) pickSerial(f); }} />
+            </div>
+            {cameraOpen ? (
+              <SerialCamera onCapture={onSerialShot} onClose={() => setCameraOpen(false)}
+                onUnavailable={(reason) => { setCameraOpen(false); toast(reason, 'err'); if (serialFileRef.current) serialFileRef.current.click(); }} />
+            ) : null}
             {serialBusy ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> Đang đọc số seri…</div> : null}
             {serialPhoto && !serialBusy ? (
               <div className="field" style={{ marginTop: 10 }}>
