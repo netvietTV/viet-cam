@@ -258,13 +258,16 @@ function fillDocumentXml(xml: string, a: ApplicationInput, program: ApplicationP
     'Email:': buyer.email.trim(),
     'Địa chỉ:': buyer.address.trim(),
   };
-  const insuredValues: Record<string, string> = a.insuredSameAsBuyer ? {} : {
-    'Họ và tên:': insured.name.toUpperCase(),
-    'Ngày sinh:': dmy(insured.dob),
-    'Số CCCD/Hộ chiếu:': cleanId(insured.idNumber),
-    'Mối quan hệ với BMBH:': insured.relation.trim(),
-    'Điện thoại:': cleanPhone(insured.phone),
-    'Email:': insured.email.trim(),
+  // Bên mua cũng là người được bảo hiểm: mẫu cho phép tích ô và bỏ qua mục II, nhưng vẫn điền lại thông tin
+  // (quan hệ "Bản thân") để Bảo Minh và khách đọc không tưởng thiếu.
+  const insuredPerson: PersonInput = a.insuredSameAsBuyer ? buyer : insured;
+  const insuredValues: Record<string, string> = {
+    'Họ và tên:': insuredPerson.name.toUpperCase(),
+    'Ngày sinh:': dmy(insuredPerson.dob),
+    'Số CCCD/Hộ chiếu:': cleanId(insuredPerson.idNumber),
+    'Mối quan hệ với BMBH:': a.insuredSameAsBuyer ? 'Bản thân' : insured.relation.trim(),
+    'Điện thoại:': cleanPhone(insuredPerson.phone),
+    'Email:': insuredPerson.email.trim(),
   };
   const start = vnParts(opt.startAt);
   const end = vnParts(opt.startAt + program.durationDays * 86400);
@@ -301,7 +304,7 @@ function fillDocumentXml(xml: string, a: ApplicationInput, program: ApplicationP
       if (label === 'Giới tính:') { pending = 'gender'; return p; }
       if (pending === 'gender' && text.includes('Nam') && text.includes('Nữ')) {
         pending = null;
-        const person = section === 'buyer' ? buyer : a.insuredSameAsBuyer ? null : insured;
+        const person = section === 'buyer' ? buyer : insuredPerson;
         return person ? setRunsFrom(p, 0, genderBoxes(g(person))) : setRunsFrom(p, 0, genderBoxes(''));
       }
       if (label in values || label in buyerValues || label === 'Họ và tên:' || label === 'Mối quan hệ với BMBH:') {
