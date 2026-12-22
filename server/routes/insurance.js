@@ -201,6 +201,8 @@ function mineView(row) {
     serial: row.serial || '',
     // Đăng ký theo Bản yêu cầu (IE_1): khách xem lại / tải file đã ký ở /bao-hiem/ban-yeu-cau/:code.
     hasApplication: Boolean(row.application),
+    // Suất theo đơn hàng chưa đăng ký người được bảo hiểm → nút "Đăng ký bảo hiểm" (/kich-hoat?suat=…).
+    needsInfo: (row.source || 'order') === 'order' && (status === 'issued' || status === 'activated') && !row.beneficiary_id,
   };
 }
 
@@ -363,6 +365,8 @@ async function checkSerialCode(request, env) {
  * đúng nội dung đó; đổi bất kỳ ô nào thì phải gửi lại mã.
  */
 async function checkApply(env, user, body) {
+  const policyCode = cleanText(body && body.policyCode, 40).toUpperCase();
+  if (policyCode) return checkOrderApply(env, user, body, policyCode);
   const program = await activeProgram(env);
   if (!program) return { response: bad('Chương trình tặng bảo hiểm đang tạm dừng', 409) };
   const now = Math.floor(Date.now() / 1000);
@@ -389,6 +393,58 @@ async function checkApply(env, user, body) {
     .update(JSON.stringify({ u: user.id, a: application, s: serial, r: serialRead, p: proof.sha256 }))
     .digest('hex');
   return { program, application, serial, serialRead, proof, payloadHash, now };
+}
+
+/**
+ * Suất của đơn hàng web mà chủ đơn được khai báo: đúng chủ đơn, suất theo đơn, còn hiệu lực (hoặc chờ xác nhận đơn),
+ * chưa khai người được bảo hiểm. Trả { row } hoặc { response } (lỗi). Người khác → 404 như không tồn tại.
+ */
+async function orderSlot(env, user, code) {
+  const row = await env.DB.prepare(
+    `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.user_id AS order_user
+     FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
+     LEFT JOIN orders o ON o.id = i.order_id WHERE i.code = ?`,
+  ).bind(code).first();
+  if (!row || row.source !== 'order' || (row.order_user !== user.id && row.user_id !== user.id)) {
+    return { response: bad('Không tìm thấy suất bảo hiểm này', 404) };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (!(row.status === 'issued' || (row.status === 'activated' && !(row.expires_at && Number(row.expires_at) <= now)))) {
+    return { response: json({ error: 'Suất bảo hiểm này không còn hiệu lực', code: 'slot_closed' }, 409) };
+  }
+  if (row.beneficiary_id) {
+    return { response: json({ error: 'Suất này đã đăng ký người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', code: 'slot_done' }, 409) };
+  }
+  return { row };
+}
+
+/** Đăng ký cho suất của đơn hàng web: không cần seri / ảnh (suất đã gắn với đơn, đã giữ chỗ trong hạn mức). */
+async function checkOrderApply(env, user, body, policyCode) {
+  const slot = await orderSlot(env, user, policyCode);
+  if (slot.response) return slot;
+  const checked = validateApplication(body && body.application);
+  if (checked.error) return { response: json({ error: checked.error, field: checked.field }, 400) };
+  const application = checked.data;
+  const payloadHash = createHash('sha256').update(JSON.stringify({ u: user.id, a: application, o: policyCode })).digest('hex');
+  return { order: slot.row, application, payloadHash, now: Math.floor(Date.now() / 1000) };
+}
+
+/**
+ * GET /insurance/policies/:code/slot — suất theo đơn hàng chủ đơn sắp đăng ký (trang /kich-hoat?suat=…):
+ * mã đơn, số thứ tự suất, chương trình (để điền Bản yêu cầu). Đã đăng ký / hết hiệu lực → 409 kèm lý do.
+ */
+async function orderSlotView(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  const slot = await orderSlot(env, user, cleanText(code, 40).toUpperCase());
+  if (slot.response) return slot.response;
+  const row = slot.row;
+  const program = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(row.program_id).first();
+  return json({
+    slot: { code: row.code, seq: Number(row.seq || 1), orderCode: row.order_code || '', status: row.status },
+    program: program ? programView(program) : null,
+    account: { name: user.name || '', phone: user.phone || '' },
+  }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 /**
@@ -492,6 +548,7 @@ async function confirmApply(request, env) {
   }
   const consumed = await env.DB.prepare('UPDATE insurance_otps SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(now, otpId).run();
   if (!consumed.meta || !consumed.meta.changes) return json({ error: 'Mã OTP đã được sử dụng', code: 'otp_expired' }, 409);
+  if (ready.order) return confirmOrderApply(request, env, user, otp, ready);
   if (!env.PRIVATE_STORAGE) return bad('Chưa cấu hình kho lưu trữ ảnh, vui lòng liên hệ Việt Cam', 503);
 
   const { program, application, serial, serialRead, proof } = ready;
@@ -549,6 +606,42 @@ async function confirmApply(request, env) {
       (edited ? ' · KHÁCH SỬA SERI (ảnh đọc ra ' + serialRead + ')' : ''),
   }).catch(() => {});
   return json({ ok: true, policy: mineView(row) }, 201);
+}
+
+/**
+ * Xác nhận OTP cho suất theo đơn hàng: ghi Bản yêu cầu vào suất có sẵn. Trạng thái giữ nguyên — 'issued' có hiệu lực
+ * khi Việt Cam xác nhận đơn (activateOrderPolicies), 'activated' thì đã có hiệu lực từ lúc xác nhận đơn.
+ */
+async function confirmOrderApply(request, env, user, otp, ready) {
+  const { order: row, application, now } = ready;
+  const buyer = application.buyer;
+  const insured = application.insured;
+  const otpByEmail = otp.channel === 'email';
+  const stored = { ...application, serial: '', serialRead: '', orderCode: row.order_code || '', otpPhone: otp.phone, otpChannel: otpByEmail ? 'email' : 'sms', confirmedAt: now };
+  if (otpByEmail) stored.otpEmail = otp.sent_to || '';
+  const result = await env.DB.prepare(
+    `UPDATE insurance_policies SET customer_name = ?, customer_phone = ?, customer_email = ?,
+       beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, beneficiary_gender = ?, beneficiary_phone = ?,
+       beneficiary_email = ?, beneficiary_relation = ?, id_hash = ?, user_id = COALESCE(user_id, ?),
+       consent_at = ?, consent_version = ?, consent_ip = ?, consent_ua = ?, application = ?, phone_verified_at = ?
+     WHERE code = ? AND (beneficiary_id IS NULL OR beneficiary_id = '') AND status IN ('issued', 'activated')`,
+  ).bind(
+    buyer.name, buyer.phone, buyer.email || '',
+    insured.name, insured.idNumber, insured.dob, insured.gender, insured.phone, insured.email || null,
+    application.insuredSameAsBuyer ? 'self' : 'relative', await cccdHash(insured.idNumber), user.id,
+    now, application.version, clientIp(request), cleanText(request.headers.get('user-agent'), 300),
+    JSON.stringify(stored), otpByEmail ? null : now, row.code,
+  ).run();
+  if (!result.meta || !result.meta.changes) {
+    return json({ error: 'Suất này đã đăng ký người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', code: 'slot_done' }, 409);
+  }
+  const updated = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(row.code).first();
+  await notify(env, {
+    type: 'insurance.registered', module: 'bao-hiem', ref: row.code, link: '/admin/bao-hiem?q=' + row.code,
+    title: 'Đăng ký bảo hiểm ' + row.code,
+    body: buyer.name + ' · đơn ' + (row.order_code || '') + ' · suất ' + (row.seq || 1) + (application.insuredSameAsBuyer ? '' : ' · NĐBH: ' + insured.name),
+  }).catch(() => {});
+  return json({ ok: true, policy: { ...mineView(updated), orderCode: row.order_code || '' } }, 201);
 }
 
 /**
@@ -693,6 +786,9 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'apply' && segments[2] === 'confirm' && request.method === 'POST') return confirmApply(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {
     return declare(request, env, segments[2]);
+  }
+  if (segments[1] === 'policies' && segments[2] && segments[3] === 'slot' && request.method === 'GET') {
+    return orderSlotView(request, env, segments[2]);
   }
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'application' && request.method === 'GET') {
     return applicationOf(request, env, segments[2]);

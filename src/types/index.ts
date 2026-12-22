@@ -372,6 +372,8 @@ export interface OrderPolicy {
   needsInfo: boolean;
   /** Có Giấy chứng nhận bảo hiểm (Bảo Minh) — xem tại /bao-hiem/giay-chung-nhan/:code. */
   hasCertificate?: boolean;
+  /** Đã ký Bản yêu cầu bảo hiểm (IE_1) qua OTP — xem tại /bao-hiem/ban-yeu-cau/:code. */
+  hasApplication?: boolean;
   activatedAt: number;
   expiresAt: number;
 }

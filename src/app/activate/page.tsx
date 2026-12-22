@@ -3,6 +3,8 @@
 //  - Không có ?code (khách mua ngoài, quét QR trên bao bì): bắt buộc đăng nhập; đăng ký theo Bản yêu cầu bảo hiểm
 //    của Bảo Minh — ảnh CCCD → form → ảnh seri → xem trước → OTP (application-wizard.tsx). Mỗi seri 1 suất.
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
+//  - ?suat=<mã suất của đơn hàng web> (nút "Đăng ký bảo hiểm" ở trang đơn hàng / Bảo hiểm của tôi): cùng Bản yêu cầu
+//    như trên nhưng bỏ bước chụp seri — Bản yêu cầu được ghi vào suất có sẵn của đơn.
 
 import { ApplicationWizard } from './application-wizard.tsx';
 import { Icon } from '../../components/icon.tsx';
@@ -10,7 +12,7 @@ import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
-import { activatePolicy, fetchMyPolicies, lookupPolicy } from '../../services/admin.ts';
+import { activatePolicy, fetchMyPolicies, fetchOrderSlot, lookupPolicy } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage, get } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -131,6 +133,57 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
   );
 }
 
+/** Đăng ký Bản yêu cầu cho một suất của đơn hàng web (?suat=MÃ SUẤT). */
+function OrderSlotActivate({ code }: { code: string }) {
+  const session = useStore(subscribeSession, getSession);
+  const user = session.user;
+  const slot = useLoad(async () => (user ? fetchOrderSlot(code) : null), [code, user && user.id]);
+  const next = '/kich-hoat?suat=' + encodeURIComponent(code);
+  if (!session.loaded) return <LoadingRow text="Đang kiểm tra đăng nhập…" />;
+  if (!user) {
+    return (
+      <section className="card pad pa-cta" id="ka-login">
+        <Icon name="lock-keyhole" size={28} />
+        <h2>Đăng nhập để đăng ký bảo hiểm</h2>
+        <p>Đăng nhập bằng tài khoản đã đặt đơn hàng để đăng ký người được bảo hiểm cho suất của đơn.</p>
+        <div className="dl-actions">
+          <a className="btn" href={'/dang-nhap?next=' + encodeURIComponent(next)}>Đăng nhập</a>
+        </div>
+      </section>
+    );
+  }
+  if (slot.loading && !slot.data) return <LoadingRow text="Đang tải suất bảo hiểm…" />;
+  if (slot.error) {
+    return (
+      <div className="notice" id="ka-slot-error">
+        {slot.error} <a href="/tai-khoan?muc=bao-hiem">Xem Bảo hiểm của tôi</a>
+      </div>
+    );
+  }
+  if (!slot.data || !slot.data.program) return null;
+  const { slot: s, program, account } = slot.data;
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <section className="card pad" style={{ display: 'grid', gap: 12 }} id="ka-slot">
+        <div>
+          <h2 style={{ fontSize: 18 }}>{program.name}</h2>
+          <p className="tiny muted" style={{ marginTop: 4 }}>
+            Đơn hàng <a href={'/don-hang/' + encodeURIComponent(s.orderCode)}><b>{s.orderCode}</b></a> · suất {s.seq} · mã {s.code}
+            {s.status === 'issued' ? ' · có hiệu lực khi Việt Cam xác nhận đơn' : ''}
+          </p>
+        </div>
+        <BenefitList program={program} />
+      </section>
+      <ApplicationWizard
+        program={program}
+        orderSlot={s}
+        account={{ name: account.name || '', phone: account.phone || '', email: user.email || '' }}
+        onDone={() => toast('Đăng ký bảo hiểm thành công', 'ok')}
+      />
+    </div>
+  );
+}
+
 /** Mã suất riêng cấp theo đơn hàng web (luồng cũ). */
 function PolicyActivate({ token, initial }: { token: string; initial: PublicPolicy }) {
   const [policy, setPolicy] = React.useState<PublicPolicy>(initial);
@@ -207,6 +260,7 @@ function PolicyActivate({ token, initial }: { token: string; initial: PublicPoli
 
 export default function ActivatePage({ query }: PageProps) {
   const code = (query.code || '').trim();
+  const slotCode = (query.suat || '').trim().toUpperCase();
 
   React.useEffect(() => {
     document.title = 'Kích hoạt bảo hiểm — Việt Cam';
@@ -217,7 +271,20 @@ export default function ActivatePage({ query }: PageProps) {
   const program = useLoad(async () => get<{ program: PublicProgram | null }>('/insurance/program'), []);
   // Chương trình có link đăng ký của đơn vị bảo hiểm → đưa khách thẳng tới đó, không qua form trên web.
   const registerUrl = (program.data && program.data.program && program.data.program.registerUrl) || '';
-  React.useEffect(() => { if (registerUrl) location.replace(registerUrl); }, [registerUrl]);
+  React.useEffect(() => { if (registerUrl && !slotCode) location.replace(registerUrl); }, [registerUrl]);
+  if (slotCode) {
+    return (
+      <div className="container page" style={{ maxWidth: 720 }}>
+        <nav className="breadcrumb">
+          <a href="/">Trang chủ</a> <span>/</span> <a href="/tai-khoan?muc=bao-hiem">Bảo hiểm của tôi</a> <span>/</span> <span>Đăng ký</span>
+        </nav>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <h1 style={{ fontSize: 22 }}>Đăng ký bảo hiểm</h1>
+          <OrderSlotActivate code={slotCode} />
+        </div>
+      </div>
+    );
+  }
   if (registerUrl || (program.loading && !program.data)) {
     return (
       <div className="container page" style={{ maxWidth: 720 }}>

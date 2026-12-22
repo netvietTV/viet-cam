@@ -583,6 +583,7 @@ export async function orderPolicies(env, orderCode) {
       beneficiaryId: maskCccd(row.beneficiary_id),
       needsInfo: (status === 'activated' || status === 'issued') && !row.beneficiary_id,
       hasCertificate: hasCertificate(row, status),
+      hasApplication: Boolean(row.application),
       activatedAt: Number(row.activated_at || 0),
       expiresAt: Number(row.expires_at || 0),
     };

@@ -1,7 +1,5 @@
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
-import { InsuredFields, checkInsured, emptyInsured, focusFirstInsuredError, insuredPayload } from '../../components/insured-form.tsx';
-import type { InsuredInput } from '../../components/insured-form.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -14,7 +12,7 @@ import { PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { formatDate } from '../../lib/format.ts';
 import { toast } from '../../features/toast/store.ts';
 import { money } from '../../lib/money.ts';
-import { errorMessage, post } from '../../lib/api.ts';
+
 import type { Order, OrderItem, OrderPolicy, OrdersResponse, PageProps } from '../../types/index.ts';
 
 type OrdersData = { kind: 'detail'; order: Order } | { kind: 'list'; list: OrdersResponse };
@@ -218,54 +216,9 @@ function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
 
 const POLICY_STATUS: Record<string, string> = { activated: 'Đang hiệu lực', expired: 'Đã hết hạn', cancelled: 'Đã huỷ', issued: 'Chờ xác nhận đơn' };
 
-/** Khai người được bảo hiểm cho một suất (một lần) — đủ các ô của Giấy chứng nhận Bảo Minh. */
-function DeclareForm({ policy, order, onDone, onCancel }: { policy: OrderPolicy; order: Order; onDone: (p: OrderPolicy) => void; onCancel: () => void }) {
-  const buyer = { name: order.name || '', phone: order.phone || '', email: order.email || '' };
-  const [value, setValue] = React.useState<InsuredInput>(() => emptyInsured(policy.seq === 1 ? 'self' : 'relative', buyer));
-  const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
-  const [consent, setConsent] = React.useState(false);
-  const [error, setError] = React.useState('');
-  const [busy, setBusy] = React.useState(false);
-  const submit = async (e: any) => {
-    e.preventDefault();
-    setError('');
-    const found = checkInsured(value);
-    setErrors(found);
-    if (Object.keys(found).length) return setError(focusFirstInsuredError(fid, found));
-    if (!consent) return setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho Bảo Minh.');
-    setBusy(true);
-    try {
-      await post('/insurance/policies/' + encodeURIComponent(policy.code) + '/declare', { ...insuredPayload(value), consent: true });
-      toast('Đã lưu thông tin người được bảo hiểm', 'ok');
-      onDone(policy);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fid = 'od-ins-' + policy.seq;
-  return (
-    <form className="od-ins-form" onSubmit={submit} noValidate id={fid}>
-      <InsuredFields idPrefix={fid} value={value} buyer={buyer} errors={errors} onChange={(next) => { setValue(next); setErrors({}); }} />
-      <label className="ka-consent">
-        <input type="checkbox" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
-        <span>Tôi xác nhận thông tin chính xác, đã được người được bảo hiểm đồng ý, và đồng ý để Việt Cam chia sẻ thông tin này cho Bảo Minh.</span>
-      </label>
-      {error ? <div className="form-error" role="alert">{error}</div> : null}
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-sm" type="submit" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu thông tin'}</button>
-        <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>Để sau</button>
-      </div>
-      <p className="tiny muted" style={{ margin: 0 }}>Mỗi suất chỉ khai một lần. Cần sửa sau khi lưu, vui lòng liên hệ Việt Cam.</p>
-    </form>
-  );
-}
-
 /** Bảo hiểm của đơn: mỗi túi hợp lệ = 1 suất, có hiệu lực từ khi Việt Cam xác nhận đơn. */
-function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => void }) {
+function InsuranceCard({ order }: { order: Order }) {
   const list = order.insurance || [];
-  const [open, setOpen] = React.useState('');
   if (!list.length) return null;
   // Có link đăng ký của đơn vị bảo hiểm → khách đăng ký ở đó (thẻ QR phía trên), không khai CCCD trên web.
   const external = !!(order.insuranceOffer && order.insuranceOffer.registerUrl);
@@ -277,7 +230,7 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
         {list[0].activatedAt
           ? 'Có hiệu lực từ ' + formatDate(list[0].activatedAt, true) + ' đến ' + formatDate(list[0].expiresAt) + '. '
           : 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng. '}
-        {missing ? 'Còn ' + missing + ' suất chưa có thông tin người được bảo hiểm — bấm "Điền thông tin" để đăng ký.' : ''}
+        {missing ? 'Còn ' + missing + ' suất chưa đăng ký — bấm "Đăng ký bảo hiểm" để khai Bản yêu cầu bảo hiểm và xác nhận bằng mã OTP.' : ''}
       </p>
       <ul>
         {list.map((p) => (
@@ -288,16 +241,18 @@ function InsuranceCard({ order, onChanged }: { order: Order; onChanged: () => vo
                 <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ' · ' + p.code}</span>
               </div>
               <div className="od-ins-right">
-                {p.needsInfo && !external ? <span className="chip chip-amber">Chưa điền thông tin</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
+                {p.needsInfo && !external ? <span className="chip chip-amber">Chưa đăng ký</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
                 {p.hasCertificate ? (
                   <a className="btn btn-ghost btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>Giấy chứng nhận</a>
                 ) : null}
-                {p.needsInfo && !external && open !== p.code ? (
-                  <button className="btn btn-ghost btn-sm" type="button" data-declare={p.seq} onClick={() => setOpen(p.code)}>Điền thông tin</button>
+                {p.hasApplication ? (
+                  <a className="btn btn-ghost btn-sm" href={'/bao-hiem/ban-yeu-cau/' + encodeURIComponent(p.code)} data-app={p.code}>Bản yêu cầu</a>
+                ) : null}
+                {p.needsInfo && !external ? (
+                  <a className="btn btn-sm" href={'/kich-hoat?suat=' + encodeURIComponent(p.code)} data-declare={p.seq}>Đăng ký bảo hiểm</a>
                 ) : null}
               </div>
             </div>
-            {open === p.code ? <DeclareForm policy={p} order={order} onCancel={() => setOpen('')} onDone={() => { setOpen(''); onChanged(); }} /> : null}
           </li>
         ))}
       </ul>
@@ -359,7 +314,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
           {qrOpen && order.insuranceOffer ? (
             <InsuranceQrModal offer={order.insuranceOffer} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
           ) : null}
-          <InsuranceCard order={order} onChanged={() => fetchOrder(initial.code).then((r) => setOrder(r.order)).catch(() => null)} />
+          <InsuranceCard order={order} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
             <Timeline status={order.status} />

@@ -24,6 +24,7 @@ import { compressForAi } from '../../lib/image-compress.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { checkSerialCode, confirmApply, fetchApplyChannel, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
 import { SerialCamera, cameraSupported, type SerialCapture } from '../../components/serial-camera.tsx';
+import type { OrderSlot } from '../../services/admin.ts';
 import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
 
 // Bước 1 gộp ảnh CCCD + ảnh số seri (hai ảnh đọc song song), sau đó kiểm tra thông tin → xem trước → OTP.
@@ -93,14 +94,14 @@ function applyIdFields<T extends BuyerInput | InsuredPersonInput>(person: T, f: 
   return next;
 }
 
-function Steps({ step }: { step: Step }) {
+function Steps({ step, forOrder }: { step: Step; forOrder?: boolean }) {
   const at = STEPS.findIndex((s) => s.key === step);
   return (
     <ol className="ap-steps" aria-label="Các bước đăng ký">
       {STEPS.map((s, i) => (
         <li key={s.key} className={i < at || step === 'done' ? 'done' : i === at ? 'on' : ''}>
           <span className="ap-step-no">{i < at || step === 'done' ? <Icon name="check" size={13} /> : i + 1}</span>
-          <span className="ap-step-label">{s.label}</span>
+          <span className="ap-step-label">{forOrder && s.key === 'id' ? 'Ảnh CCCD' : s.label}</span>
         </li>
       ))}
     </ol>
@@ -244,11 +245,14 @@ function ScanIdInline({ id, onFields, hint }: { id: string; onFields: (f: IdCard
   );
 }
 
-export function ApplicationWizard({ program, account, onDone }: {
+export function ApplicationWizard({ program, account, onDone, orderSlot }: {
   program: PublicProgram;
   account: { name: string; phone: string; email: string };
   onDone: () => void;
+  /** Đăng ký cho suất của đơn hàng web: không chụp seri, ghi Bản yêu cầu vào suất có sẵn của đơn. */
+  orderSlot?: OrderSlot;
 }) {
+  const forOrder = !!orderSlot;
   const [step, setStep] = React.useState<Step>('id');
   const [app, setApp] = React.useState<ApplicationInput>(() => emptyApplication(account));
   const [errors, setErrors] = React.useState<ApplicationErrors>({});
@@ -392,6 +396,7 @@ export function ApplicationWizard({ program, account, onDone }: {
   /** Bước 1 → 2: bắt buộc có ảnh + số seri hợp lệ, chưa dùng. Ảnh CCCD không bắt buộc (khách tự nhập ở bước 2). */
   const submitStart = () => {
     if (scanStage || serialBusy) return;
+    if (forOrder) { go('info'); return; }
     if (!serialPhoto) { setFormError('Vui lòng chụp ảnh số seri trên bao bì.'); scrollTo('ap-serial-photo'); return; }
     const serial = normalizeSerial(app.serial);
     if (serial.length < 4 || serial.length > 32) { setFormError('Số seri gồm 4–32 chữ và số, như in trên bao bì.'); scrollTo('ap-serial'); return; }
@@ -405,7 +410,9 @@ export function ApplicationWizard({ program, account, onDone }: {
     setDocError('');
     fillApplicationDocx(app, programInfo, {
       startAt: Math.floor(Date.now() / 1000),
-      note: 'Bản xem trước · Số seri bao bì: ' + normalizeSerial(app.serial) + ' · Thời hạn bảo hiểm tính từ lúc bạn xác nhận OTP',
+      note: orderSlot
+        ? 'Bản xem trước · Đơn hàng ' + orderSlot.orderCode + ' · suất ' + orderSlot.seq + ' · Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng'
+        : 'Bản xem trước · Số seri bao bì: ' + normalizeSerial(app.serial) + ' · Thời hạn bảo hiểm tính từ lúc bạn xác nhận OTP',
     })
       .then(setDocBlob)
       .catch((e) => setDocError(errorMessage(e)));
@@ -416,6 +423,10 @@ export function ApplicationWizard({ program, account, onDone }: {
     const field: string = (e && e.data && e.data.field) || '';
     const code: string = (e && e.data && e.data.code) || '';
     const message = errorMessage(e);
+    if (code === 'slot_done' || code === 'slot_closed') {
+      setFormError(message);
+      return true;
+    }
     if (field === 'serial' || field === 'serialPhoto' || code === 'serial_used') {
       go('id');
       setSerialState({ kind: code === 'serial_used' ? 'used' : 'manual', text: message });
@@ -434,7 +445,9 @@ export function ApplicationWizard({ program, account, onDone }: {
     setBusy(true);
     setFormError('');
     try {
-      const r = await requestApplyOtp({ application: applicationPayload(app), serialPhoto });
+      const r = await requestApplyOtp(orderSlot
+        ? { application: applicationPayload(app), policyCode: orderSlot.code }
+        : { application: applicationPayload(app), serialPhoto });
       const channel = r.channel === 'email' ? 'email' : 'sms';
       setOtpChannel(channel);
       setOtp({ otpId: r.otpId, to: r.to || r.phone, channel, expiresAt: Date.now() + r.expiresIn * 1000, devCode: r.devCode });
@@ -459,7 +472,9 @@ export function ApplicationWizard({ program, account, onDone }: {
     setBusy(true);
     setFormError('');
     try {
-      const r = await confirmApply({ otpId: otp.otpId, code, application: applicationPayload(app), serialPhoto });
+      const r = await confirmApply(orderSlot
+        ? { otpId: otp.otpId, code, application: applicationPayload(app), policyCode: orderSlot.code }
+        : { otpId: otp.otpId, code, application: applicationPayload(app), serialPhoto });
       setDone(r.policy);
       setOtp(null);
       go('done');
@@ -493,12 +508,21 @@ export function ApplicationWizard({ program, account, onDone }: {
 
   return (
     <div className="card pad ap-wizard" id="ap-wizard" ref={topRef}>
-      {step !== 'done' ? <Steps step={step} /> : null}
+      {step !== 'done' ? <Steps step={step} forOrder={forOrder} /> : null}
 
       {step === 'id' ? (
         <section className="ap-body" id="ap-step-id">
-          <h2 className="ap-title">Bước 1 · Ảnh CCCD &amp; số seri</h2>
-          <p className="ap-lead">Chụp 2 ảnh: <b>CCCD</b> của Bên mua bảo hiểm và <b>số seri</b> trên túi gạo. Hệ thống tự đọc và điền sẵn — bạn kiểm tra lại ở bước sau.</p>
+          {forOrder ? (
+            <>
+              <h2 className="ap-title">Bước 1 · Ảnh CCCD</h2>
+              <p className="ap-lead">Chụp <b>CCCD</b> của Bên mua bảo hiểm để hệ thống tự điền sẵn — bạn kiểm tra lại ở bước sau. Không cần chụp số seri vì suất đã gắn với đơn hàng <b>{orderSlot!.orderCode}</b>.</p>
+            </>
+          ) : (
+            <>
+              <h2 className="ap-title">Bước 1 · Ảnh CCCD &amp; số seri</h2>
+              <p className="ap-lead">Chụp 2 ảnh: <b>CCCD</b> của Bên mua bảo hiểm và <b>số seri</b> trên túi gạo. Hệ thống tự đọc và điền sẵn — bạn kiểm tra lại ở bước sau.</p>
+            </>
+          )}
 
           <div className="ap-scan-block" id="ap-id-block">
             <h3 className="ap-sub"><span className="ap-scan-no">1</span> CCCD hoặc VNeID</h3>
@@ -519,7 +543,7 @@ export function ApplicationWizard({ program, account, onDone }: {
             </p>
           </div>
 
-          <div className="ap-scan-block" id="ap-serial-block">
+          {forOrder ? null : <div className="ap-scan-block" id="ap-serial-block">
             <h3 className="ap-sub"><span className="ap-scan-no">2</span> Số seri trên bao bì *</h3>
             <p className="tiny muted" style={{ margin: '0 0 8px' }}>Bấm <b>Chụp số seri</b>, đưa dãy số in trên túi gạo Việt Cam vào giữa khung rồi chụp. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
             <div className={'ka-proof' + (formError && !serialPhoto ? ' err' : '')} id="ap-serial-photo">
@@ -556,7 +580,7 @@ export function ApplicationWizard({ program, account, onDone }: {
                 ) : null}
               </div>
             ) : null}
-          </div>
+          </div>}
 
           {formError ? <div className="form-error" role="alert" id="ap-start-error">{formError}</div> : null}
           <div className="ap-nav">
@@ -655,7 +679,7 @@ export function ApplicationWizard({ program, account, onDone }: {
           <div className="ap-nav">
             <button className="btn btn-ghost" type="button" id="ap-preview-edit" onClick={() => go('info')}><Icon name="pencil" size={15} /> Sửa thông tin</button>
             {docBlob ? (
-              <button className="btn btn-outline" type="button" onClick={() => saveBlob(docBlob, 'Ban-yeu-cau-bao-hiem-' + normalizeSerial(app.serial) + '.docx')}>
+              <button className="btn btn-outline" type="button" onClick={() => saveBlob(docBlob, 'Ban-yeu-cau-bao-hiem-' + (orderSlot ? orderSlot.code : normalizeSerial(app.serial)) + '.docx')}>
                 <Icon name="download" size={15} /> Tải file Word
               </button>
             ) : null}
@@ -699,12 +723,17 @@ export function ApplicationWizard({ program, account, onDone }: {
             <p>{'Người được bảo hiểm: ' + done.beneficiaryName + ' (CCCD ' + done.beneficiaryId + ').'}</p>
             <p className="tiny muted">
               {'Mã suất ' + done.code + (done.serial ? ' · seri ' + done.serial : '') + (done.expiresAt ? ' · hiệu lực đến ' + new Date(done.expiresAt * 1000).toLocaleDateString('vi-VN') : '') + '. '}
+              {forOrder && done.status === 'issued'
+                ? 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng ' + orderSlot!.orderCode + '. '
+                : ''}
               Bạn xem lại Giấy chứng nhận bất cứ lúc nào tại Tài khoản → Bảo hiểm của tôi.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {done.hasCertificate ? <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ap-cert">Xem giấy chứng nhận</a> : null}
               <a className="btn btn-outline btn-sm" href={'/bao-hiem/ban-yeu-cau/' + encodeURIComponent(done.code)} id="ap-app-doc">Xem Bản yêu cầu</a>
-              <button className="btn btn-ghost btn-sm" type="button" id="ap-another" onClick={registerAnother}>Đăng ký túi gạo khác</button>
+              {forOrder
+                ? <a className="btn btn-ghost btn-sm" href={'/don-hang/' + encodeURIComponent(orderSlot!.orderCode) + '#order-insurance'} id="ap-back-order">Về đơn hàng</a>
+                : <button className="btn btn-ghost btn-sm" type="button" id="ap-another" onClick={registerAnother}>Đăng ký túi gạo khác</button>}
             </div>
           </div>
         </section>

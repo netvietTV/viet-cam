@@ -678,66 +678,73 @@ function MailPanel({ mail, onSaved }: { mail: MailSettingsView; onSaved: (v: Int
     try { setSent(await testMail(to.trim(), input())); } catch (e) { setSent({ ok: false, code: '', error: errorMessage(e) }); } finally { setSending(false); }
   };
   return (
-    <div>
-        <div style={{ marginBottom: 12 }}>
-          <span className={'chip ' + (mail.active.ready ? 'chip-green' : 'chip-grey')} id="mail-status">
-            {mail.active.ready ? 'Sẵn sàng · ' + mail.active.user : 'Chưa cài đặt'}
-          </span>
-          {mail.active.source === 'env' ? <span className="tiny muted" style={{ marginLeft: 8 }}>(dùng biến môi trường máy chủ)</span> : null}
-        </div>
-        <div className="tiny muted" style={{ marginBottom: 12, lineHeight: 1.55 }}>
-          Mật khẩu ứng dụng: đăng nhập Gmail của Việt Cam, mở{' '}
+    <div className="mail-panel" id="mail-panel">
+      <div className="mail-head">
+        <span className={'chip ' + (mail.active.ready ? 'chip-green' : 'chip-grey')} id="mail-status">
+          {mail.active.ready ? 'Sẵn sàng · ' + mail.active.user : 'Chưa cài đặt'}
+        </span>
+        {mail.active.source === 'env' ? <span className="tiny muted">(dùng biến môi trường máy chủ)</span> : null}
+      </div>
+      <div className="mail-hint">
+        <Icon name="info" size={15} />
+        <span>
+          <b>Mật khẩu ứng dụng:</b> đăng nhập Gmail của Việt Cam, mở{' '}
           <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>{' '}
-          (cần bật Xác minh 2 bước) → tạo “Viet Cam OTP” → dán 16 chữ cái vào đây. Gmail gửi được khoảng 500 thư/ngày.
+          (cần bật Xác minh 2 bước) → tạo “Viet Cam OTP” → dán 16 chữ cái vào ô bên dưới. Gmail gửi được khoảng 500 thư/ngày.
+        </span>
+      </div>
+
+      <div className="mail-grid">
+        <div className="field">
+          <label htmlFor="mail-user">Địa chỉ Gmail gửi đi</label>
+          <input className="input" id="mail-user" type="email" autoComplete="off" disabled={!editable} value={form.user}
+            placeholder="vd. vietcam.cskh@gmail.com" onChange={(e: any) => set({ user: e.target.value })} />
         </div>
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="mail-user">Địa chỉ Gmail gửi đi</label>
-            <input className="input" id="mail-user" type="email" autoComplete="off" disabled={!editable} value={form.user}
-              placeholder="vd. vietcam.cskh@gmail.com" onChange={(e: any) => set({ user: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="mail-password">Mật khẩu ứng dụng</label>
-            <input className="input" id="mail-password" type="text" name="mail-password-nx" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
-              style={{ WebkitTextSecurity: 'disc' } as any} spellCheck={false} disabled={!editable || form.clearPassword} value={form.password}
-              placeholder={mail.appPassword.set ? 'Đã lưu ' + mail.appPassword.masked + ' — để trống nếu giữ nguyên' : '16 chữ cái, vd. abcd efgh ijkl mnop'}
-              onChange={(e: any) => set({ password: e.target.value })} />
-            {mail.appPassword.broken ? <div className="form-error" style={{ marginTop: 4 }}>Mật khẩu đã lưu không giải mã được — nhập lại.</div> : null}
-            {mail.appPassword.set && editable ? (
-              <label className="tiny" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
-                <input type="checkbox" checked={form.clearPassword} onChange={(e: any) => set({ clearPassword: e.target.checked })} /> Xoá mật khẩu đã lưu
-              </label>
-            ) : null}
-          </div>
+        <div className="field">
+          <label htmlFor="mail-password">Mật khẩu ứng dụng</label>
+          <input className="input" id="mail-password" type="text" name="mail-password-nx" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
+            style={{ WebkitTextSecurity: 'disc' } as any} spellCheck={false} disabled={!editable || form.clearPassword} value={form.password}
+            placeholder={mail.appPassword.set ? 'Đã lưu ' + mail.appPassword.masked + ' — để trống nếu giữ nguyên' : '16 chữ cái, vd. abcd efgh ijkl mnop'}
+            onChange={(e: any) => set({ password: e.target.value })} />
+          {mail.appPassword.broken ? <div className="form-error">Mật khẩu đã lưu không giải mã được — nhập lại.</div> : null}
+          {mail.appPassword.set && editable ? (
+            <label className="mail-check">
+              <input type="checkbox" checked={form.clearPassword} onChange={(e: any) => set({ clearPassword: e.target.checked })} /> Xoá mật khẩu đã lưu
+            </label>
+          ) : null}
         </div>
-        <div className="field" style={{ maxWidth: 360 }}>
+        <div className="field">
           <label htmlFor="mail-from">Tên người gửi</label>
           <input className="input" id="mail-from" disabled={!editable} value={form.fromName} placeholder={mail.defaults.fromName}
             onChange={(e: any) => set({ fromName: e.target.value })} />
         </div>
-        {error ? <div className="form-error" id="mail-error" style={{ marginBottom: 8 }}>{error}</div> : null}
+      </div>
+
+      {error ? <div className="form-error" id="mail-error">{error}</div> : null}
+      <div className="mail-actions">
         {editable ? (
           <button className="btn btn-sm" type="button" id="mail-save" disabled={saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu cài đặt Gmail'}</button>
         ) : null}
-        {mail.updatedAt ? <span className="tiny muted" style={{ marginLeft: 10 }}>Cập nhật {formatDate(mail.updatedAt, true)}{mail.updatedBy ? ' · ' + mail.updatedBy : ''}</span> : null}
+        {mail.updatedAt ? <span className="tiny muted">Cập nhật {formatDate(mail.updatedAt, true)}{mail.updatedBy ? ' · ' + mail.updatedBy : ''}</span> : null}
+      </div>
 
-        {editable ? (
-          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #e7e5e4)' }}>
-            <h3 style={{ fontSize: 15, marginBottom: 6 }}>Gửi email thử</h3>
-            <p className="tiny muted" style={{ marginBottom: 8 }}>Dùng cấu hình đang nhập ở trên (chưa cần lưu). Nếu không thấy thư, xem cả mục Spam / Quảng cáo.</p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <input className="input" id="mail-test-to" type="email" style={{ maxWidth: 260 }} placeholder="Email nhận thư" value={to} onChange={(e: any) => setTo(e.target.value)} />
-              <button className="btn btn-ghost btn-sm" type="button" id="mail-test" disabled={sending || !to.trim()} onClick={sendTest}>
-                <Icon name="send" size={15} /> {sending ? 'Đang gửi…' : 'Gửi email thử'}
-              </button>
-            </div>
-            {sent ? (
-              sent.ok
-                ? <div className="tiny" id="mail-test-result" style={{ marginTop: 8, color: 'var(--green-700, #027a48)', fontWeight: 600 }}>✓ Gmail đã nhận thư để gửi (mã thử {sent.code}). Kiểm tra hộp thư {to.trim()}.</div>
-                : <div className="form-error" id="mail-test-result" style={{ marginTop: 8 }}>{sent.error}</div>
-            ) : null}
+      {editable ? (
+        <div className="mail-test">
+          <h3>Gửi email thử</h3>
+          <p className="tiny muted">Dùng cấu hình đang nhập ở trên (chưa cần lưu). Nếu không thấy thư, xem cả mục Spam / Quảng cáo.</p>
+          <div className="mail-test-row">
+            <input className="input" id="mail-test-to" type="email" placeholder="Email nhận thư" value={to} onChange={(e: any) => setTo(e.target.value)} />
+            <button className="btn btn-outline" type="button" id="mail-test" disabled={sending || !to.trim()} onClick={sendTest}>
+              <Icon name="send" size={15} /> {sending ? 'Đang gửi…' : 'Gửi email thử'}
+            </button>
           </div>
-        ) : null}
+          {sent ? (
+            sent.ok
+              ? <div className="mail-ok" id="mail-test-result">✓ Gmail đã nhận thư để gửi (mã thử {sent.code}). Kiểm tra hộp thư {to.trim()}.</div>
+              : <div className="form-error" id="mail-test-result">{sent.error}</div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

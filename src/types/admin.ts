@@ -773,6 +773,8 @@ export interface MyPolicy {
   serial?: string;
   /** Có Bản yêu cầu bảo hiểm (IE_1) khách đã ký → xem / tải ở /bao-hiem/ban-yeu-cau/:code. */
   hasApplication?: boolean;
+  /** Suất theo đơn hàng chưa đăng ký người được bảo hiểm → nút "Đăng ký bảo hiểm". */
+  needsInfo?: boolean;
 }
 
 export interface MyPoliciesResponse {

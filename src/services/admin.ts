@@ -3,7 +3,7 @@
 
 import { api, ApiError, authFetch, del, get, patch, post, put } from '../lib/api.ts';
 import type { BmCertificateData } from '../lib/bao-minh-word.ts';
-import type { MyPolicy, MyPoliciesResponse,
+import type { MyPolicy, MyPoliciesResponse, PublicProgram,
   ActivateResponse,
   AdminCustomersResponse,
   AdminInventoryResponse,
@@ -513,12 +513,19 @@ export interface ApplyOtpResponse { otpId: string; channel?: 'sms' | 'email'; to
 export const fetchApplyChannel = (): Promise<{ channel: 'sms' | 'email' }> => get<{ channel: 'sms' | 'email' }>('/insurance/apply/channel');
 
 /** Gửi mã OTP về số điện thoại Bên mua bảo hiểm (sau khi khách xem trước và đồng ý). */
-export const requestApplyOtp = (body: { application: unknown; serialPhoto: string }) =>
+// policyCode: đăng ký cho suất của đơn hàng web (không cần ảnh seri); không có → suất theo seri bao bì.
+export const requestApplyOtp = (body: { application: unknown; serialPhoto?: string; policyCode?: string }) =>
   post<ApplyOtpResponse>('/insurance/apply/otp', body);
 
-/** Xác nhận OTP → tạo suất có hiệu lực ngay. */
-export const confirmApply = (body: { otpId: string; code: string; application: unknown; serialPhoto: string }) =>
-  post<{ ok: boolean; policy: MyPolicy }>('/insurance/apply/confirm', body);
+/** Xác nhận OTP → tạo suất có hiệu lực ngay (seri) hoặc ghi vào suất của đơn hàng (policyCode). */
+export const confirmApply = (body: { otpId: string; code: string; application: unknown; serialPhoto?: string; policyCode?: string }) =>
+  post<{ ok: boolean; policy: MyPolicy & { orderCode?: string } }>('/insurance/apply/confirm', body);
+
+/** Suất theo đơn hàng sắp đăng ký (trang /kich-hoat?suat=…). */
+export interface OrderSlot { code: string; seq: number; orderCode: string; status: string }
+export const fetchOrderSlot = (code: string) =>
+  get<{ slot: OrderSlot; program: PublicProgram | null; account: { name: string; phone: string } }>(
+    '/insurance/policies/' + encodeURIComponent(code) + '/slot');
 
 export const fetchMyPolicies = (): Promise<MyPoliciesResponse> => get<MyPoliciesResponse>('/insurance/mine');
 

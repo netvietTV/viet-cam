@@ -212,7 +212,9 @@ export function InsuranceSection() {
                   {p.status === 'cancelled' && p.reviewNote ? <span className="acc-row-sub">{'Lý do: ' + p.reviewNote}</span> : null}
                 </div>
                 <div className="acc-row-end">
-                  {p.status === 'issued' && p.source !== 'packaging' ? (
+                  {p.needsInfo ? (
+                    <a className="btn btn-sm" href={'/kich-hoat?suat=' + encodeURIComponent(p.code)} data-register={p.code}>Đăng ký bảo hiểm</a>
+                  ) : p.status === 'issued' && p.source !== 'packaging' ? (
                     <a className="btn btn-sm" href={'/don-hang'}>Xem đơn</a>
                   ) : p.hasCertificate || p.hasApplication ? (
                     <span className="acc-doc-links">
