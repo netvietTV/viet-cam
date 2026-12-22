@@ -15,7 +15,9 @@
 //   SITE_HOSTS                 (tuỳ chọn) các tên miền chính chạy song song, cách nhau dấu phẩy — mỗi tên miền tự làm
 //                              canonical/sitemap cho mình. Bỏ trống = danh sách mặc định trong server/seo.js.
 //                              Không đặt → dùng tên miền của request.
+//   NEXRALL_API_KEY            (tuỳ chọn) khoá Nexrall dự phòng khi chưa nhập trong Admin → Tích hợp API
 //   ANTHROPIC_API_KEY          (tuỳ chọn) đọc ảnh CCCD/VNeID và số seri bao bì bằng Claude (server/lib/ai-ocr.js)
+//                              — nên nhập khoá trong Admin → Tích hợp API (mã hoá trong DB); biến môi trường chỉ là dự phòng
 //   ESMS_API_KEY, ESMS_SECRET_KEY, ESMS_BRANDNAME, ESMS_OTP_TEMPLATE, ESMS_SANDBOX
 //                              gửi OTP xác nhận đăng ký bảo hiểm qua eSMS.vn (server/lib/sms.js)
 
@@ -90,6 +92,7 @@ export function getEnv(source = process.env) {
     // Khoá xác thực webhook SePay (header "Authorization: Apikey <khoá>"). Chỉ đọc ở server, không trả về trình duyệt.
     SEPAY_WEBHOOK_API_KEY: source.SEPAY_WEBHOOK_API_KEY || '',
     // Đăng ký bảo hiểm: đọc ảnh bằng Claude + OTP qua eSMS. Chỉ đọc ở server.
+    NEXRALL_API_KEY: source.NEXRALL_API_KEY || '',
     ANTHROPIC_API_KEY: source.ANTHROPIC_API_KEY || '',
     ANTHROPIC_OCR_MODEL: source.ANTHROPIC_OCR_MODEL || '',
     ESMS_API_KEY: source.ESMS_API_KEY || '',

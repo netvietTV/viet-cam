@@ -36,7 +36,7 @@ export const ROLE_LABELS = {
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
   'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'bao-hiem', 'doi-soat', 'bao-cao',
-  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu',
+  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu', 'tich-hop',
 ];
 
 const ALL_WRITE = Object.fromEntries(MODULE_KEYS.map((key) => [key, 'w']));
@@ -46,7 +46,7 @@ export const ROLE_PERMISSIONS = {
   // Toàn quyền, kể cả tạo tài khoản nhân viên, xem nhật ký, sao lưu dữ liệu.
   admin: ALL_WRITE,
   // Điều hành mọi nghiệp vụ; xem (không sửa) danh sách nhân viên & vai trò; xem nhật ký; không tải bản sao lưu.
-  manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined },
+  manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined, 'tich-hop': 'r' },
   sales: {
     dashboard: 'r', 'san-pham': 'r', 'ton-kho': 'r', 'don-hang': 'w', 'khach-hang': 'r',
     'van-chuyen': 'w', marketing: 'r', 'flash-sale': 'r', 'tao-qr': 'w', 'doi-tac': 'r', 'bang-gia': 'r', 'bao-gia': 'w', 'cong-no': 'r',
@@ -141,6 +141,8 @@ export function modulesForEndpoint(rest, method) {
     case 'bank-accounts':
     case 'bank-transactions': return ['thanh-toan'];
     case 'export': return ['sao-luu'];
+    // Khoá API nhà cung cấp AI (đọc ảnh CCCD, số seri) — Admin → Tích hợp API.
+    case 'integrations': return ['tich-hop'];
     case 'staff': return ['nhan-vien'];
     case 'roles': return ['phan-quyen'];
     // Thu hồi phiên đăng nhập của khách: thuộc quản lý khách hàng.

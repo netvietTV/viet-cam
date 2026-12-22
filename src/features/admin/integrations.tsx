@@ -1,0 +1,425 @@
+// Phân hệ Cài đặt — Tích hợp API: chọn nhà cung cấp AI + nhập khoá API + chọn model để đọc ảnh CCCD / VNeID và
+// số seri bao bì (luồng đăng ký bảo hiểm /kich-hoat). Khoá được mã hoá trên server, trang này chỉ thấy dạng che.
+// "Kiểm tra khoá" lấy số dư + danh sách model từ Nexrall; "Thử đọc ảnh" chạy đúng cấu hình đang gõ (chưa cần lưu).
+
+import { Icon } from '../../components/icon.tsx';
+import { LoadingRow } from '../../components/loading-row.tsx';
+import { useLoad } from '../../hooks/use-load.ts';
+import { checkAiModels, fetchAiSettings, saveAiSettings, testAiRead } from '../../services/admin.ts';
+import type { AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse } from '../../services/admin.ts';
+import { toast } from '../../features/toast/store.ts';
+import { errorMessage } from '../../lib/api.ts';
+import { formatDate } from '../../lib/format.ts';
+import { compressImage } from '../../lib/image-compress.ts';
+import { canWrite } from '../../admin/perms.ts';
+import { ModuleHead } from './ui.tsx';
+
+const PROVIDERS: { key: AiProvider; label: string; desc: string }[] = [
+  { key: 'nexrall', label: 'Nexrall (khuyên dùng)', desc: 'Một khoá dùng được nhiều model: Claude, GPT… Trừ tiền vào ví Nexrall theo lượt.' },
+  { key: 'anthropic', label: 'Anthropic (Claude trực tiếp)', desc: 'Khoá sk-ant-… lấy tại console.anthropic.com.' },
+  { key: 'off', label: 'Tắt', desc: 'Không dùng AI. Khách tự nhập (đọc mã QR trên CCCD ở điện thoại khách vẫn chạy).' },
+];
+
+const ANTHROPIC_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+
+const PROVIDER_NAME: Record<string, string> = { nexrall: 'Nexrall', anthropic: 'Anthropic', off: 'Đang tắt' };
+
+interface FormState {
+  provider: AiProvider;
+  idModel: string;
+  serialModel: string;
+  baseUrl: string;
+  nexrallKey: string;
+  nexrallClear: boolean;
+  anthropicKey: string;
+  anthropicClear: boolean;
+}
+
+function initialForm(ai: AiSettingsView): FormState {
+  return {
+    provider: (ai.provider || (ai.active.provider !== 'off' ? ai.active.provider : 'nexrall')) as AiProvider,
+    idModel: ai.idModel,
+    serialModel: ai.serialModel,
+    baseUrl: ai.nexrall.baseUrl,
+    nexrallKey: '',
+    nexrallClear: false,
+    anthropicKey: '',
+    anthropicClear: false,
+  };
+}
+
+function toInput(form: FormState): AiSettingsInput {
+  return {
+    provider: form.provider,
+    idModel: form.idModel.trim(),
+    serialModel: form.serialModel.trim(),
+    nexrall: { baseUrl: form.baseUrl.trim(), newApiKey: form.nexrallKey.trim() || undefined, clearKey: form.nexrallClear || undefined },
+    anthropic: { newApiKey: form.anthropicKey.trim() || undefined, clearKey: form.anthropicClear || undefined },
+  };
+}
+
+const usd = (value: number | null | undefined, digits = 2) =>
+  typeof value === 'number' ? '$' + value.toFixed(digits) : '—';
+
+function StatusPanel({ ai }: { ai: AiSettingsView }) {
+  const on = ai.active.provider !== 'off';
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head"><h2>AI đọc ảnh CCCD &amp; số seri</h2></div>
+      <div style={{ padding: '12px 16px', display: 'grid', gap: 6 }}>
+        <div>
+          {on
+            ? <span className="chip chip-green" id="ai-status">Đang bật · {PROVIDER_NAME[ai.active.provider]}</span>
+            : <span className="chip chip-grey" id="ai-status">Đang tắt</span>}
+          {ai.active.source === 'env' ? <span className="tiny muted" style={{ marginLeft: 8 }}>(dùng khoá trong biến môi trường máy chủ)</span> : null}
+        </div>
+        {on ? (
+          <div className="tiny">
+            Đọc CCCD / VNeID: <b>{ai.active.idModel}</b> · Đọc số seri: <b>{ai.active.serialModel}</b>
+          </div>
+        ) : (
+          <div className="tiny muted">
+            Khách vẫn đăng ký được: điện thoại khách tự đọc mã QR trên CCCD gắn chip; ảnh không có QR và số seri thì khách tự gõ.
+          </div>
+        )}
+        {ai.updatedAt ? <div className="tiny muted">Cập nhật {formatDate(ai.updatedAt, true)} bởi {ai.updatedBy || '—'}.</div> : null}
+      </div>
+    </section>
+  );
+}
+
+function KeyField({
+  id, label, info, value, clear, placeholder, disabled, onChange, onClear, help,
+}: {
+  id: string; label: string; info: { set: boolean; masked: string; broken: boolean }; value: string; clear: boolean;
+  placeholder: string; disabled: boolean; onChange: (v: string) => void; onClear: (v: boolean) => void; help?: any;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        className="input"
+        id={id}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        disabled={disabled || clear}
+        value={value}
+        placeholder={info.set ? 'Đã lưu ' + info.masked + ' — để trống nếu giữ nguyên' : placeholder}
+        onChange={(event: any) => onChange(event.target.value)}
+      />
+      {info.broken ? <div className="form-error" style={{ marginTop: 4 }}>Khoá đã lưu không giải mã được (có thể do đổi APP_SESSION_SECRET) — nhập lại khoá.</div> : null}
+      {info.set && !disabled ? (
+        <label className="tiny" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+          <input type="checkbox" checked={clear} onChange={(event: any) => onClear(event.target.checked)} /> Xoá khoá đã lưu
+        </label>
+      ) : null}
+      {help ? <div className="tiny muted" style={{ marginTop: 4 }}>{help}</div> : null}
+    </div>
+  );
+}
+
+function ModelField({
+  id, label, value, placeholder, options, disabled, onChange,
+}: {
+  id: string; label: string; value: string; placeholder: string; options: { id: string; label: string }[];
+  disabled: boolean; onChange: (v: string) => void;
+}) {
+  const listId = id + '-list';
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        className="input"
+        id={id}
+        list={listId}
+        spellCheck={false}
+        disabled={disabled}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event: any) => onChange(event.target.value)}
+      />
+      <datalist id={listId}>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </datalist>
+    </div>
+  );
+}
+
+function modelLabel(m: AiModelRow): string {
+  return m.name + (m.provider ? ' (' + m.provider + ')' : '') + (m.priceLabel ? ' · ' + m.priceLabel : '');
+}
+
+// Danh sách model chat của Nexrall theo tài liệu (gợi ý khi chưa bấm "Kiểm tra khoá"; danh sách thật lấy từ GET /models).
+const NEXRALL_MODELS = [
+  'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'gpt-5.4-mini', 'gpt-5.4', 'gpt-4.1', 'gpt-4o-mini',
+  'gpt-6-luna', 'gpt-6-sol', 'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol', 'qwen3.7-max', 'glm-5.3',
+];
+
+function SettingsForm({ ai, onSaved }: { ai: AiSettingsView; onSaved: (ai: AiSettingsView) => void }) {
+  const editable = canWrite('tich-hop');
+  const [form, setForm] = React.useState<FormState>(() => initialForm(ai));
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [checking, setChecking] = React.useState(false);
+  const [check, setCheck] = React.useState<AiModelsResponse | null>(null);
+  const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
+
+  React.useEffect(() => { setForm(initialForm(ai)); }, [ai.updatedAt]);
+
+  const defaults = form.provider === 'anthropic' ? ai.defaults.anthropic : ai.defaults.nexrall;
+  const options = form.provider === 'anthropic'
+    ? ANTHROPIC_MODELS.map((id) => ({ id, label: id }))
+    : (check && check.models && check.models.length
+      ? check.models.filter((m) => m.vision !== false).map((m) => ({ id: m.id, label: modelLabel(m) }))
+      : NEXRALL_MODELS.map((id) => ({ id, label: id })));
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    try {
+      const res = await saveAiSettings(toInput(form));
+      toast('Đã lưu cài đặt AI', 'ok');
+      onSaved(res.ai);
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runCheck = async () => {
+    setChecking(true);
+    setCheck(null);
+    try {
+      setCheck(await checkAiModels(toInput(form)));
+    } catch (checkError) {
+      setCheck({ ok: false, error: errorMessage(checkError) });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head"><h2>Nhà cung cấp &amp; khoá API</h2></div>
+      <div style={{ padding: '12px 16px' }}>
+        <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
+          {PROVIDERS.map((p) => (
+            <label key={p.key} className="ai-provider" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: editable ? 'pointer' : 'default' }}>
+              <input
+                type="radio"
+                name="ai-provider"
+                id={'ai-provider-' + p.key}
+                disabled={!editable}
+                checked={form.provider === p.key}
+                onChange={() => { set({ provider: p.key }); setCheck(null); }}
+                style={{ marginTop: 3 }}
+              />
+              <span><b>{p.label}</b><br /><span className="tiny muted">{p.desc}</span></span>
+            </label>
+          ))}
+        </div>
+
+        {form.provider === 'nexrall' ? (
+          <>
+            <KeyField
+              id="ai-nexrall-key"
+              label="Khoá API Nexrall"
+              info={ai.nexrall.key}
+              value={form.nexrallKey}
+              clear={form.nexrallClear}
+              placeholder="nx_live_…"
+              disabled={!editable}
+              onChange={(v) => set({ nexrallKey: v })}
+              onClear={(v) => set({ nexrallClear: v })}
+              help={ai.env.nexrall && !ai.nexrall.key.set ? 'Máy chủ đã có NEXRALL_API_KEY — để trống sẽ dùng khoá đó.' : 'Khoá có dạng nx_live_…, tạo trong tài khoản Nexrall.'}
+            />
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              <button className="btn btn-ghost btn-sm" type="button" id="ai-check" disabled={!editable || checking} onClick={runCheck}>
+                <Icon name="plug-zap" size={15} /> {checking ? 'Đang kiểm tra…' : 'Kiểm tra khoá & tải danh sách model'}
+              </button>
+            </div>
+            {check ? (
+              check.ok ? (
+                <div className="tiny" id="ai-check-result" style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, background: 'var(--green-soft, #ecfdf3)' }}>
+                  ✓ Khoá hợp lệ{check.account && check.account.name ? ' · ' + check.account.name : ''}
+                  {check.account ? ' · Số dư ' + usd(check.account.balanceUsd) + ' · Tháng này đã dùng ' + usd(check.account.monthSpendUsd) : ''}
+                  {check.models ? ' · ' + check.models.length + ' model chat' : ''}
+                  {check.modelsError ? <div className="form-error">Không tải được danh sách model: {check.modelsError}</div> : null}
+                  {check.note ? <div>{check.note}</div> : null}
+                </div>
+              ) : <div className="form-error" id="ai-check-result" style={{ marginBottom: 12 }}>{check.error}</div>
+            ) : null}
+            <details style={{ marginBottom: 12 }}>
+              <summary className="tiny muted" style={{ cursor: 'pointer' }}>Nâng cao: địa chỉ API</summary>
+              <div className="field" style={{ marginTop: 8 }}>
+                <label htmlFor="ai-nexrall-url">Địa chỉ API Nexrall</label>
+                <input className="input" id="ai-nexrall-url" disabled={!editable} value={form.baseUrl} onChange={(event: any) => set({ baseUrl: event.target.value })} />
+              </div>
+            </details>
+          </>
+        ) : null}
+
+        {form.provider === 'anthropic' ? (
+          <KeyField
+            id="ai-anthropic-key"
+            label="Khoá API Anthropic"
+            info={ai.anthropic.key}
+            value={form.anthropicKey}
+            clear={form.anthropicClear}
+            placeholder="sk-ant-…"
+            disabled={!editable}
+            onChange={(v) => set({ anthropicKey: v })}
+            onClear={(v) => set({ anthropicClear: v })}
+            help={ai.env.anthropic && !ai.anthropic.key.set ? 'Máy chủ đã có ANTHROPIC_API_KEY — để trống sẽ dùng khoá đó.' : 'Tạo tại console.anthropic.com → API Keys (cần nạp credit).'}
+          />
+        ) : null}
+
+        {form.provider !== 'off' ? (
+          <div className="grid-2">
+            <ModelField
+              id="ai-id-model"
+              label="Model đọc CCCD / VNeID"
+              value={form.idModel}
+              placeholder={'Mặc định: ' + defaults}
+              options={options}
+              disabled={!editable}
+              onChange={(v) => set({ idModel: v })}
+            />
+            <ModelField
+              id="ai-serial-model"
+              label="Model đọc số seri"
+              value={form.serialModel}
+              placeholder={'Mặc định: giống model đọc CCCD'}
+              options={options}
+              disabled={!editable}
+              onChange={(v) => set({ serialModel: v })}
+            />
+          </div>
+        ) : null}
+        {form.provider !== 'off' ? (
+          <div className="tiny muted" style={{ marginBottom: 10 }}>
+            Model phải đọc được ảnh. Gợi ý: Claude Sonnet 5.5 (chính xác, ~100₫/ảnh) hoặc Claude Haiku 5.5 (rẻ hơn ~20 lần).
+            Bấm "Thử đọc ảnh" bên dưới để so trước khi lưu.
+          </div>
+        ) : null}
+
+        {error ? <div className="form-error" id="ai-save-error">{error}</div> : null}
+        {editable ? (
+          <button className="btn" type="button" id="ai-save" disabled={saving} onClick={save} style={{ marginTop: 6 }}>
+            {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
+          </button>
+        ) : <div className="tiny muted">Tài khoản của bạn chỉ được xem mục này.</div>}
+
+        <TestPanel form={form} editable={editable} />
+      </div>
+    </section>
+  );
+}
+
+const ID_LABELS: [string, string][] = [['name', 'Họ tên'], ['idNumber', 'Số CCCD'], ['dob', 'Ngày sinh'], ['gender', 'Giới tính'], ['address', 'Địa chỉ']];
+
+function TestPanel({ form, editable }: { form: FormState; editable: boolean }) {
+  const [kind, setKind] = React.useState<'id' | 'serial'>('id');
+  const [busy, setBusy] = React.useState(false);
+  const [preview, setPreview] = React.useState('');
+  const [out, setOut] = React.useState<AiTestResponse | null>(null);
+  const [error, setError] = React.useState('');
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+
+  if (form.provider === 'off' || !editable) return null;
+
+  const pick = async (event: any) => {
+    const file: File | undefined = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setOut(null);
+    setBusy(true);
+    try {
+      const image = await compressImage(file, 1600, 0.85);
+      setPreview(image);
+      setOut(await testAiRead(kind, image, toInput(form)));
+    } catch (testError) {
+      setError(errorMessage(testError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const result = out && out.ok ? out.result : null;
+  return (
+    <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #eee)' }}>
+      <h3 style={{ fontSize: 15, marginBottom: 6 }}>Thử đọc ảnh</h3>
+      <p className="tiny muted" style={{ marginBottom: 8 }}>
+        Dùng đúng cấu hình đang chọn ở trên (chưa cần lưu). Mỗi lần thử bị tính phí như một lượt khách dùng. Ảnh không được lưu.
+      </p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select className="input" id="ai-test-kind" style={{ width: 'auto' }} value={kind} onChange={(event: any) => { setKind(event.target.value); setOut(null); }}>
+          <option value="id">Ảnh CCCD / VNeID</option>
+          <option value="serial">Ảnh số seri bao bì</option>
+        </select>
+        <button className="btn btn-ghost btn-sm" type="button" id="ai-test-pick" disabled={busy} onClick={() => inputRef.current && inputRef.current.click()}>
+          <Icon name="image-up" size={15} /> {busy ? 'Đang đọc…' : 'Chọn ảnh để thử'}
+        </button>
+        <input ref={inputRef} type="file" accept="image/*" id="ai-test-file" hidden onChange={pick} />
+      </div>
+      {error ? <div className="form-error" style={{ marginTop: 8 }}>{error}</div> : null}
+      {out ? (
+        <div className="ai-test-out" id="ai-test-out" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
+          {preview ? <img src={preview} alt="" style={{ width: 160, maxHeight: 160, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--line, #eee)' }} /> : null}
+          <div style={{ flex: 1, minWidth: 220 }}>
+            {!out.ok ? <div className="form-error">{out.error}</div> : null}
+            {out.ok && !result ? <div className="form-error">AI không đọc được thông tin trên ảnh này.</div> : null}
+            {out.ok && result && out.kind === 'serial' ? <div>Số seri: <b style={{ fontFamily: 'monospace', fontSize: 16 }}>{result}</b></div> : null}
+            {out.ok && result && out.kind === 'id' ? (
+              <table className="tbl" style={{ fontSize: 13 }}>
+                <tbody>
+                  {ID_LABELS.map(([key, label]) => (
+                    <tr key={key}><td className="muted" style={{ width: 90 }}>{label}</td><td>{result[key] || <span className="muted">(trống)</span>}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {out.meta && out.meta.model ? (
+              <div className="tiny muted" style={{ marginTop: 6 }}>
+                Model {out.meta.model} · {((out.meta.latencyMs || 0) / 1000).toFixed(1)} giây
+                {typeof out.meta.chargeUsd === 'number' ? ' · phí $' + out.meta.chargeUsd.toFixed(5) : ''}
+              </div>
+            ) : null}
+            {out.meta && out.meta.raw ? (
+              <details style={{ marginTop: 4 }}>
+                <summary className="tiny muted" style={{ cursor: 'pointer' }}>Câu trả lời gốc của AI</summary>
+                <pre className="tiny" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 200, overflow: 'auto' }}>{out.meta.raw}</pre>
+              </details>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function IntegrationsModule() {
+  const { data, error, loading, reload } = useLoad<{ ai: AiSettingsView }>(() => fetchAiSettings(), []);
+  const [ai, setAi] = React.useState<AiSettingsView | null>(null);
+  React.useEffect(() => { if (data) setAi(data.ai); }, [data]);
+
+  return (
+    <div className="adm-stack" style={{ display: 'grid', gap: 16 }}>
+      <ModuleHead
+        title="Tích hợp API"
+        sub="Khoá API của các dịch vụ bên ngoài. Khoá được mã hoá khi lưu và không bao giờ hiển thị lại đầy đủ."
+      />
+      {loading && !ai ? <LoadingRow text="Đang tải cài đặt…" /> : null}
+      {error ? <div className="form-error">{error} <button className="btn btn-ghost btn-sm" type="button" onClick={reload}>Thử lại</button></div> : null}
+      {ai ? (
+        <>
+          <StatusPanel ai={ai} />
+          <SettingsForm ai={ai} onSaved={setAi} />
+        </>
+      ) : null}
+    </div>
+  );
+}

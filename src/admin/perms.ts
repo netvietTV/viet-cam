@@ -43,4 +43,5 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'phan-quyen': 'Vai trò & phân quyền',
   'nhat-ky': 'Nhật ký thao tác',
   'sao-luu': 'Sao lưu dữ liệu',
+  'tich-hop': 'Tích hợp API',
 };

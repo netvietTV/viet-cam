@@ -1204,6 +1204,12 @@ const EXTRA_MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_insurance_otps_user ON insurance_otps (user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_insurance_otps_phone ON insurance_otps (phone, created_at DESC);`,
   },
+  {
+    id: 77,
+    // v77 — Phân hệ "Tích hợp API" (/admin/tich-hop): khoá API + model AI đọc ảnh CCCD / số seri (app_settings 'ai',
+    //  khoá mã hoá). Quản trị: sửa; Ban quản lý: chỉ xem (khoá luôn hiển thị dạng che).
+    sql: `${newModuleSeedSql('tich-hop')}`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

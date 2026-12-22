@@ -645,3 +645,67 @@ export const fetchShippingSettings = (): Promise<ShippingSettingsResponse> =>
 
 export const saveShippingSettings = (shipping: ShippingConfig): Promise<{ ok: boolean; shipping: ShippingConfig }> =>
   put<{ ok: boolean; shipping: ShippingConfig }>('/admin/shipping-settings', shipping);
+
+// ---------------------------------------------------------------- Tích hợp API (AI đọc ảnh)
+
+export type AiProvider = 'nexrall' | 'anthropic' | 'off';
+
+export interface AiKeyInfo { set: boolean; masked: string; broken: boolean }
+
+export interface AiSettingsView {
+  provider: AiProvider | '';
+  idModel: string;
+  serialModel: string;
+  nexrall: { baseUrl: string; key: AiKeyInfo };
+  anthropic: { key: AiKeyInfo };
+  env: { nexrall: boolean; anthropic: boolean };
+  defaults: { nexrall: string; anthropic: string };
+  active: { provider: AiProvider; idModel: string; serialModel: string; source: 'admin' | 'env' | 'none' };
+  updatedAt: number;
+  updatedBy: string;
+}
+
+/** Cấu hình gửi lên: newApiKey rỗng = giữ khoá đã lưu; clearKey = xoá khoá. */
+export interface AiSettingsInput {
+  provider: AiProvider;
+  idModel: string;
+  serialModel: string;
+  nexrall: { baseUrl: string; newApiKey?: string; clearKey?: boolean };
+  anthropic: { newApiKey?: string; clearKey?: boolean };
+}
+
+export interface AiModelRow {
+  id: string; name: string; provider: string; mode: string; priceLabel: string; vision: boolean | null;
+}
+
+export interface AiModelsResponse {
+  ok: boolean;
+  error?: string;
+  provider?: AiProvider;
+  account?: { balanceUsd: number | null; monthSpendUsd: number | null; name: string };
+  models?: AiModelRow[];
+  modelsError?: string;
+  note?: string;
+}
+
+export interface AiTestMeta { provider?: string; model?: string; chargeUsd?: number | null; latencyMs?: number; raw?: string }
+
+export interface AiTestResponse {
+  ok: boolean;
+  kind: 'id' | 'serial';
+  result?: any;
+  error?: string;
+  code?: string;
+  meta?: AiTestMeta;
+}
+
+export const fetchAiSettings = (): Promise<{ ai: AiSettingsView }> => get<{ ai: AiSettingsView }>('/admin/integrations');
+
+export const saveAiSettings = (ai: AiSettingsInput): Promise<{ ok: boolean; ai: AiSettingsView }> =>
+  put<{ ok: boolean; ai: AiSettingsView }>('/admin/integrations', { ai });
+
+export const checkAiModels = (ai?: AiSettingsInput): Promise<AiModelsResponse> =>
+  post<AiModelsResponse>('/admin/integrations/ai/models', ai ? { ai } : {});
+
+export const testAiRead = (kind: 'id' | 'serial', image: string, ai?: AiSettingsInput): Promise<AiTestResponse> =>
+  post<AiTestResponse>('/admin/integrations/ai/test', ai ? { kind, image, ai } : { kind, image });

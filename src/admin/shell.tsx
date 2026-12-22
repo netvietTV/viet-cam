@@ -19,6 +19,7 @@ import { PricingModule } from '../features/admin/pricing.tsx';
 import { QuotationsModule } from '../features/admin/quotations.tsx';
 import { CreditModule } from '../features/admin/credit.tsx';
 import { PaymentSettingsModule } from '../features/admin/payments.tsx';
+import { IntegrationsModule } from '../features/admin/integrations.tsx';
 import { ShippingModule } from '../features/admin/shipping.tsx';
 import { MarketingModule } from '../features/admin/marketing.tsx';
 import { ContentModule } from '../features/admin/content.tsx';
@@ -83,6 +84,7 @@ const MODULES: ModuleDef[] = [
   { key: 'phan-quyen', label: 'Vai trò & phân quyền', icon: 'key-round', group: 'Hệ thống', render: () => <RolesModule /> },
   { key: 'nhat-ky', label: 'Nhật ký thao tác', icon: 'scroll-text', group: 'Hệ thống', render: () => <AuditModule /> },
   { key: 'thanh-toan', label: 'Thanh toán', icon: 'landmark', group: 'Cài đặt', render: () => <PaymentSettingsModule /> },
+  { key: 'tich-hop', label: 'Tích hợp API', icon: 'plug', group: 'Cài đặt', render: () => <IntegrationsModule /> },
   { key: 'sao-luu', label: 'Sao lưu dữ liệu', icon: 'database-backup', group: 'Hệ thống', render: () => <BackupModule /> },
 ];
 

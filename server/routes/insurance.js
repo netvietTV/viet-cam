@@ -246,14 +246,14 @@ async function serialUsed(env, serial) {
 
 const serialUsedMessage = (serial) => 'Số seri ' + serial + ' đã được dùng để đăng ký bảo hiểm. Mỗi túi gạo chỉ đăng ký được 01 lần.';
 
-/** Đọc ảnh bằng Claude: chung phần đăng nhập, giới hạn lượt, kiểm tra ảnh. */
+/** Đọc ảnh bằng AI: chung phần đăng nhập, giới hạn lượt, kiểm tra ảnh. */
 async function scanGuard(request, env, kind) {
   const { user, response } = await requireUser(request, env);
   if (response) return { response };
   if (!(await checkRateLimit(request, 'ins-scan-' + kind + ':' + user.id, 12, 600))) {
     return { response: bad('Bạn đã thử đọc ảnh quá nhiều lần, vui lòng đợi ít phút hoặc tự nhập thông tin', 429) };
   }
-  if (!ocrEnabled(env)) {
+  if (!(await ocrEnabled(env))) {
     return { response: json({ error: 'Chức năng tự đọc ảnh đang tạm tắt, vui lòng tự nhập thông tin', code: 'ocr_disabled' }, 503) };
   }
   let body;
@@ -261,6 +261,22 @@ async function scanGuard(request, env, kind) {
   const image = parseImageDataUrl(body && body.image);
   if (image.error) return { response: json({ error: image.error, field: 'image' }, 400) };
   return { user, image };
+}
+
+/**
+ * Lỗi gọi AI: ghi log; nếu do cấu hình (khoá sai, hết tiền, model sai) thì báo admin — tối đa 1 lần / giờ
+ * để khách tự nhập trong lúc chờ sửa, admin không bị ngập thông báo.
+ */
+async function reportOcrError(request, env, error, what) {
+  const code = (error && error.code) || 'ai_upstream';
+  console.error('[ocr] đọc ' + what + ' lỗi', code, error && error.message);
+  if (!['ai_key', 'ai_funds', 'ai_request'].includes(code)) return;
+  if (!(await checkRateLimit(request, 'ocr-alert:' + code, 1, 3600))) return;
+  await notify(env, {
+    type: 'ai.error', module: 'tich-hop', link: '/admin/tich-hop',
+    title: 'AI đọc ảnh đang lỗi — khách phải tự nhập',
+    body: String((error && error.message) || code).slice(0, 280),
+  }).catch(() => {});
 }
 
 /** POST /insurance/scan/id { image } — ảnh CCCD / VNeID → thông tin để điền form (khách kiểm tra lại). Ảnh không được lưu. */
@@ -271,7 +287,7 @@ async function scanId(request, env) {
   try {
     fields = await readIdCard(env, guard.image);
   } catch (error) {
-    console.error('[ocr] đọc CCCD lỗi', error && error.message);
+    await reportOcrError(request, env, error, 'CCCD');
     return bad('Chưa đọc được ảnh lúc này, vui lòng thử lại hoặc tự nhập thông tin', 502);
   }
   if (!fields || (!fields.idNumber && !fields.name)) {
@@ -288,7 +304,7 @@ async function scanSerial(request, env) {
   try {
     serial = await readSerial(env, guard.image);
   } catch (error) {
-    console.error('[ocr] đọc seri lỗi', error && error.message);
+    await reportOcrError(request, env, error, 'seri');
     return bad('Chưa đọc được ảnh lúc này, vui lòng thử lại hoặc tự nhập số seri', 502);
   }
   if (!serial) {
