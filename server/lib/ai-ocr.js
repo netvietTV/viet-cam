@@ -81,6 +81,8 @@ export async function resolveAi(env, override) {
 
 export function cleanModel(value) {
   const v = String(value || '').trim();
+  // Chặn email (trình duyệt hay tự điền email đăng nhập vào ô tên model).
+  if (/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v)) return '';
   return /^[A-Za-z0-9._:@\/-]{2,80}$/.test(v) ? v : '';
 }
 

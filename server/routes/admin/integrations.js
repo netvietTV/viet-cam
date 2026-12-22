@@ -47,8 +47,9 @@ function mergeAi(env, saved, input) {
   if (!AI_PROVIDERS.includes(provider)) return { error: 'Chọn nhà cung cấp AI' };
   const idModel = String(ai.idModel || '').trim();
   const serialModel = String(ai.serialModel || '').trim();
-  if (idModel && !cleanModel(idModel)) return { error: 'Tên model đọc CCCD không hợp lệ' };
-  if (serialModel && !cleanModel(serialModel)) return { error: 'Tên model đọc số seri không hợp lệ' };
+  const hint = ' (có thể trình duyệt đã tự điền email — xoá ô này rồi chọn model trong danh sách)';
+  if (idModel && !cleanModel(idModel)) return { error: 'Tên model đọc CCCD không hợp lệ' + (idModel.includes('@') ? hint : '') };
+  if (serialModel && !cleanModel(serialModel)) return { error: 'Tên model đọc số seri không hợp lệ' + (serialModel.includes('@') ? hint : '') };
 
   const block = (name, extra) => {
     const old = (saved && saved[name]) || {};

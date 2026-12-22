@@ -100,8 +100,14 @@ function KeyField({
       <input
         className="input"
         id={id}
-        type="password"
+        // Không dùng type="password": trình quản lý mật khẩu của trình duyệt sẽ coi ô bên cạnh (tên model) là
+        // "tên đăng nhập" và tự điền email vào đó. Ô chữ thường + che ký tự bằng CSS tránh được việc này.
+        type="text"
+        name={id + '-nx'}
         autoComplete="off"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        style={{ WebkitTextSecurity: 'disc' } as any}
         spellCheck={false}
         disabled={disabled || clear}
         value={value}
@@ -133,6 +139,10 @@ function ModelField({
         className="input"
         id={id}
         list={listId}
+        name={id + '-nx'}
+        autoComplete="off"
+        data-lpignore="true"
+        data-1p-ignore="true"
         spellCheck={false}
         disabled={disabled}
         value={value}
