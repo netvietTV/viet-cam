@@ -300,7 +300,7 @@ function SettingsForm({ ai, onSaved }: { ai: AiSettingsView; onSaved: (ai: AiSet
         ) : null}
         {form.provider !== 'off' ? (
           <div className="tiny muted" style={{ marginBottom: 10 }}>
-            Model phải đọc được ảnh. Gợi ý: Claude Sonnet 5.5 (chính xác, ~100₫/ảnh) hoặc Claude Haiku 5.5 (rẻ hơn ~20 lần).
+            Model phải đọc được ảnh. Gợi ý: Claude Sonnet 5.5 (chính xác, khoảng 200₫/ảnh) hoặc Claude Haiku 5.5 (khoảng 10₫/ảnh).
             Bấm "Thử đọc ảnh" bên dưới để so trước khi lưu.
           </div>
         ) : null}
