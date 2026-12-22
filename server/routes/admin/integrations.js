@@ -8,11 +8,12 @@
 //   PUT  … { sms: { newApiKey?, newSecretKey?, clearKeys?, brandname, template, sandbox } }   lưu cấu hình eSMS
 //   POST /api/admin/integrations/sms/check    kiểm tra khoá eSMS: số dư + brandname ({ sms?: <chưa lưu> })
 //   POST /api/admin/integrations/sms/test     gửi một tin OTP thử { phone, sms? } — tính phí như tin thật (trừ sandbox)
+//   POST /api/admin/integrations/sms/status   tin thử đã đến máy chưa { smsId, sms? }
 // Quyền: phân hệ 'tich-hop' (xem: GET; sửa: PUT/POST). Router ghi nhật ký; audit.js che các ô *ApiKey*.
 import { json, bad } from '../../lib/http.js';
 import { randomInt } from 'node:crypto';
 import {
-  BAOTRIXEMAY_TEMPLATE, DEFAULT_TEMPLATE, clearSmsCache, esmsAccount, loadSmsSettings, normalizeVnPhone, otpContent,
+  BAOTRIXEMAY_TEMPLATE, DEFAULT_TEMPLATE, clearSmsCache, esmsAccount, esmsDeliveryStatus, loadSmsSettings, normalizeVnPhone, otpContent,
   resolveSms, sendOtpSms, smsMode,
 } from '../../lib/sms.js';
 import { nowSeconds } from '../../lib/admin.js';
@@ -135,7 +136,18 @@ async function smsTest(request, env) {
   if (mode === 'off' || mode === 'dev') return bad('Chưa cấu hình đủ eSMS (ApiKey, SecretKey, brandname)', 422);
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
   const sent = await sendOtpSms(env, phone, code, 'admin-test-' + Date.now(), { config });
-  return json({ ok: sent.ok, mode, code, content: otpContent(config, code), error: sent.ok ? '' : (sent.message || sent.error) }, 200, NO_STORE);
+  return json({ ok: sent.ok, mode, code, smsId: sent.ok ? sent.smsId || '' : '', content: otpContent(config, code), error: sent.ok ? '' : (sent.message || sent.error) }, 200, NO_STORE);
+}
+
+// Tin đã đến máy chưa (eSMS nhận lệnh ≠ nhà mạng phát tin).
+async function smsStatus(request, env) {
+  const body = await readBody(request);
+  const smsId = body && typeof body.smsId === 'string' ? body.smsId.trim().slice(0, 80) : '';
+  if (!smsId) return bad('Thiếu mã tin');
+  const { config, error } = await smsConfigFor(env, body);
+  if (error) return bad(error, 422);
+  if (!config.apiKey || !config.secretKey) return bad('Nhập ApiKey và SecretKey', 422);
+  return json(await esmsDeliveryStatus(config, smsId), 200, NO_STORE);
 }
 
 function storableSms(value) {
@@ -339,6 +351,7 @@ export async function handle(request, env, segments, url, guard) {
   if (segments[1] === 'sms' && segments.length === 3 && request.method === 'POST') {
     if (segments[2] === 'check') return smsCheck(request, env);
     if (segments[2] === 'test') return smsTest(request, env);
+    if (segments[2] === 'status') return smsStatus(request, env);
   }
   return null;
 }

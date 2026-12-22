@@ -132,6 +132,28 @@ export async function esmsAccount(cfg) {
   }
 }
 
+/**
+ * Trạng thái phát tin của một SMSID. eSMS trả CodeResult 100 ngay khi NHẬN lệnh; nhà mạng có thể từ chối phát sau đó
+ * (vd. brandname thử chỉ phát tới một số số điện thoại) — khi đó tin không đến và không bị trừ tiền.
+ * Trả { state: 'pending' | 'delivered' | 'failed', network, price }.
+ */
+export async function esmsDeliveryStatus(cfg, smsId) {
+  const q = '?RefId=' + encodeURIComponent(smsId) + '&ApiKey=' + encodeURIComponent(cfg.apiKey) + '&SecretKey=' + encodeURIComponent(cfg.secretKey);
+  try {
+    const [status, receivers] = await Promise.all([
+      esmsCall('GetSendStatus' + q, { method: 'GET' }),
+      esmsCall('GetSmsReceiverStatus_get' + q, { method: 'GET' }).catch(() => ({})),
+    ]);
+    if (String(status.CodeResponse) !== '100') return { state: 'pending', network: '', price: 0 };
+    const rec = Array.isArray(receivers.ReceiverList) ? receivers.ReceiverList[0] : null;
+    const network = rec ? String(rec.NetworkName || '') : '';
+    const state = Number(status.SendSuccess) > 0 ? 'delivered' : Number(status.SendFailed) > 0 ? 'failed' : 'pending';
+    return { state, network, price: Number(status.TotalPrice) || 0 };
+  } catch {
+    return { state: 'pending', network: '', price: 0 };
+  }
+}
+
 /** Gửi mã OTP. Trả { ok: true, smsId } hoặc { ok: false, error, message }. Chế độ 'dev' không gửi gì. */
 export async function sendOtpSms(env, phone, code, requestId, opts = {}) {
   const cfg = opts.config || (await resolveSms(env));

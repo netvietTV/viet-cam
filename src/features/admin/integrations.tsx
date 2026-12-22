@@ -5,7 +5,7 @@
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { checkAiModels, checkSms, fetchAiSettings, saveAiSettings, saveSmsSettings, testAiRead, testSms } from '../../services/admin.ts';
+import { checkAiModels, checkSms, fetchAiSettings, saveAiSettings, saveSmsSettings, smsDeliveryStatus, testAiRead, testSms } from '../../services/admin.ts';
 import type {
   AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse, IntegrationsView, SmsCheckResponse,
   SmsSettingsInput, SmsSettingsView,
@@ -429,6 +429,7 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
   const [phone, setPhone] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const [sent, setSent] = React.useState<{ ok: boolean; mode: string; code: string; content: string; error: string } | null>(null);
+  const [delivery, setDelivery] = React.useState<{ state: string; network: string; price: number } | null>(null);
   const set = (patch: Partial<ReturnType<typeof init>>) => setForm((f) => ({ ...f, ...patch }));
   React.useEffect(() => { setForm(init()); }, [sms.updatedAt]);
 
@@ -470,8 +471,21 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
     } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
   };
   const sendTest = async () => {
-    setSending(true); setSent(null);
-    try { setSent(await testSms(phone, { ...input(), template })); } catch (e) { setSent({ ok: false, mode: '', code: '', content: '', error: errorMessage(e) }); } finally { setSending(false); }
+    setSending(true); setSent(null); setDelivery(null);
+    const cfg = { ...input(), template };
+    let r: any;
+    try { r = await testSms(phone, cfg); setSent(r); } catch (e) { setSent({ ok: false, mode: '', code: '', content: '', error: errorMessage(e) }); } finally { setSending(false); }
+    // eSMS "nhận lệnh" chưa có nghĩa là tin đến máy — hỏi trạng thái phát tin vài lần (nhà mạng trả kết quả sau vài giây).
+    if (!r || !r.ok || r.mode !== 'live' || !r.smsId) return;
+    setDelivery({ state: 'pending', network: '', price: 0 });
+    for (let i = 0; i < 8; i++) {
+      await new Promise((ok) => setTimeout(ok, 4000));
+      try {
+        const st = await smsDeliveryStatus(r.smsId, cfg);
+        setDelivery(st);
+        if (st.state !== 'pending') return;
+      } catch { /* thử lại lần sau */ }
+    }
   };
 
   const secretField = (id: string, label: string, value: string, info: { set: boolean; masked: string; broken: boolean }, onChange: (v: string) => void) => (
@@ -573,7 +587,17 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
             </div>
             {sent ? (
               sent.ok
-                ? <div className="tiny" id="sms-test-result" style={{ marginTop: 8 }}>✓ {sent.mode === 'sandbox' ? 'eSMS nhận yêu cầu (chế độ thử — không gửi thật)' : 'Đã gửi'}: “{sent.content}”</div>
+                ? <div className="tiny" id="sms-test-result" style={{ marginTop: 8 }}>
+                    ✓ {sent.mode === 'sandbox' ? 'eSMS nhận yêu cầu (chế độ thử — không gửi thật)' : 'eSMS đã nhận lệnh gửi'}: “{sent.content}”
+                    {delivery ? (
+                      <div id="sms-test-delivery" style={{ marginTop: 6, fontWeight: 600, color: delivery.state === 'failed' ? 'var(--red-600, #d92d20)' : delivery.state === 'delivered' ? 'var(--green-700, #027a48)' : undefined }}>
+                        {delivery.state === 'pending' ? 'Đang chờ nhà mạng báo kết quả phát tin…'
+                          : delivery.state === 'delivered' ? '✓ Tin đã đến máy' + (delivery.network ? ' (' + delivery.network + ')' : '')
+                          : '✗ Nhà mạng' + (delivery.network ? ' ' + delivery.network : '') + ' KHÔNG phát tin (không bị trừ tiền).'
+                            + (isTrial ? ' Brandname thử Baotrixemay của eSMS thường chỉ phát tới số điện thoại đã đăng ký tài khoản eSMS — thử bằng số đó, hoặc đăng ký brandname riêng (VIETCAM) với eSMS.' : ' Kiểm tra brandname và mẫu tin đã được eSMS duyệt cho nhà mạng này chưa.')}
+                      </div>
+                    ) : null}
+                  </div>
                 : <div className="form-error" id="sms-test-result" style={{ marginTop: 8 }}>{sent.error}</div>
             ) : null}
           </div>

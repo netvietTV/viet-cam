@@ -736,8 +736,13 @@ export interface SmsCheckResponse { ok: boolean; error?: string; balance?: numbe
 export const checkSms = (sms?: SmsSettingsInput): Promise<SmsCheckResponse> =>
   post<SmsCheckResponse>('/admin/integrations/sms/check', sms ? { sms } : {});
 
-export const testSms = (phone: string, sms?: SmsSettingsInput): Promise<{ ok: boolean; mode: string; code: string; content: string; error: string }> =>
-  post<{ ok: boolean; mode: string; code: string; content: string; error: string }>('/admin/integrations/sms/test', sms ? { phone, sms } : { phone });
+export type SmsTestResponse = { ok: boolean; mode: string; code: string; smsId?: string; content: string; error: string };
+export const testSms = (phone: string, sms?: SmsSettingsInput): Promise<SmsTestResponse> =>
+  post<SmsTestResponse>('/admin/integrations/sms/test', sms ? { phone, sms } : { phone });
+
+export type SmsDeliveryStatus = { state: 'pending' | 'delivered' | 'failed'; network: string; price: number };
+export const smsDeliveryStatus = (smsId: string, sms?: SmsSettingsInput): Promise<SmsDeliveryStatus> =>
+  post<SmsDeliveryStatus>('/admin/integrations/sms/status', sms ? { smsId, sms } : { smsId });
 
 export const checkAiModels = (ai?: AiSettingsInput): Promise<AiModelsResponse> =>
   post<AiModelsResponse>('/admin/integrations/ai/models', ai ? { ai } : {});
