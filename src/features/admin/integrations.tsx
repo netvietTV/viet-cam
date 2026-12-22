@@ -444,6 +444,7 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
   const template = form.template.trim() || (isTrial ? sms.defaults.baotrixemay : sms.defaults.template);
   const preview = template.replace('{code}', '123456');
   const brands = check && check.ok && check.brandnames ? check.brandnames : [];
+  const brandMissing = brands.length > 0 && !!form.brandname.trim() && !brands.some((b) => b.name.toLowerCase() === form.brandname.trim().toLowerCase());
 
   const pickBrand = (name: string) => {
     const trial = name.toLowerCase() === 'baotrixemay';
@@ -455,7 +456,9 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
     try {
       const r = await checkSms(input());
       setCheck(r);
-      if (r.ok && r.brandnames && r.brandnames.length && !form.brandname) pickBrand(r.brandnames[0].name);
+      // Brandname đang nhập không có trong tài khoản eSMS → chọn brandname đầu tiên của tài khoản.
+      const names = r.ok && r.brandnames ? r.brandnames.map((b) => b.name.toLowerCase()) : [];
+      if (r.ok && r.brandnames && r.brandnames.length && !names.includes(form.brandname.trim().toLowerCase())) pickBrand(r.brandnames[0].name);
     } catch (e) { setCheck({ ok: false, error: errorMessage(e) }); } finally { setChecking(false); }
   };
   const save = async () => {
@@ -522,6 +525,11 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
             <input className="input" id="sms-brandname" list="sms-brandname-list" autoComplete="off" disabled={!editable} value={form.brandname}
               placeholder="VD: VIETCAM" onChange={(e: any) => pickBrand(e.target.value)} />
             <datalist id="sms-brandname-list">{brands.map((b) => <option key={b.name} value={b.name} />)}</datalist>
+            {brandMissing ? (
+              <div className="form-error" id="sms-brand-missing" style={{ marginTop: 4 }}>
+                Tài khoản eSMS chưa có brandname “{form.brandname.trim()}” — chỉ có: {brands.map((b) => b.name).join(', ')}.
+              </div>
+            ) : <div className="tiny muted" style={{ marginTop: 4 }}>Phải là brandname đã được eSMS duyệt cho tài khoản này.</div>}
           </div>
           <div className="field">
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 28 }}>

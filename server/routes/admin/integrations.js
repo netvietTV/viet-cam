@@ -210,6 +210,14 @@ async function save(request, env, guard) {
   if (body.sms) {
     sms = mergeSms(env, await loadSmsSettings(env), body.sms);
     if (sms.error) return bad(sms.error, 422);
+    // Brandname phải có trong tài khoản eSMS (lỗi hay gặp: gõ "VIETCAM" khi chưa đăng ký → mọi tin OTP đều lỗi 104).
+    if (sms.value.apiKey && sms.value.brandname) {
+      const account = await esmsAccount(await resolveSms(env, sms.value));
+      if (account.ok && account.brandnames.length
+        && !account.brandnames.some((x) => x.name.toLowerCase() === sms.value.brandname.toLowerCase())) {
+        return bad('Tài khoản eSMS chưa có brandname "' + sms.value.brandname + '" — chỉ có: ' + account.brandnames.map((x) => x.name).join(', '), 422);
+      }
+    }
   }
   if (ai) { await putSetting(env, 'ai', storable(ai.value), who); clearAiCache(); }
   if (sms) { await putSetting(env, 'sms', storableSms(sms.value), who); clearSmsCache(); }
