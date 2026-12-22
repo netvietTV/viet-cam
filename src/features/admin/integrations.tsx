@@ -536,6 +536,11 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
               <input type="checkbox" id="sms-sandbox" disabled={!editable} checked={form.sandbox} onChange={(e: any) => set({ sandbox: e.target.checked })} />
               Chế độ thử của eSMS (không gửi tin thật, không tính phí)
             </label>
+            {form.sandbox ? (
+              <div className="tiny" style={{ color: 'var(--amber-700, #b54708)', marginTop: 4 }}>
+                Đang bật: khách KHÔNG nhận được mã OTP nên không đăng ký được. Tài khoản nhân viên thấy mã ngay trên màn hình để chạy thử.
+              </div>
+            ) : null}
           </div>
         </div>
         {isTrial ? (

@@ -9,6 +9,7 @@ import {
   validateInsured, certificateData, validateApplication,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
+import { loadAccess } from '../lib/rbac.js';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ocrEnabled, parseImageDataUrl, readIdCard, readSerial, normalizeSerial } from '../lib/ai-ocr.js';
 import { normalizeVnPhone, resolveSms, sendOtpSms, smsMode } from '../lib/sms.js';
@@ -398,6 +399,12 @@ async function requestOtp(request, env) {
   }
   const out = { otpId, phone: maskPhone(phone), expiresIn: OTP_TTL_SECONDS };
   if (mode === 'dev') out.devCode = code; // chỉ khi chạy thử ở máy (OTP_DEV_MODE=1)
+  // Chế độ thử của eSMS (sandbox) không gửi tin thật → hiện mã cho NHÂN VIÊN để chạy thử trọn luồng.
+  // Khách thường không thấy mã (lỡ để quên sandbox cũng không ai đăng ký được mà không qua điện thoại).
+  if (mode === 'sandbox') {
+    const access = await loadAccess(env, user.id).catch(() => null);
+    if (access && access.isStaff) out.devCode = code;
+  }
   return json(out, 200, { 'Cache-Control': 'private, no-store' });
 }
 
