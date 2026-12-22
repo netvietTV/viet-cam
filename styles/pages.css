@@ -2941,3 +2941,10 @@ ul.gcn-p { padding-left: 18px; }
   .ap-nav .btn-lg { flex: 1 1 100%; }
   .ap-nav .btn-ghost { margin-right: 0; }
 }
+
+/* /kich-hoat bước 1: hai khối ảnh (CCCD, số seri) */
+.ap-scan-block { border: 1px solid var(--line, #e3e8ef); border-radius: 12px; padding: 12px 14px 14px; display: grid; gap: 8px; }
+.ap-scan-block .ap-sub { border-top: 0; padding-top: 0; margin: 0; display: flex; align-items: center; gap: 8px; }
+.ap-scan-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--red-600, #d92d20); color: #fff; font-size: 12px; font-weight: 700; }
+.ap-scan-done { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--green-50, #ecfdf3); color: var(--green-700, #027a48); font-size: 13.5px; }
+.ap-scan-done svg { flex: none; margin-top: 1px; }

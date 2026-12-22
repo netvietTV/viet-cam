@@ -25,12 +25,12 @@ import { errorMessage } from '../../lib/api.ts';
 import { confirmApply, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
 import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
 
-type Step = 'id' | 'info' | 'serial' | 'preview' | 'otp' | 'done';
+// Bước 1 gộp ảnh CCCD + ảnh số seri (hai ảnh đọc song song), sau đó kiểm tra thông tin → xem trước → OTP.
+type Step = 'id' | 'info' | 'preview' | 'otp' | 'done';
 
 const STEPS: { key: Step; label: string }[] = [
-  { key: 'id', label: 'Ảnh CCCD' },
+  { key: 'id', label: 'CCCD & số seri' },
   { key: 'info', label: 'Thông tin' },
-  { key: 'serial', label: 'Số seri' },
   { key: 'preview', label: 'Xem trước' },
   { key: 'otp', label: 'Xác nhận OTP' },
 ];
@@ -290,11 +290,10 @@ export function ApplicationWizard({ program, account, onDone }: {
       const fields = await readIdImage(file, setScanStage);
       setApp((a) => ({ ...a, buyer: applyIdFields(a.buyer, fields) }));
       setFilledFromImage(true);
-      go('info');
     } catch (e: any) {
       const code = e && e.data && e.data.code;
       setScanError(code === 'ocr_disabled'
-        ? 'Không tìm thấy mã QR trên ảnh. Hãy chụp rõ mặt trước CCCD (thấy rõ mã QR ở góc trên bên phải) hoặc bấm "Tự nhập thông tin".'
+        ? 'Không tìm thấy mã QR trên ảnh. Hãy chụp rõ mặt trước CCCD (thấy rõ mã QR ở góc trên bên phải), hoặc bỏ qua và tự nhập ở bước sau.'
         : errorMessage(e));
     } finally {
       setScanStage('');
@@ -315,11 +314,11 @@ export function ApplicationWizard({ program, account, onDone }: {
     if (!app.consent) found.consent = 'Vui lòng đánh dấu đồng ý Điều khoản bảo vệ dữ liệu cá nhân và Cam kết.';
     if (Object.keys(found).length) { showErrors(found); return; }
     setErrors({});
-    go(serialPhoto && app.serial ? 'preview' : 'serial');
-    if (serialPhoto && app.serial) buildPreview();
+    go('preview');
+    buildPreview();
   };
 
-  // ---- bước 3
+  // ---- bước 1 (số seri)
   const pickSerial = async (file: File) => {
     setSerialBusy(true);
     setSerialState({ kind: '', text: '' });
@@ -344,16 +343,17 @@ export function ApplicationWizard({ program, account, onDone }: {
     }
   };
 
-  const submitSerial = () => {
+  /** Bước 1 → 2: bắt buộc có ảnh + số seri hợp lệ, chưa dùng. Ảnh CCCD không bắt buộc (khách tự nhập ở bước 2). */
+  const submitStart = () => {
+    if (scanStage || serialBusy) return;
     if (!serialPhoto) { setFormError('Vui lòng chụp ảnh số seri trên bao bì.'); scrollTo('ap-serial-photo'); return; }
     const serial = normalizeSerial(app.serial);
     if (serial.length < 4 || serial.length > 32) { setFormError('Số seri gồm 4–32 chữ và số, như in trên bao bì.'); scrollTo('ap-serial'); return; }
-    if (serialState.kind === 'used' && serial === app.serialRead) { setFormError(serialState.text); return; }
-    go('preview');
-    buildPreview();
+    if (serialState.kind === 'used' && serial === app.serialRead) { setFormError(serialState.text); scrollTo('ap-serial'); return; }
+    go('info');
   };
 
-  // ---- bước 4
+  // ---- bước 3
   const buildPreview = () => {
     setDocBlob(null);
     setDocError('');
@@ -371,7 +371,7 @@ export function ApplicationWizard({ program, account, onDone }: {
     const code: string = (e && e.data && e.data.code) || '';
     const message = errorMessage(e);
     if (field === 'serial' || field === 'serialPhoto' || code === 'serial_used') {
-      go('serial');
+      go('id');
       setSerialState({ kind: code === 'serial_used' ? 'used' : 'manual', text: message });
       setFormError(message);
       return true;
@@ -402,7 +402,7 @@ export function ApplicationWizard({ program, account, onDone }: {
     }
   };
 
-  // ---- bước 5
+  // ---- bước 4
   const submitOtp = async (event?: any) => {
     if (event) event.preventDefault();
     if (!otp) return;
@@ -432,7 +432,8 @@ export function ApplicationWizard({ program, account, onDone }: {
     setSerialState({ kind: '', text: '' });
     setApp((a) => ({ ...a, serial: '', serialRead: '', consent: false }));
     setDocBlob(null);
-    go('info');
+    setScanError('');
+    go('id');
   };
 
   const setBuyer = (buyer: BuyerInput) => { setApp((a) => ({ ...a, buyer })); setErrors({}); };
@@ -448,19 +449,58 @@ export function ApplicationWizard({ program, account, onDone }: {
 
       {step === 'id' ? (
         <section className="ap-body" id="ap-step-id">
-          <h2 className="ap-title">Bước 1 · Ảnh CCCD hoặc VNeID</h2>
-          <p className="ap-lead">
-            Chụp mặt trước <b>CCCD gắn chip</b> của Bên mua bảo hiểm (người đứng tên đăng ký), hoặc chọn ảnh chụp màn hình
-            <b> thẻ căn cước trên ứng dụng VNeID</b>. Hệ thống tự điền họ tên, ngày sinh, số CCCD, giới tính, địa chỉ — bạn kiểm tra lại ở bước sau.
-          </p>
-          <PhotoButtons id="ap-id" onFile={scanBuyer} busy={!!scanStage} primary="Chụp CCCD" />
-          {scanStage ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> {scanStage}</div> : null}
-          {scanError ? <div className="form-error" id="ap-id-error" role="alert">{scanError}</div> : null}
-          <p className="tiny muted">
-            <Icon name="shield-check" size={13} /> Ảnh chỉ dùng để đọc thông tin và không được lưu lại. Mã QR trên CCCD được đọc ngay trên
-            điện thoại của bạn; chỉ khi không đọc được mã QR, ảnh mới được gửi đi để đọc chữ.
-          </p>
-          <button className="btn btn-ghost" type="button" id="ap-skip-scan" onClick={() => go('info')}>Tự nhập thông tin</button>
+          <h2 className="ap-title">Bước 1 · Ảnh CCCD &amp; số seri</h2>
+          <p className="ap-lead">Chụp 2 ảnh: <b>CCCD</b> của Bên mua bảo hiểm và <b>số seri</b> trên túi gạo. Hệ thống tự đọc và điền sẵn — bạn kiểm tra lại ở bước sau.</p>
+
+          <div className="ap-scan-block" id="ap-id-block">
+            <h3 className="ap-sub"><span className="ap-scan-no">1</span> CCCD hoặc VNeID</h3>
+            <p className="tiny muted" style={{ margin: '0 0 8px' }}>
+              Mặt trước <b>CCCD gắn chip</b> của người đứng tên đăng ký, hoặc ảnh chụp màn hình <b>thẻ căn cước trên VNeID</b>.
+            </p>
+            {filledFromImage && !scanStage ? (
+              <div className="ap-scan-done" id="ap-id-done">
+                <Icon name="check-circle" size={18} />
+                <span><b>{app.buyer.name || 'Đã đọc thông tin'}</b>{app.buyer.idNumber ? ' · CCCD ' + app.buyer.idNumber : ''}{app.buyer.dob ? ' · ' + app.buyer.dob.split('-').reverse().join('/') : ''}</span>
+              </div>
+            ) : null}
+            <PhotoButtons id="ap-id" onFile={scanBuyer} busy={!!scanStage} primary={filledFromImage ? 'Chụp lại' : 'Chụp CCCD'} />
+            {scanStage ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> {scanStage}</div> : null}
+            {scanError ? <div className="form-error" id="ap-id-error" role="alert">{scanError}</div> : null}
+            <p className="tiny muted" style={{ margin: '6px 0 0' }}>
+              <Icon name="shield-check" size={13} /> Ảnh CCCD chỉ dùng để đọc thông tin, không được lưu lại. Không chụp được? Bỏ qua và tự nhập ở bước sau.
+            </p>
+          </div>
+
+          <div className="ap-scan-block" id="ap-serial-block">
+            <h3 className="ap-sub"><span className="ap-scan-no">2</span> Số seri trên bao bì *</h3>
+            <p className="tiny muted" style={{ margin: '0 0 8px' }}>Chụp gần, rõ nét phần <b>số seri</b> in trên túi gạo Việt Cam. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
+            <div className={'ka-proof' + (formError && !serialPhoto ? ' err' : '')} id="ap-serial-photo">
+              {serialPhoto ? <img src={serialPhoto} alt="Ảnh số seri trên bao bì" /> : (
+                <span className="ka-proof-empty"><Icon name="scan-line" size={26} />{serialBusy ? 'Đang đọc số seri…' : 'Chưa có ảnh'}</span>
+              )}
+            </div>
+            <PhotoButtons id="ap-serial" onFile={pickSerial} busy={serialBusy} primary={serialPhoto ? 'Chụp lại' : 'Chụp số seri'} />
+            {serialBusy ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> Đang đọc số seri…</div> : null}
+            {serialPhoto && !serialBusy ? (
+              <div className="field" style={{ marginTop: 10 }}>
+                <label htmlFor="ap-serial">Số seri *</label>
+                <input className={'input ap-serial-input' + (serialState.kind === 'used' ? ' ck-invalid' : '')} id="ap-serial" maxLength={40} value={app.serial}
+                  autoCapitalize="characters" autoComplete="off"
+                  onChange={(e: any) => { const v = e.target.value.toUpperCase(); setApp((a) => ({ ...a, serial: v })); if (serialState.kind === 'used') setSerialState({ kind: 'manual', text: '' }); }}
+                  placeholder="Như in trên bao bì" />
+                {serialState.text ? (
+                  <small className={serialState.kind === 'used' ? 'ck-err' : serialState.kind === 'ok' ? 'ap-ok' : 'tiny muted'}>{serialState.text}</small>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {formError ? <div className="form-error" role="alert" id="ap-start-error">{formError}</div> : null}
+          <div className="ap-nav">
+            <button className="btn btn-lg" type="button" id="ap-start-next" onClick={submitStart} disabled={!!scanStage || serialBusy}>
+              {scanStage || serialBusy ? 'Đang đọc ảnh…' : 'Tiếp tục'}
+            </button>
+          </div>
         </section>
       ) : null}
 
@@ -536,40 +576,9 @@ export function ApplicationWizard({ program, account, onDone }: {
         </section>
       ) : null}
 
-      {step === 'serial' ? (
-        <section className="ap-body" id="ap-step-serial">
-          <h2 className="ap-title">Bước 3 · Số seri trên bao bì</h2>
-          <p className="ap-lead">Chụp gần, rõ nét phần <b>số seri</b> in trên túi gạo Việt Cam bạn đã mua. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
-          <div className={'ka-proof' + (formError && !serialPhoto ? ' err' : '')} id="ap-serial-photo">
-            {serialPhoto ? <img src={serialPhoto} alt="Ảnh số seri trên bao bì" /> : (
-              <span className="ka-proof-empty"><Icon name="scan-line" size={26} />{serialBusy ? 'Đang đọc số seri…' : 'Chưa có ảnh'}</span>
-            )}
-          </div>
-          <PhotoButtons id="ap-serial" onFile={pickSerial} busy={serialBusy} primary={serialPhoto ? 'Chụp lại' : 'Chụp số seri'} />
-          {serialBusy ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> Đang đọc số seri…</div> : null}
-          {serialPhoto && !serialBusy ? (
-            <div className="field">
-              <label htmlFor="ap-serial">Số seri *</label>
-              <input className={'input ap-serial-input' + (serialState.kind === 'used' ? ' ck-invalid' : '')} id="ap-serial" maxLength={40} value={app.serial}
-                autoCapitalize="characters" autoComplete="off"
-                onChange={(e: any) => { const v = e.target.value.toUpperCase(); setApp((a) => ({ ...a, serial: v })); if (serialState.kind === 'used') setSerialState({ kind: 'manual', text: '' }); }}
-                placeholder="Như in trên bao bì" />
-              {serialState.text ? (
-                <small className={serialState.kind === 'used' ? 'ck-err' : serialState.kind === 'ok' ? 'ap-ok' : 'tiny muted'}>{serialState.text}</small>
-              ) : null}
-            </div>
-          ) : null}
-          {formError ? <div className="form-error" role="alert" id="ap-serial-error">{formError}</div> : null}
-          <div className="ap-nav">
-            <button className="btn btn-ghost" type="button" onClick={() => go('info')}>Quay lại</button>
-            <button className="btn btn-lg" type="button" id="ap-serial-next" onClick={submitSerial} disabled={serialBusy}>Xem trước bản yêu cầu</button>
-          </div>
-        </section>
-      ) : null}
-
       {step === 'preview' ? (
         <section className="ap-body" id="ap-step-preview">
-          <h2 className="ap-title">Bước 4 · Xem trước Bản yêu cầu bảo hiểm</h2>
+          <h2 className="ap-title">Bước 3 · Xem trước Bản yêu cầu bảo hiểm</h2>
           <p className="ap-lead">Đây là Bản yêu cầu bảo hiểm của Bảo Minh đã điền thông tin của bạn. Kiểm tra kỹ; nếu có sai sót bấm <b>Sửa thông tin</b> — các ô bạn đã nhập vẫn được giữ nguyên.</p>
           {docError ? <div className="form-error">{docError}</div> : <DocxViewer blob={docBlob} id="ap-docx" />}
           {formError ? <div className="form-error" role="alert" id="ap-preview-error">{formError}</div> : null}
@@ -590,7 +599,7 @@ export function ApplicationWizard({ program, account, onDone }: {
 
       {step === 'otp' ? (
         <form className="ap-body" id="ap-step-otp" onSubmit={submitOtp} noValidate>
-          <h2 className="ap-title">Bước 5 · Xác nhận bằng mã OTP</h2>
+          <h2 className="ap-title">Bước 4 · Xác nhận bằng mã OTP</h2>
           <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới số ' + (otp ? otp.phone : '') + '. Xác nhận xong, bảo hiểm có hiệu lực ngay.'}</p>
           {otp && otp.devCode ? <div className="notice tiny">{'Chế độ chạy thử — mã OTP: ' + otp.devCode}</div> : null}
           <input className="input ap-otp" id="ap-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode}
