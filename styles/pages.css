@@ -2948,3 +2948,12 @@ ul.gcn-p { padding-left: 18px; }
 .ap-scan-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--red-600, #d92d20); color: #fff; font-size: 12px; font-weight: 700; }
 .ap-scan-done { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--green-50, #ecfdf3); color: var(--green-700, #027a48); font-size: 13.5px; }
 .ap-scan-done svg { flex: none; margin-top: 1px; }
+
+/* /kich-hoat: lựa chọn người thụ hưởng có giải thích */
+.ap-ben-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ap-ben-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line, #e3e8ef); border-radius: 10px; cursor: pointer; }
+.ap-ben-option.on { border-color: var(--red, #d71920); background: #fff3f3; }
+.ap-ben-option input { accent-color: var(--red, #d71920); margin-top: 3px; flex: none; }
+.ap-ben-option span { display: grid; gap: 3px; }
+.ap-ben-option small { color: var(--muted, #667085); font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 560px) { .ap-ben-options { grid-template-columns: 1fr; } }

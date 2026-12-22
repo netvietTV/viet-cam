@@ -35,6 +35,19 @@ const STEPS: { key: Step; label: string }[] = [
   { key: 'otp', label: 'Xác nhận OTP' },
 ];
 
+const BENEFICIARY_OPTIONS = [
+  {
+    mode: 'law' as const,
+    label: 'Theo luật định',
+    desc: 'Tiền chia đều cho người thừa kế theo pháp luật (vợ/chồng, cha mẹ, con). Không cần điền thêm — phần lớn khách chọn cách này.',
+  },
+  {
+    mode: 'designated' as const,
+    label: 'Theo chỉ định',
+    desc: 'Bạn chọn một người cụ thể nhận tiền (VD: vợ, con, mẹ). Thủ tục nhận tiền nhanh hơn vì Bảo Minh biết sẵn người nhận.',
+  },
+];
+
 const COMMITMENTS = [
   'Tôi cam đoan tất cả Người được bảo hiểm tham gia không bị thương tật vĩnh viễn từ 50% trở lên; không bị bệnh tâm thần, phong; không có tiền sử hoặc không đang bị bệnh ung thư; không đang trong thời gian điều trị thương tật, bệnh tật.',
   'Những kê khai trong Bản yêu cầu bảo hiểm là đầy đủ và trung thực. Bảo Minh chỉ chịu trách nhiệm phù hợp với điều khoản, điều kiện của Quy tắc bảo hiểm Sức khỏe toàn diện và Giấy chứng nhận bảo hiểm.',
@@ -207,7 +220,7 @@ function PersonFields<T extends BuyerInput | InsuredPersonInput>({ prefix, value
 }
 
 /** Nút "Lấy thông tin từ ảnh CCCD" ngay trong form (cho người được bảo hiểm, hoặc chụp lại cho bên mua). */
-function ScanIdInline({ id, onFields }: { id: string; onFields: (f: IdCardFields) => void }) {
+function ScanIdInline({ id, onFields, hint }: { id: string; onFields: (f: IdCardFields) => void; hint?: string }) {
   const [stage, setStage] = React.useState('');
   const run = async (file: File) => {
     try {
@@ -222,7 +235,7 @@ function ScanIdInline({ id, onFields }: { id: string; onFields: (f: IdCardFields
   };
   return (
     <div className="ap-scan-inline">
-      {stage ? <span className="tiny muted">{stage}</span> : <span className="tiny muted">Có ảnh CCCD / VNeID? Hệ thống tự điền giúp bạn.</span>}
+      {stage ? <span className="tiny muted">{stage}</span> : <span className="tiny muted">{hint || 'Có ảnh CCCD / VNeID? Hệ thống tự điền giúp bạn.'}</span>}
       <PhotoButtons id={id} onFile={run} busy={!!stage} primary="Chụp CCCD" />
     </div>
   );
@@ -525,14 +538,22 @@ export function ApplicationWizard({ program, account, onDone }: {
           )}
 
           <h3 className="ap-sub">Người thụ hưởng</h3>
-          <div className="ka-relation" role="radiogroup" aria-label="Người thụ hưởng">
-            {([['law', 'Theo luật định'], ['designated', 'Theo chỉ định']] as const).map(([mode, label]) => (
-              <label key={mode} className={'ka-rel' + (ben.mode === mode ? ' on' : '')}>
-                <input type="radio" name="ap-ben" checked={ben.mode === mode} onChange={() => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, mode } }))} /> {label}
+          <p className="tiny muted" style={{ margin: '0 0 6px' }}>Người nhận tiền bảo hiểm nếu người được bảo hiểm qua đời. Quyền lợi nằm viện, phẫu thuật, thương tật trả cho chính người được bảo hiểm.</p>
+          <div className="ap-ben-options" role="radiogroup" aria-label="Người thụ hưởng">
+            {BENEFICIARY_OPTIONS.map(({ mode, label, desc }) => (
+              <label key={mode} className={'ap-ben-option' + (ben.mode === mode ? ' on' : '')} id={'ap-ben-' + mode}>
+                <input type="radio" name="ap-ben" checked={ben.mode === mode} onChange={() => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, mode } }))} />
+                <span><b>{label}</b><small>{desc}</small></span>
               </label>
             ))}
           </div>
           {ben.mode === 'designated' ? (
+            <>
+            <ScanIdInline
+              id="ap-beneficiary-scan"
+              hint="Có ảnh CCCD / VNeID của người thụ hưởng? Chụp để tự điền họ tên và số CCCD (không bắt buộc)."
+              onFields={(f) => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, name: f.name || a.beneficiary.name, idNumber: f.idNumber || a.beneficiary.idNumber } }))}
+            />
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="ap-beneficiary-name">Họ và tên người thụ hưởng *</label>
@@ -550,9 +571,8 @@ export function ApplicationWizard({ program, account, onDone }: {
                 {benErr('relation')}
               </div>
             </div>
-          ) : (
-            <p className="tiny muted" style={{ margin: 0 }}>Quyền lợi được chi trả cho người thừa kế theo quy định của pháp luật.</p>
-          )}
+            </>
+          ) : null}
 
           <details className="ap-terms">
             <summary>Điều khoản bảo vệ dữ liệu cá nhân &amp; Cam kết (bấm để đọc)</summary>
