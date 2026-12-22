@@ -1,6 +1,6 @@
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
-import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import { InsuredFields, checkInsured, emptyInsured, focusFirstInsuredError, insuredPayload } from '../../components/insured-form.tsx';
 import type { InsuredInput } from '../../components/insured-form.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
@@ -231,7 +231,7 @@ function DeclareForm({ policy, order, onDone, onCancel }: { policy: OrderPolicy;
     setError('');
     const found = checkInsured(value);
     setErrors(found);
-    if (Object.keys(found).length) return setError('Vui lòng kiểm tra các ô được đánh dấu.');
+    if (Object.keys(found).length) return setError(focusFirstInsuredError(fid, found));
     if (!consent) return setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho Bảo Minh.');
     setBusy(true);
     try {

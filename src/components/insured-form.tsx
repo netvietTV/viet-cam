@@ -51,6 +51,27 @@ export function birthYearFromCccd(value: string): number {
   return century + Number(v.slice(4, 6));
 }
 
+/** Thứ tự các ô trên form — để báo / cuộn tới ô sai ĐẦU TIÊN theo đúng thứ tự khách nhìn thấy. */
+const FIELD_ORDER: (keyof InsuredInput)[] = ['name', 'dob', 'idNumber', 'gender', 'phone', 'email'];
+const FIELD_LABEL: Record<string, string> = {
+  name: 'Họ và tên', dob: 'Ngày sinh', idNumber: 'Số CCCD / Hộ chiếu', gender: 'Giới tính', phone: 'Số điện thoại', email: 'Email',
+};
+
+/**
+ * Ô sai đầu tiên: trả câu báo lỗi cụ thể ("Ngày sinh: Năm sinh không khớp số CCCD…"), cuộn tới ô đó và đặt con trỏ vào.
+ * Form dài trên điện thoại: ô sai thường đã cuộn khuất phía trên nút gửi.
+ */
+export function focusFirstInsuredError(idPrefix: string, errors: Partial<Record<keyof InsuredInput, string>>): string {
+  const key = FIELD_ORDER.find((k) => errors[k]);
+  if (!key) return '';
+  const el = document.getElementById(idPrefix + '-' + key) as HTMLElement | null;
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+  }
+  return FIELD_LABEL[key] + ': ' + errors[key];
+}
+
 /** Kiểm tra phía trình duyệt. Trả { ô: lỗi } — rỗng = hợp lệ. */
 export function checkInsured(v: InsuredInput): Partial<Record<keyof InsuredInput, string>> {
   const out: Partial<Record<keyof InsuredInput, string>> = {};

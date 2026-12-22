@@ -5,7 +5,7 @@
 //    1 suất đang hiệu lực (server kiểm tra).
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 
-import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import { InsuredFields, checkInsured, emptyInsured, focusFirstInsuredError, insuredPayload } from '../../components/insured-form.tsx';
 import type { InsuredInput } from '../../components/insured-form.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -130,9 +130,13 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
     setField('');
     const found = checkInsured(form);
     setErrors(found);
-    if (Object.keys(found).length) { setError('Vui lòng kiểm tra các ô được đánh dấu.'); return; }
-    if (place.trim().length < 3) { setField('purchasePlace'); setError('Vui lòng ghi nơi bạn mua gạo (tên cửa hàng / đại lý, khu vực).'); return; }
-    if (!proof) { setField('proof'); setError('Vui lòng chụp ảnh túi gạo hoặc hoá đơn mua hàng.'); return; }
+    if (Object.keys(found).length) { setError(focusFirstInsuredError('ka', found)); return; }
+    const jump = (id: string) => {
+      const el = document.getElementById(id);
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+    };
+    if (place.trim().length < 3) { setField('purchasePlace'); setError('Vui lòng ghi nơi bạn mua gạo (tên cửa hàng / đại lý, khu vực).'); jump('ka-place'); return; }
+    if (!proof) { setField('proof'); setError('Vui lòng chụp ảnh túi gạo hoặc hoá đơn mua hàng.'); jump('ka-proof'); return; }
     if (!consent) { setField('consent'); setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.'); return; }
     setBusy(true);
     try {
@@ -144,7 +148,14 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
     } catch (submitError: any) {
       setError(errorMessage(submitError));
       const f = submitError && submitError.data && submitError.data.field;
-      if (f) { setField(f); if (f !== 'consent' && f !== 'proof' && f !== 'purchasePlace') setErrors({ [f]: errorMessage(submitError) }); }
+      if (f) {
+        setField(f);
+        if (f !== 'consent' && f !== 'proof' && f !== 'purchasePlace') {
+          const errs = { [f]: errorMessage(submitError) };
+          setErrors(errs);
+          focusFirstInsuredError('ka', errs);
+        }
+      }
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 import { Icon } from '../../components/icon.tsx';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import type { InsuranceOffer } from '../../types/index.ts';
-import { InsuredFields, checkInsured, emptyInsured, insuredPayload } from '../../components/insured-form.tsx';
+import { InsuredFields, checkInsured, emptyInsured, focusFirstInsuredError, insuredPayload } from '../../components/insured-form.tsx';
 import type { InsuredInput } from '../../components/insured-form.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { useStore } from '../../hooks/use-store.ts';
@@ -275,13 +275,18 @@ export default function CheckoutPage() {
       }
     });
     setInsErrors(all);
-    let message = firstSel ? 'Vui lòng kiểm tra thông tin người được bảo hiểm.' : '';
+    let message = '';
+    const firstBad = insured.findIndex((v, k) => !!v && !!all[k]);
+    if (firstBad >= 0) {
+      message = 'Người được bảo hiểm ' + (firstBad + 1) + ' — ' + focusFirstInsuredError('ck-ins-' + firstBad, all[firstBad]);
+      firstSel = '';
+    }
     if (!message && insured.some(Boolean) && !insConsent) {
       message = 'Vui lòng đánh dấu đồng ý chia sẻ thông tin người được bảo hiểm cho Bảo Minh.';
       firstSel = '#ck-ins-consent';
     }
     if (!message) return true;
-    const el = document.querySelector(firstSel) as HTMLElement | null;
+    const el = firstSel ? (document.querySelector(firstSel) as HTMLElement | null) : null;
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus({ preventScroll: true }); }
     toast(message, 'err');
     return false;
