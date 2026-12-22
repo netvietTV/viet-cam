@@ -10,7 +10,7 @@ import type { AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSetti
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { compressImage } from '../../lib/image-compress.ts';
+import { compressForAi } from '../../lib/image-compress.ts';
 import { canWrite } from '../../admin/perms.ts';
 import { ModuleHead } from './ui.tsx';
 
@@ -348,7 +348,7 @@ function TestPanel({ form, editable }: { form: FormState; editable: boolean }) {
     setOut(null);
     setBusy(true);
     try {
-      const image = await compressImage(file, 1600, 0.85);
+      const image = await compressForAi(file);
       setPreview(image);
       setOut(await testAiRead(kind, image, toInput(form)));
     } catch (testError) {

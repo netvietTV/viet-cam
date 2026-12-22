@@ -157,6 +157,8 @@ function schemaPrompt(schema) {
 }
 
 async function extractNexrall(cfg, model, image, instruction, schema, meta) {
+  // Nexrall từ chối ảnh lớn (~430KB bị báo "conversation is too long"); trình duyệt đã nén dưới ~200KB (compressForAi).
+  if (image.data.length > 400_000) throw aiError('ai_image_size', 'Ảnh quá lớn để gửi AI đọc, vui lòng chụp lại');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const started = Date.now();

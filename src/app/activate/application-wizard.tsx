@@ -20,7 +20,7 @@ import type { ApplicationErrors, ApplicationInput, BuyerInput, InsuredPersonInpu
 import { readCccdQr } from '../../lib/cccd-qr.ts';
 import type { IdCardFields } from '../../lib/cccd-qr.ts';
 import { saveBlob } from '../../lib/docx-fill.ts';
-import { compressImage } from '../../lib/image-compress.ts';
+import { compressForAi } from '../../lib/image-compress.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { confirmApply, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
 import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
@@ -64,7 +64,7 @@ async function readIdImage(file: File, onStage: (text: string) => void): Promise
   const fromQr = await readCccdQr(file).catch(() => null);
   if (fromQr) return fromQr;
   onStage('Đang đọc chữ trên ảnh…');
-  const image = await compressImage(file, 1600, 0.85);
+  const image = await compressForAi(file);
   const result = await scanIdImage(image);
   return result.fields;
 }
@@ -325,7 +325,7 @@ export function ApplicationWizard({ program, account, onDone }: {
     setSerialState({ kind: '', text: '' });
     setFormError('');
     try {
-      const image = await compressImage(file, 1600, 0.85);
+      const image = await compressForAi(file);
       setSerialPhoto(image);
       try {
         const r = await scanSerialImage(image);

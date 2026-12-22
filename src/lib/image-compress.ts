@@ -28,3 +28,18 @@ export async function compressImage(file: File, maxSide = 1600, quality = 0.8): 
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * Nén ảnh để gửi AI đọc (CCCD, số seri): cổng Nexrall từ chối ảnh lớn ("The conversation is too long") —
+ * thử thật 22/12/2026: ~230KB (1280px) đọc tốt, ~430KB (1600px) bị từ chối. Giữ data URL dưới ~280.000 ký tự
+ * (≈ 200KB), thu nhỏ dần nếu cần; 1024–1280px vẫn đủ nét để đọc chữ trên CCCD.
+ */
+export async function compressForAi(file: File, maxChars = 280_000): Promise<string> {
+  const steps: [number, number][] = [[1280, 0.82], [1280, 0.7], [1100, 0.7], [960, 0.65], [800, 0.6]];
+  let out = '';
+  for (const [side, quality] of steps) {
+    out = await compressImage(file, side, quality);
+    if (out.length <= maxChars) return out;
+  }
+  return out;
+}
