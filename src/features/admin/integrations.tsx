@@ -502,9 +502,7 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
   );
 
   return (
-    <section className="adm-panel">
-      <div className="adm-panel-head"><h2>eSMS — tin nhắn mã OTP</h2></div>
-      <div style={{ padding: '12px 16px' }}>
+    <div>
         <div style={{ marginBottom: 12 }}>
           <span className={'chip ' + (sms.active.mode === 'live' ? 'chip-green' : sms.active.mode === 'off' ? 'chip-grey' : 'chip-blue')} id="sms-status">
             {SMS_MODE_LABEL[sms.active.mode]}{sms.active.brandname ? ' · ' + sms.active.brandname : ''}
@@ -604,45 +602,56 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
             ) : null}
           </div>
         ) : null}
-      </div>
-    </section>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------- Kênh gửi mã OTP + Gmail
 
-function OtpChannelPanel({ view, onSaved }: { view: IntegrationsView; onSaved: (v: IntegrationsView) => void }) {
+const OTP_TABS: { key: OtpChannel; label: string; icon: string }[] = [
+  { key: 'sms', label: 'Tin nhắn SMS', icon: 'message-square' },
+  { key: 'email', label: 'Email', icon: 'mail' },
+];
+
+/** Xác nhận đăng ký bảo hiểm bằng mã OTP: 2 tab SMS / Email — mỗi tab chỉ hiện cài đặt của kênh đó. */
+function OtpPanel({ view, onSaved }: { view: IntegrationsView; onSaved: (v: IntegrationsView) => void }) {
   const editable = canWrite('tich-hop');
-  const [channel, setChannel] = React.useState<OtpChannel>(view.otp.channel);
+  const current = view.otp.channel;
+  const [tab, setTab] = React.useState<OtpChannel>(current);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
-  React.useEffect(() => { setChannel(view.otp.channel); }, [view.otp.channel]);
-  const save = async () => {
+  const use = async () => {
     setSaving(true); setError('');
-    try { const r = await saveOtpChannel(channel); toast('Đã đổi kênh gửi mã OTP', 'ok'); onSaved(r); } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
+    try { const r = await saveOtpChannel(tab); toast('Khách sẽ nhận mã qua ' + (tab === 'email' ? 'email' : 'tin nhắn SMS'), 'ok'); onSaved(r); } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
   };
-  const options: { key: OtpChannel; label: string; desc: string }[] = [
-    { key: 'sms', label: 'Tin nhắn SMS (eSMS)', desc: 'Gửi mã tới số điện thoại Bên mua bảo hiểm. Cần brandname đã được duyệt.' },
-    { key: 'email', label: 'Email (Gmail)', desc: 'Gửi mã tới email Bên mua khai trong Bản yêu cầu (không có thì email tài khoản). Dùng tạm khi chưa có brandname.' },
-  ];
+  const label = (c: OtpChannel) => (c === 'email' ? 'email' : 'tin nhắn SMS');
   return (
     <section className="adm-panel">
-      <div className="adm-panel-head"><h2>Kênh gửi mã OTP đăng ký bảo hiểm</h2></div>
+      <div className="adm-panel-head"><h2>Xác nhận OTP đăng ký bảo hiểm</h2></div>
       <div style={{ padding: '12px 16px' }}>
-        <div className="grid-2" style={{ marginBottom: 12 }}>
-          {options.map((o) => (
-            <label key={o.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid var(--line, #e7e5e4)', borderRadius: 10, cursor: editable ? 'pointer' : 'default' }}>
-              <input type="radio" name="otp-channel" id={'otp-channel-' + o.key} disabled={!editable} checked={channel === o.key} onChange={() => setChannel(o.key)} style={{ marginTop: 3 }} />
-              <span style={{ display: 'block' }}><b>{o.label}</b>{view.otp.channel === o.key ? <span className="chip chip-green" style={{ marginLeft: 6, display: 'inline-flex', verticalAlign: 'middle' }}>Đang dùng</span> : null}<span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{o.desc}</span></span>
-            </label>
+        <div className="adm-tabs" role="tablist" aria-label="Kênh gửi mã OTP" style={{ marginBottom: 12 }}>
+          {OTP_TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" id={'otp-tab-' + t.key} aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''}
+              onClick={() => { setTab(t.key); setError(''); }}>
+              <Icon name={t.icon} size={14} /> {t.label}{current === t.key ? ' · đang dùng' : ''}
+            </button>
           ))}
         </div>
-        {error ? <div className="form-error" id="otp-channel-error" style={{ marginBottom: 8 }}>{error}</div> : null}
-        {editable ? (
-          <button className="btn btn-sm" type="button" id="otp-channel-save" disabled={saving || channel === view.otp.channel} onClick={save}>
-            {saving ? 'Đang lưu…' : 'Lưu kênh gửi mã'}
-          </button>
-        ) : null}
+        <div id="otp-channel-bar" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14, padding: '8px 12px', borderRadius: 8,
+          background: tab === current ? 'var(--green-soft, #ecfdf3)' : 'var(--bg-soft, #f5f5f4)' }}>
+          {tab === current
+            ? <span className="tiny" style={{ color: 'var(--green-700, #027a48)', fontWeight: 600 }}>✓ Khách đang nhận mã OTP qua {label(tab)}.</span>
+            : <>
+                <span className="tiny">Khách đang nhận mã qua {label(current)}.</span>
+                {editable ? (
+                  <button className="btn btn-sm" type="button" id="otp-channel-use" disabled={saving} onClick={use}>
+                    {saving ? 'Đang chuyển…' : 'Chuyển sang gửi mã qua ' + label(tab)}
+                  </button>
+                ) : null}
+              </>}
+        </div>
+        {error ? <div className="form-error" id="otp-channel-error" style={{ marginBottom: 10 }}>{error}</div> : null}
+        {tab === 'sms' ? <SmsPanel sms={view.sms} onSaved={onSaved} /> : <MailPanel mail={view.mail} onSaved={onSaved} />}
       </div>
     </section>
   );
@@ -669,9 +678,7 @@ function MailPanel({ mail, onSaved }: { mail: MailSettingsView; onSaved: (v: Int
     try { setSent(await testMail(to.trim(), input())); } catch (e) { setSent({ ok: false, code: '', error: errorMessage(e) }); } finally { setSending(false); }
   };
   return (
-    <section className="adm-panel">
-      <div className="adm-panel-head"><h2>Email (Gmail) — gửi mã OTP</h2></div>
-      <div style={{ padding: '12px 16px' }}>
+    <div>
         <div style={{ marginBottom: 12 }}>
           <span className={'chip ' + (mail.active.ready ? 'chip-green' : 'chip-grey')} id="mail-status">
             {mail.active.ready ? 'Sẵn sàng · ' + mail.active.user : 'Chưa cài đặt'}
@@ -679,9 +686,9 @@ function MailPanel({ mail, onSaved }: { mail: MailSettingsView; onSaved: (v: Int
           {mail.active.source === 'env' ? <span className="tiny muted" style={{ marginLeft: 8 }}>(dùng biến môi trường máy chủ)</span> : null}
         </div>
         <div className="tiny muted" style={{ marginBottom: 12, lineHeight: 1.55 }}>
-          Cách lấy mật khẩu ứng dụng: đăng nhập Gmail của Việt Cam → <b>myaccount.google.com</b> → Bảo mật → bật <b>Xác minh 2 bước</b> →
-          tìm <b>“Mật khẩu ứng dụng”</b> (App passwords) → đặt tên “Viet Cam OTP” → Tạo → dán 16 chữ cái vào ô bên dưới.
-          Gmail thường gửi được khoảng 500 thư/ngày.
+          Mật khẩu ứng dụng: đăng nhập Gmail của Việt Cam, mở{' '}
+          <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>{' '}
+          (cần bật Xác minh 2 bước) → tạo “Viet Cam OTP” → dán 16 chữ cái vào đây. Gmail gửi được khoảng 500 thư/ngày.
         </div>
         <div className="grid-2">
           <div className="field">
@@ -731,8 +738,7 @@ function MailPanel({ mail, onSaved }: { mail: MailSettingsView; onSaved: (v: Int
             ) : null}
           </div>
         ) : null}
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -753,9 +759,7 @@ export function IntegrationsModule() {
         <>
           <StatusPanel ai={view.ai} />
           <SettingsForm ai={view.ai} onSaved={(ai) => setView((v) => (v ? { ...v, ai } : v))} />
-          {view.otp ? <OtpChannelPanel view={view} onSaved={setView} /> : null}
-          {view.sms ? <SmsPanel sms={view.sms} onSaved={setView} /> : null}
-          {view.mail ? <MailPanel mail={view.mail} onSaved={setView} /> : null}
+          {view.otp && view.sms && view.mail ? <OtpPanel view={view} onSaved={setView} /> : null}
         </>
       ) : null}
     </div>
