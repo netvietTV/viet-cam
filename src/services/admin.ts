@@ -699,10 +699,45 @@ export interface AiTestResponse {
   meta?: AiTestMeta;
 }
 
-export const fetchAiSettings = (): Promise<{ ai: AiSettingsView }> => get<{ ai: AiSettingsView }>('/admin/integrations');
+export interface SmsSettingsView {
+  apiKey: { set: boolean; masked: string; broken: boolean };
+  secretKey: { set: boolean; masked: string; broken: boolean };
+  brandname: string;
+  template: string;
+  sandbox: boolean;
+  env: boolean;
+  defaults: { template: string; baotrixemay: string };
+  active: { mode: 'live' | 'sandbox' | 'dev' | 'off'; brandname: string; source: 'admin' | 'env' | 'none' };
+  updatedAt: number;
+  updatedBy: string;
+}
 
-export const saveAiSettings = (ai: AiSettingsInput): Promise<{ ok: boolean; ai: AiSettingsView }> =>
-  put<{ ok: boolean; ai: AiSettingsView }>('/admin/integrations', { ai });
+export interface SmsSettingsInput {
+  newApiKey?: string;
+  newSecretKey?: string;
+  clearKeys?: boolean;
+  brandname: string;
+  template: string;
+  sandbox: boolean;
+}
+
+export interface IntegrationsView { ai: AiSettingsView; sms: SmsSettingsView }
+
+export const fetchAiSettings = (): Promise<IntegrationsView> => get<IntegrationsView>('/admin/integrations');
+
+export const saveAiSettings = (ai: AiSettingsInput): Promise<{ ok: boolean } & IntegrationsView> =>
+  put<{ ok: boolean } & IntegrationsView>('/admin/integrations', { ai });
+
+export const saveSmsSettings = (sms: SmsSettingsInput): Promise<{ ok: boolean } & IntegrationsView> =>
+  put<{ ok: boolean } & IntegrationsView>('/admin/integrations', { sms });
+
+export interface SmsCheckResponse { ok: boolean; error?: string; balance?: number; brandnames?: { name: string; type: number }[] }
+
+export const checkSms = (sms?: SmsSettingsInput): Promise<SmsCheckResponse> =>
+  post<SmsCheckResponse>('/admin/integrations/sms/check', sms ? { sms } : {});
+
+export const testSms = (phone: string, sms?: SmsSettingsInput): Promise<{ ok: boolean; mode: string; code: string; content: string; error: string }> =>
+  post<{ ok: boolean; mode: string; code: string; content: string; error: string }>('/admin/integrations/sms/test', sms ? { phone, sms } : { phone });
 
 export const checkAiModels = (ai?: AiSettingsInput): Promise<AiModelsResponse> =>
   post<AiModelsResponse>('/admin/integrations/ai/models', ai ? { ai } : {});

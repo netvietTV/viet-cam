@@ -5,8 +5,16 @@
 //   POST /api/admin/integrations/ai/models    kiểm tra khoá Nexrall: số dư + danh sách model chat (dùng khoá đã lưu
 //                                             hoặc khoá vừa gõ chưa lưu — { provider, nexrall: { baseUrl, newApiKey? } })
 //   POST /api/admin/integrations/ai/test      thử đọc một ảnh { kind: 'id'|'serial', image, ai?: <cấu hình chưa lưu> }
+//   PUT  … { sms: { newApiKey?, newSecretKey?, clearKeys?, brandname, template, sandbox } }   lưu cấu hình eSMS
+//   POST /api/admin/integrations/sms/check    kiểm tra khoá eSMS: số dư + brandname ({ sms?: <chưa lưu> })
+//   POST /api/admin/integrations/sms/test     gửi một tin OTP thử { phone, sms? } — tính phí như tin thật (trừ sandbox)
 // Quyền: phân hệ 'tich-hop' (xem: GET; sửa: PUT/POST). Router ghi nhật ký; audit.js che các ô *ApiKey*.
 import { json, bad } from '../../lib/http.js';
+import { randomInt } from 'node:crypto';
+import {
+  BAOTRIXEMAY_TEMPLATE, DEFAULT_TEMPLATE, clearSmsCache, esmsAccount, loadSmsSettings, normalizeVnPhone, otpContent,
+  resolveSms, sendOtpSms, smsMode,
+} from '../../lib/sms.js';
 import { nowSeconds } from '../../lib/admin.js';
 import { maskSecret, openSecret, sealSecret } from '../../lib/secret-box.js';
 import {
@@ -37,7 +45,102 @@ async function view(env) {
       updatedAt: saved.updatedAt || 0,
       updatedBy: saved.updatedBy || '',
     },
+    sms: await smsView(env),
   };
+}
+
+// ---------------------------------------------------------------- eSMS
+
+async function smsView(env) {
+  const saved = (await loadSmsSettings(env)) || {};
+  const active = await resolveSms(env);
+  const info = (sealed) => {
+    const plain = sealed ? openSecret(env, sealed) : '';
+    return { set: Boolean(plain), masked: plain ? '…' + plain.slice(-4) : '', broken: Boolean(sealed && !plain) };
+  };
+  return {
+    apiKey: info(saved.apiKey),
+    secretKey: info(saved.secretKey),
+    brandname: saved.brandname || '',
+    template: saved.template || '',
+    sandbox: Boolean(saved.sandbox),
+    env: Boolean(env.ESMS_API_KEY),
+    defaults: { template: DEFAULT_TEMPLATE, baotrixemay: BAOTRIXEMAY_TEMPLATE },
+    active: { mode: await smsMode(env, active), brandname: active.brandname, source: active.source },
+    updatedAt: saved.updatedAt || 0,
+    updatedBy: saved.updatedBy || '',
+  };
+}
+
+/** Ghép cấu hình eSMS gửi lên với bản đã lưu. Trả { value } (có plain* để thử) hoặc { error }. */
+function mergeSms(env, saved, input) {
+  const sms = input && typeof input === 'object' ? input : {};
+  const old = saved || {};
+  const key = (typed, field) => {
+    const v = String(typed || '').trim();
+    if (v && !/^[A-Za-z0-9]{16,64}$/.test(v)) return { error: field + ' không hợp lệ' };
+    return { v };
+  };
+  const api = key(sms.newApiKey, 'ApiKey');
+  if (api.error) return api;
+  const secret = key(sms.newSecretKey, 'SecretKey');
+  if (secret.error) return secret;
+  const brandname = String(sms.brandname || '').trim();
+  if (brandname && !/^[A-Za-z0-9._ -]{2,20}$/.test(brandname)) return { error: 'Brandname không hợp lệ' };
+  const template = String(sms.template || '').trim();
+  if (template && !template.includes('{code}')) return { error: 'Mẫu tin phải có {code} ở chỗ mã OTP' };
+  if (template.length > 300) return { error: 'Mẫu tin quá dài' };
+  const value = { brandname, template, sandbox: Boolean(sms.sandbox) };
+  if (!sms.clearKeys) {
+    if (api.v) { value.apiKey = sealSecret(env, api.v); value.plainApiKey = api.v; } else if (old.apiKey) value.apiKey = old.apiKey;
+    if (secret.v) { value.secretKey = sealSecret(env, secret.v); value.plainSecretKey = secret.v; } else if (old.secretKey) value.secretKey = old.secretKey;
+  }
+  if ((value.apiKey && !value.secretKey) || (!value.apiKey && value.secretKey)) return { error: 'Nhập đủ cả ApiKey và SecretKey' };
+  if (value.apiKey && !brandname) return { error: 'Chọn brandname (bấm "Kiểm tra khoá" để lấy danh sách)' };
+  return { value };
+}
+
+async function smsConfigFor(env, body) {
+  if (body && body.sms) {
+    const merged = mergeSms(env, await loadSmsSettings(env), body.sms);
+    if (merged.error) return { error: merged.error };
+    return { config: await resolveSms(env, merged.value) };
+  }
+  return { config: await resolveSms(env) };
+}
+
+async function smsCheck(request, env) {
+  const body = await readBody(request);
+  let cfg;
+  if (body && body.sms) {
+    // Kiểm tra khoá chưa cần brandname (danh sách brandname lấy từ chính lần kiểm tra này).
+    const merged = mergeSms(env, await loadSmsSettings(env), { ...body.sms, brandname: body.sms.brandname || 'CHECK' });
+    if (merged.error) return bad(merged.error, 422);
+    cfg = await resolveSms(env, merged.value);
+  } else {
+    cfg = await resolveSms(env);
+  }
+  if (!cfg.apiKey || !cfg.secretKey) return bad('Nhập ApiKey và SecretKey', 422);
+  return json(await esmsAccount(cfg), 200, NO_STORE);
+}
+
+async function smsTest(request, env) {
+  const body = await readBody(request);
+  if (!body) return bad('Dữ liệu không hợp lệ');
+  const phone = normalizeVnPhone(body.phone);
+  if (!phone) return bad('Số điện thoại nhận tin chưa đúng', 422);
+  const { config, error } = await smsConfigFor(env, body);
+  if (error) return bad(error, 422);
+  const mode = await smsMode(env, config);
+  if (mode === 'off' || mode === 'dev') return bad('Chưa cấu hình đủ eSMS (ApiKey, SecretKey, brandname)', 422);
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  const sent = await sendOtpSms(env, phone, code, 'admin-test-' + Date.now(), { config });
+  return json({ ok: sent.ok, mode, code, content: otpContent(config, code), error: sent.ok ? '' : (sent.message || sent.error) }, 200, NO_STORE);
+}
+
+function storableSms(value) {
+  const { plainApiKey, plainSecretKey, ...rest } = value;
+  return rest;
 }
 
 /** Ghép cấu hình gửi lên với cấu hình đã lưu (khoá cũ giữ nguyên nếu không gõ khoá mới). Trả { value } hoặc { error }. */
@@ -86,17 +189,30 @@ async function readBody(request) {
   try { return await request.json(); } catch (_) { return null; }
 }
 
+async function putSetting(env, key, value, who) {
+  await env.DB.prepare(
+    `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+  ).bind(key, JSON.stringify(value), nowSeconds(), who).run();
+}
+
+/** PUT: lưu phần AI và / hoặc phần eSMS (mỗi phần một khoá app_settings). */
 async function save(request, env, guard) {
   const body = await readBody(request);
-  if (!body) return bad('Dữ liệu không hợp lệ');
-  const merged = mergeAi(env, await loadAiSettings(env), body.ai);
-  if (merged.error) return bad(merged.error, 422);
+  if (!body || (!body.ai && !body.sms)) return bad('Dữ liệu không hợp lệ');
   const who = (guard && guard.user && guard.user.email) || 'owner';
-  await env.DB.prepare(
-    `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('ai', ?, ?, ?)
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-  ).bind(JSON.stringify(storable(merged.value)), nowSeconds(), who).run();
-  clearAiCache();
+  let ai = null;
+  let sms = null;
+  if (body.ai) {
+    ai = mergeAi(env, await loadAiSettings(env), body.ai);
+    if (ai.error) return bad(ai.error, 422);
+  }
+  if (body.sms) {
+    sms = mergeSms(env, await loadSmsSettings(env), body.sms);
+    if (sms.error) return bad(sms.error, 422);
+  }
+  if (ai) { await putSetting(env, 'ai', storable(ai.value), who); clearAiCache(); }
+  if (sms) { await putSetting(env, 'sms', storableSms(sms.value), who); clearSmsCache(); }
   return json({ ok: true, ...(await view(env)) }, 200, NO_STORE);
 }
 
@@ -211,6 +327,10 @@ export async function handle(request, env, segments, url, guard) {
   if (segments[1] === 'ai' && segments.length === 3 && request.method === 'POST') {
     if (segments[2] === 'models') return checkModels(request, env);
     if (segments[2] === 'test') return testRead(request, env);
+  }
+  if (segments[1] === 'sms' && segments.length === 3 && request.method === 'POST') {
+    if (segments[2] === 'check') return smsCheck(request, env);
+    if (segments[2] === 'test') return smsTest(request, env);
   }
   return null;
 }

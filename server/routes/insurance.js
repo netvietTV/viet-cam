@@ -11,7 +11,7 @@ import {
 import { requireUser } from '../lib/auth.js';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ocrEnabled, parseImageDataUrl, readIdCard, readSerial, normalizeSerial } from '../lib/ai-ocr.js';
-import { normalizeVnPhone, sendOtpSms, smsMode } from '../lib/sms.js';
+import { normalizeVnPhone, resolveSms, sendOtpSms, smsMode } from '../lib/sms.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit,
   p.benefits AS program_benefits
@@ -279,6 +279,17 @@ async function reportOcrError(request, env, error, what) {
   }).catch(() => {});
 }
 
+/** Gửi SMS lỗi do cấu hình eSMS (sai khoá, hết tiền, brandname / mẫu tin sai) → báo admin, tối đa 1 lần / giờ. */
+async function reportSmsError(request, env, sent) {
+  if (!/^esms_(101|102|103|104|118|146)$/.test(String(sent.error || ''))) return;
+  if (!(await checkRateLimit(request, 'sms-alert:' + sent.error, 1, 3600))) return;
+  await notify(env, {
+    type: 'sms.error', module: 'tich-hop', link: '/admin/tich-hop',
+    title: 'Không gửi được SMS OTP — khách chưa đăng ký bảo hiểm được',
+    body: String(sent.message || sent.error).slice(0, 280),
+  }).catch(() => {});
+}
+
 /** POST /insurance/scan/id { image } — ảnh CCCD / VNeID → thông tin để điền form (khách kiểm tra lại). Ảnh không được lưu. */
 async function scanId(request, env) {
   const guard = await scanGuard(request, env, 'id');
@@ -362,7 +373,8 @@ async function requestOtp(request, env) {
   }
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
-  const mode = smsMode(env);
+  const smsConfig = await resolveSms(env);
+  const mode = await smsMode(env, smsConfig);
   if (mode === 'off') {
     return json({ error: 'Chức năng gửi mã OTP đang được cài đặt, vui lòng quay lại sau hoặc liên hệ Việt Cam', code: 'sms_off' }, 503);
   }
@@ -378,9 +390,10 @@ async function requestOtp(request, env) {
   await env.DB.prepare(
     'INSERT INTO insurance_otps (id, user_id, phone, code_hash, payload_hash, attempts, created_at, expires_at) VALUES (?,?,?,?,?,0,?,?)',
   ).bind(otpId, user.id, phone, otpHash(env, otpId, code), ready.payloadHash, ready.now, ready.now + OTP_TTL_SECONDS).run();
-  const sent = await sendOtpSms(env, phone, code, otpId);
+  const sent = await sendOtpSms(env, phone, code, otpId, { config: smsConfig });
   if (!sent.ok) {
     await env.DB.prepare('DELETE FROM insurance_otps WHERE id = ?').bind(otpId).run();
+    await reportSmsError(request, env, sent);
     return json({ error: 'Không gửi được tin nhắn mã OTP lúc này, vui lòng thử lại sau ít phút', code: sent.error }, 502);
   }
   const out = { otpId, phone: maskPhone(phone), expiresIn: OTP_TTL_SECONDS };

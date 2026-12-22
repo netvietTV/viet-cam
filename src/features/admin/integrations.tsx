@@ -5,8 +5,11 @@
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { checkAiModels, fetchAiSettings, saveAiSettings, testAiRead } from '../../services/admin.ts';
-import type { AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse } from '../../services/admin.ts';
+import { checkAiModels, checkSms, fetchAiSettings, saveAiSettings, saveSmsSettings, testAiRead, testSms } from '../../services/admin.ts';
+import type {
+  AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse, IntegrationsView, SmsCheckResponse,
+  SmsSettingsInput, SmsSettingsView,
+} from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -411,10 +414,166 @@ function TestPanel({ form, editable }: { form: FormState; editable: boolean }) {
   );
 }
 
+const SMS_MODE_LABEL: Record<string, string> = {
+  live: 'Đang gửi thật', sandbox: 'Chế độ thử (không gửi thật)', dev: 'Chạy thử ở máy (không gửi)', off: 'Chưa cấu hình',
+};
+
+function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: IntegrationsView) => void }) {
+  const editable = canWrite('tich-hop');
+  const init = () => ({ apiKey: '', secretKey: '', clearKeys: false, brandname: sms.brandname, template: sms.template, sandbox: sms.sandbox });
+  const [form, setForm] = React.useState(init);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [checking, setChecking] = React.useState(false);
+  const [check, setCheck] = React.useState<SmsCheckResponse | null>(null);
+  const [phone, setPhone] = React.useState('');
+  const [sending, setSending] = React.useState(false);
+  const [sent, setSent] = React.useState<{ ok: boolean; mode: string; code: string; content: string; error: string } | null>(null);
+  const set = (patch: Partial<ReturnType<typeof init>>) => setForm((f) => ({ ...f, ...patch }));
+  React.useEffect(() => { setForm(init()); }, [sms.updatedAt]);
+
+  const input = (): SmsSettingsInput => ({
+    newApiKey: form.apiKey.trim() || undefined,
+    newSecretKey: form.secretKey.trim() || undefined,
+    clearKeys: form.clearKeys || undefined,
+    brandname: form.brandname.trim(),
+    template: form.template.trim(),
+    sandbox: form.sandbox,
+  });
+  const isTrial = form.brandname.trim().toLowerCase() === 'baotrixemay';
+  const template = form.template.trim() || (isTrial ? sms.defaults.baotrixemay : sms.defaults.template);
+  const preview = template.replace('{code}', '123456');
+  const brands = check && check.ok && check.brandnames ? check.brandnames : [];
+
+  const pickBrand = (name: string) => {
+    const trial = name.toLowerCase() === 'baotrixemay';
+    set({ brandname: name, template: trial ? sms.defaults.baotrixemay : (form.template === sms.defaults.baotrixemay ? '' : form.template) });
+  };
+
+  const runCheck = async () => {
+    setChecking(true); setCheck(null); setError('');
+    try {
+      const r = await checkSms(input());
+      setCheck(r);
+      if (r.ok && r.brandnames && r.brandnames.length && !form.brandname) pickBrand(r.brandnames[0].name);
+    } catch (e) { setCheck({ ok: false, error: errorMessage(e) }); } finally { setChecking(false); }
+  };
+  const save = async () => {
+    setSaving(true); setError('');
+    try {
+      const r = await saveSmsSettings({ ...input(), template: form.template.trim() || (isTrial ? sms.defaults.baotrixemay : '') });
+      toast('Đã lưu cài đặt eSMS', 'ok');
+      onSaved(r);
+    } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const sendTest = async () => {
+    setSending(true); setSent(null);
+    try { setSent(await testSms(phone, { ...input(), template })); } catch (e) { setSent({ ok: false, mode: '', code: '', content: '', error: errorMessage(e) }); } finally { setSending(false); }
+  };
+
+  const secretField = (id: string, label: string, value: string, info: { set: boolean; masked: string; broken: boolean }, onChange: (v: string) => void) => (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input className="input" id={id} type="text" name={id + '-nx'} autoComplete="off" data-lpignore="true" data-1p-ignore="true"
+        style={{ WebkitTextSecurity: 'disc' } as any} spellCheck={false} disabled={!editable || form.clearKeys} value={value}
+        placeholder={info.set ? 'Đã lưu ' + info.masked + ' — để trống nếu giữ nguyên' : 'Dán từ esms.vn → Quản lý API'}
+        onChange={(e: any) => onChange(e.target.value)} />
+      {info.broken ? <div className="form-error" style={{ marginTop: 4 }}>Khoá đã lưu không giải mã được — nhập lại.</div> : null}
+    </div>
+  );
+
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head"><h2>eSMS — tin nhắn mã OTP</h2></div>
+      <div style={{ padding: '12px 16px' }}>
+        <div style={{ marginBottom: 12 }}>
+          <span className={'chip ' + (sms.active.mode === 'live' ? 'chip-green' : sms.active.mode === 'off' ? 'chip-grey' : 'chip-blue')} id="sms-status">
+            {SMS_MODE_LABEL[sms.active.mode]}{sms.active.brandname ? ' · ' + sms.active.brandname : ''}
+          </span>
+          {sms.active.source === 'env' ? <span className="tiny muted" style={{ marginLeft: 8 }}>(dùng biến môi trường máy chủ)</span> : null}
+          {sms.active.mode === 'off' ? <div className="tiny muted" style={{ marginTop: 6 }}>Chưa cấu hình: khách không nhận được mã OTP nên chưa đăng ký bảo hiểm qua QR bao bì được.</div> : null}
+        </div>
+
+        <div className="grid-2">
+          {secretField('sms-api-key', 'ApiKey', form.apiKey, sms.apiKey, (v) => set({ apiKey: v }))}
+          {secretField('sms-secret-key', 'SecretKey', form.secretKey, sms.secretKey, (v) => set({ secretKey: v }))}
+        </div>
+        {(sms.apiKey.set || sms.secretKey.set) && editable ? (
+          <label className="tiny" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+            <input type="checkbox" checked={form.clearKeys} onChange={(e: any) => set({ clearKeys: e.target.checked })} /> Xoá khoá đã lưu
+          </label>
+        ) : null}
+        <div style={{ marginBottom: 12 }}>
+          <button className="btn btn-ghost btn-sm" type="button" id="sms-check" disabled={!editable || checking} onClick={runCheck}>
+            <Icon name="plug-zap" size={15} /> {checking ? 'Đang kiểm tra…' : 'Kiểm tra khoá & lấy brandname'}
+          </button>
+        </div>
+        {check ? (
+          check.ok ? (
+            <div className="tiny" id="sms-check-result" style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, background: 'var(--green-soft, #ecfdf3)' }}>
+              ✓ Khoá hợp lệ · Số dư {(check.balance || 0).toLocaleString('vi-VN')}₫ · Brandname: {brands.length ? brands.map((b) => b.name).join(', ') : '(chưa có)'}
+            </div>
+          ) : <div className="form-error" id="sms-check-result" style={{ marginBottom: 12 }}>{check.error}</div>
+        ) : null}
+
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="sms-brandname">Brandname</label>
+            <input className="input" id="sms-brandname" list="sms-brandname-list" autoComplete="off" disabled={!editable} value={form.brandname}
+              placeholder="VD: VIETCAM" onChange={(e: any) => pickBrand(e.target.value)} />
+            <datalist id="sms-brandname-list">{brands.map((b) => <option key={b.name} value={b.name} />)}</datalist>
+          </div>
+          <div className="field">
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 28 }}>
+              <input type="checkbox" id="sms-sandbox" disabled={!editable} checked={form.sandbox} onChange={(e: any) => set({ sandbox: e.target.checked })} />
+              Chế độ thử của eSMS (không gửi tin thật, không tính phí)
+            </label>
+          </div>
+        </div>
+        {isTrial ? (
+          <div className="notice tiny" style={{ marginBottom: 10 }}>
+            "Baotrixemay" là brandname <b>dùng thử</b> eSMS cấp sẵn: tin gửi đi mang tên Baotrixemay và chỉ gửi được đúng mẫu thử của eSMS.
+            Dùng để chạy thử; khi Việt Cam đăng ký xong brandname riêng (vd. VIETCAM) và mẫu tin OTP thì đổi lại ở đây.
+          </div>
+        ) : null}
+        <div className="field">
+          <label htmlFor="sms-template">Mẫu tin OTP <span className="tiny muted">({'{code}'} = mã 6 số; phải trùng mẫu đã đăng ký với eSMS)</span></label>
+          <input className="input" id="sms-template" disabled={!editable || isTrial} value={isTrial ? sms.defaults.baotrixemay : form.template}
+            placeholder={sms.defaults.template} onChange={(e: any) => set({ template: e.target.value })} />
+          <div className="tiny muted" style={{ marginTop: 4 }}>Khách nhận: “{preview}”</div>
+        </div>
+
+        {error ? <div className="form-error" id="sms-save-error">{error}</div> : null}
+        {editable ? (
+          <button className="btn" type="button" id="sms-save" disabled={saving} onClick={save} style={{ marginTop: 6 }}>{saving ? 'Đang lưu…' : 'Lưu cài đặt eSMS'}</button>
+        ) : null}
+
+        {editable ? (
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #eee)' }}>
+            <h3 style={{ fontSize: 15, marginBottom: 6 }}>Gửi tin thử</h3>
+            <p className="tiny muted" style={{ marginBottom: 8 }}>Gửi một tin OTP mẫu bằng cấu hình đang nhập (chưa cần lưu). Tính phí như tin thật, trừ khi bật chế độ thử.</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <input className="input" id="sms-test-phone" style={{ maxWidth: 200 }} inputMode="tel" placeholder="Số điện thoại nhận" value={phone} onChange={(e: any) => setPhone(e.target.value)} />
+              <button className="btn btn-ghost btn-sm" type="button" id="sms-test" disabled={sending || !phone.trim()} onClick={sendTest}>
+                <Icon name="send" size={15} /> {sending ? 'Đang gửi…' : 'Gửi tin thử'}
+              </button>
+            </div>
+            {sent ? (
+              sent.ok
+                ? <div className="tiny" id="sms-test-result" style={{ marginTop: 8 }}>✓ {sent.mode === 'sandbox' ? 'eSMS nhận yêu cầu (chế độ thử — không gửi thật)' : 'Đã gửi'}: “{sent.content}”</div>
+                : <div className="form-error" id="sms-test-result" style={{ marginTop: 8 }}>{sent.error}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function IntegrationsModule() {
-  const { data, error, loading, reload } = useLoad<{ ai: AiSettingsView }>(() => fetchAiSettings(), []);
-  const [ai, setAi] = React.useState<AiSettingsView | null>(null);
-  React.useEffect(() => { if (data) setAi(data.ai); }, [data]);
+  const { data, error, loading, reload } = useLoad<IntegrationsView>(() => fetchAiSettings(), []);
+  const [view, setView] = React.useState<IntegrationsView | null>(null);
+  React.useEffect(() => { if (data) setView(data); }, [data]);
 
   return (
     <div className="adm-stack" style={{ display: 'grid', gap: 16 }}>
@@ -422,12 +581,13 @@ export function IntegrationsModule() {
         title="Tích hợp API"
         sub="Khoá API của các dịch vụ bên ngoài. Khoá được mã hoá khi lưu và không bao giờ hiển thị lại đầy đủ."
       />
-      {loading && !ai ? <LoadingRow text="Đang tải cài đặt…" /> : null}
+      {loading && !view ? <LoadingRow text="Đang tải cài đặt…" /> : null}
       {error ? <div className="form-error">{error} <button className="btn btn-ghost btn-sm" type="button" onClick={reload}>Thử lại</button></div> : null}
-      {ai ? (
+      {view ? (
         <>
-          <StatusPanel ai={ai} />
-          <SettingsForm ai={ai} onSaved={setAi} />
+          <StatusPanel ai={view.ai} />
+          <SettingsForm ai={view.ai} onSaved={(ai) => setView((v) => (v ? { ...v, ai } : v))} />
+          {view.sms ? <SmsPanel sms={view.sms} onSaved={setView} /> : null}
         </>
       ) : null}
     </div>
