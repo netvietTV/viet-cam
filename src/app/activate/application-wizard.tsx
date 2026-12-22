@@ -4,7 +4,7 @@
 //   2. Kiểm tra & điền form: Bên mua bảo hiểm, Người được bảo hiểm, Người thụ hưởng, đồng ý điều khoản.
 //   3. Chụp ảnh số seri trên bao bì → hệ thống đọc seri, khách kiểm tra; seri đã dùng thì không cho đăng ký.
 //   4. Xem trước Bản yêu cầu (điền vào đúng mẫu .docx). Sai thì quay lại sửa — dữ liệu được giữ nguyên.
-//   5. Nhập mã OTP gửi về số điện thoại Bên mua bảo hiểm → suất có hiệu lực ngay.
+//   5. Nhập mã OTP gửi về số điện thoại (SMS) hoặc email Bên mua bảo hiểm (admin chọn kênh) → suất có hiệu lực ngay.
 // Server kiểm tra lại toàn bộ (server/routes/insurance.js → requestOtp / confirmApply).
 
 import { DatePicker, todayIso } from '../../components/date-picker.tsx';
@@ -22,7 +22,7 @@ import type { IdCardFields } from '../../lib/cccd-qr.ts';
 import { saveBlob } from '../../lib/docx-fill.ts';
 import { compressForAi } from '../../lib/image-compress.ts';
 import { errorMessage } from '../../lib/api.ts';
-import { confirmApply, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
+import { confirmApply, fetchApplyChannel, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
 import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
 
 // Bước 1 gộp ảnh CCCD + ảnh số seri (hai ảnh đọc song song), sau đó kiểm tra thông tin → xem trước → OTP.
@@ -129,12 +129,13 @@ function PhotoButtons({ id, onFile, busy, primary }: { id: string; onFile: (file
 
 interface PersonProps<T> {
   prefix: 'buyer' | 'insured';
+  otpChannel?: 'sms' | 'email';
   value: T;
   errors: ApplicationErrors;
   onChange: (next: T) => void;
 }
 
-function PersonFields<T extends BuyerInput | InsuredPersonInput>({ prefix, value, errors, onChange }: PersonProps<T>) {
+function PersonFields<T extends BuyerInput | InsuredPersonInput>({ prefix, value, errors, onChange, otpChannel = 'sms' }: PersonProps<T>) {
   const set = (key: string, v: string) => {
     const next = { ...value, [key]: v } as T;
     if (key === 'idNumber' && !value.gender) {
@@ -199,13 +200,14 @@ function PersonFields<T extends BuyerInput | InsuredPersonInput>({ prefix, value
         </div>
       )}
       <div className="field">
-        <label htmlFor={fieldId(k('phone'))}>{isBuyer ? 'Điện thoại * (nhận mã OTP)' : 'Điện thoại *'}</label>
+        <label htmlFor={fieldId(k('phone'))}>{isBuyer && otpChannel === 'sms' ? 'Điện thoại * (nhận mã OTP)' : 'Điện thoại *'}</label>
         <input className={cls('phone')} id={fieldId(k('phone'))} inputMode="tel" autoComplete={isBuyer ? 'tel' : 'off'} value={v.phone} onChange={(e: any) => set('phone', e.target.value)} placeholder="0912 345 678" />
         {err('phone')}
       </div>
       <div className="field">
-        <label htmlFor={fieldId(k('email'))}>Email</label>
-        <input className={cls('email')} id={fieldId(k('email'))} inputMode="email" autoComplete={isBuyer ? 'email' : 'off'} value={v.email} onChange={(e: any) => set('email', e.target.value)} placeholder="Không bắt buộc" />
+        <label htmlFor={fieldId(k('email'))}>{isBuyer && otpChannel === 'email' ? 'Email (nhận mã OTP)' : 'Email'}</label>
+        <input className={cls('email')} id={fieldId(k('email'))} inputMode="email" autoComplete={isBuyer ? 'email' : 'off'} value={v.email} onChange={(e: any) => set('email', e.target.value)}
+          placeholder={isBuyer && otpChannel === 'email' ? 'Để trống thì gửi mã tới email tài khoản' : 'Không bắt buộc'} />
         {err('email')}
       </div>
       {isBuyer ? (
@@ -258,7 +260,13 @@ export function ApplicationWizard({ program, account, onDone }: {
   const [serialState, setSerialState] = React.useState<{ kind: '' | 'ok' | 'used' | 'manual'; text: string }>({ kind: '', text: '' });
   const [docBlob, setDocBlob] = React.useState<Blob | null>(null);
   const [docError, setDocError] = React.useState('');
-  const [otp, setOtp] = React.useState<{ otpId: string; phone: string; expiresAt: number; devCode?: string } | null>(null);
+  const [otp, setOtp] = React.useState<{ otpId: string; to: string; channel: 'sms' | 'email'; expiresAt: number; devCode?: string } | null>(null);
+  const [otpChannel, setOtpChannel] = React.useState<'sms' | 'email'>('sms');
+  React.useEffect(() => {
+    let alive = true;
+    fetchApplyChannel().then((r) => { if (alive && r && (r.channel === 'sms' || r.channel === 'email')) setOtpChannel(r.channel); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [otpCode, setOtpCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [now, setNow] = React.useState(() => Date.now());
@@ -402,12 +410,14 @@ export function ApplicationWizard({ program, account, onDone }: {
     setFormError('');
     try {
       const r = await requestApplyOtp({ application: applicationPayload(app), serialPhoto });
-      setOtp({ otpId: r.otpId, phone: r.phone, expiresAt: Date.now() + r.expiresIn * 1000, devCode: r.devCode });
+      const channel = r.channel === 'email' ? 'email' : 'sms';
+      setOtpChannel(channel);
+      setOtp({ otpId: r.otpId, to: r.to || r.phone, channel, expiresAt: Date.now() + r.expiresIn * 1000, devCode: r.devCode });
       setOtpCode('');
       setResendAt(Date.now() + 60000);
       setNow(Date.now());
       if (step !== 'otp') go('otp');
-      toast('Đã gửi mã OTP tới ' + r.phone, 'ok');
+      toast('Đã gửi mã OTP tới ' + (r.to || r.phone), 'ok');
     } catch (e) {
       if (!routeServerError(e)) setFormError(errorMessage(e));
     } finally {
@@ -523,7 +533,7 @@ export function ApplicationWizard({ program, account, onDone }: {
           {filledFromImage ? <div className="notice tiny">Đã điền từ ảnh. Vui lòng kiểm tra từng ô, nhất là ngày sinh và số CCCD.</div> : null}
 
           <h3 className="ap-sub">Bên mua bảo hiểm</h3>
-          <PersonFields prefix="buyer" value={app.buyer} errors={errors} onChange={setBuyer} />
+          <PersonFields prefix="buyer" value={app.buyer} errors={errors} onChange={setBuyer} otpChannel={otpChannel} />
 
           <h3 className="ap-sub">Người được bảo hiểm</h3>
           <label className="ka-consent" id="ap-same">
@@ -613,14 +623,17 @@ export function ApplicationWizard({ program, account, onDone }: {
               {busy ? 'Đang gửi mã…' : 'Đồng ý & nhận mã OTP'}
             </button>
           </div>
-          <p className="tiny muted">{'Mã OTP sẽ gửi tới số ' + app.buyer.phone + ' (Bên mua bảo hiểm).'}</p>
+          <p className="tiny muted">{otpChannel === 'email'
+            ? 'Mã OTP sẽ gửi tới email ' + (app.buyer.email.trim() || account.email || 'tài khoản của bạn') + '.'
+            : 'Mã OTP sẽ gửi tới số ' + app.buyer.phone + ' (Bên mua bảo hiểm).'}</p>
         </section>
       ) : null}
 
       {step === 'otp' ? (
         <form className="ap-body" id="ap-step-otp" onSubmit={submitOtp} noValidate>
           <h2 className="ap-title">Bước 4 · Xác nhận bằng mã OTP</h2>
-          <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới số ' + (otp ? otp.phone : '') + '. Xác nhận xong, bảo hiểm có hiệu lực ngay.'}</p>
+          <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới ' + (otp && otp.channel === 'email' ? 'email ' : 'số ') + (otp ? otp.to : '') + '. Xác nhận xong, bảo hiểm có hiệu lực ngay.'}</p>
+          {otp && otp.channel === 'email' ? <p className="tiny muted">Không thấy thư? Xem cả mục Spam / Quảng cáo, hoặc bấm Gửi lại mã sau 1 phút.</p> : null}
           {otp && otp.devCode ? <div className="notice tiny">{'Chế độ chạy thử — mã OTP: ' + otp.devCode}</div> : null}
           <input className="input ap-otp" id="ap-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode}
             onChange={(e: any) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="••••••" aria-label="Mã OTP" />

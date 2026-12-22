@@ -13,6 +13,7 @@ import { loadAccess } from '../lib/rbac.js';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { ocrEnabled, parseImageDataUrl, readIdCard, readSerial, normalizeSerial } from '../lib/ai-ocr.js';
 import { normalizeVnPhone, resolveSms, sendOtpSms, smsMode } from '../lib/sms.js';
+import { isEmail, mailReady, maskEmail, otpChannel, resolveMail, sendOtpEmail } from '../lib/mail.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit,
   p.benefits AS program_benefits
@@ -291,6 +292,21 @@ async function reportSmsError(request, env, sent) {
   }).catch(() => {});
 }
 
+async function reportMailError(request, env, sent) {
+  if (!/^mail_(auth|limit|not_configured)$/.test(String(sent.error || ''))) return;
+  if (!(await checkRateLimit(request, 'mail-alert:' + sent.error, 1, 3600))) return;
+  await notify(env, {
+    type: 'mail.error', module: 'tich-hop', link: '/admin/tich-hop',
+    title: 'Không gửi được email mã OTP — khách chưa đăng ký bảo hiểm được',
+    body: String(sent.message || sent.error).slice(0, 280),
+  }).catch(() => {});
+}
+
+/** GET /insurance/apply/channel — mã OTP sẽ gửi qua 'sms' hay 'email' (để trang đăng ký ghi đúng nơi nhận mã). */
+async function applyChannel(env) {
+  return json({ channel: await otpChannel(env) }, 200, { 'Cache-Control': 'no-store' });
+}
+
 /** POST /insurance/scan/id { image } — ảnh CCCD / VNeID → thông tin để điền form (khách kiểm tra lại). Ảnh không được lưu. */
 async function scanId(request, env) {
   const guard = await scanGuard(request, env, 'id');
@@ -361,7 +377,8 @@ async function checkApply(env, user, body) {
 
 /**
  * POST /insurance/apply/otp { application, serialPhoto } — sau khi khách xem trước Bản yêu cầu và bấm "Đồng ý":
- * gửi mã OTP 6 số về số điện thoại của Bên mua bảo hiểm (eSMS). Trả { otpId, phone (đã che), expiresIn }.
+ * gửi mã OTP 6 số về số điện thoại (eSMS) hoặc email (Gmail) của Bên mua bảo hiểm — theo kênh chọn trong admin.
+ * Trả { otpId, channel, to (đã che), phone, expiresIn }.
  */
 async function requestOtp(request, env) {
   const { user, response } = await requireUser(request, env);
@@ -374,8 +391,10 @@ async function requestOtp(request, env) {
   }
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
-  const smsConfig = await resolveSms(env);
-  const mode = await smsMode(env, smsConfig);
+  const channel = await otpChannel(env);
+  const smsConfig = channel === 'sms' ? await resolveSms(env) : null;
+  const mailConfig = channel === 'email' ? await resolveMail(env) : null;
+  const mode = channel === 'email' ? (mailReady(mailConfig) ? 'live' : 'off') : await smsMode(env, smsConfig);
   if (mode === 'off') {
     return json({ error: 'Chức năng gửi mã OTP đang được cài đặt, vui lòng quay lại sau hoặc liên hệ Việt Cam', code: 'sms_off' }, 503);
   }
@@ -383,21 +402,29 @@ async function requestOtp(request, env) {
   if (ready.response) return ready.response;
   const phone = normalizeVnPhone(ready.application.buyer.phone);
   if (!phone) return json({ error: 'Số điện thoại của Bên mua bảo hiểm chưa đúng', field: 'buyer.phone' }, 400);
-  if (!(await checkRateLimit(request, 'ins-otp-p:' + phone, 5, 900))) {
-    return bad('Số điện thoại này đã nhận quá nhiều mã, vui lòng đợi 15 phút', 429);
+  // Email nhận mã: email Bên mua khai trong Bản yêu cầu, không có thì email tài khoản đang đăng nhập.
+  const email = channel === 'email' ? [ready.application.buyer.email, user.email].map((x) => String(x || '').trim().toLowerCase()).find(isEmail) || '' : '';
+  if (channel === 'email' && !email) {
+    return json({ error: 'Nhập email của Bên mua bảo hiểm để nhận mã OTP', field: 'buyer.email' }, 400);
+  }
+  const sentTo = channel === 'email' ? email : phone;
+  if (!(await checkRateLimit(request, 'ins-otp-p:' + sentTo, 5, 900))) {
+    return bad((channel === 'email' ? 'Email' : 'Số điện thoại') + ' này đã nhận quá nhiều mã, vui lòng đợi 15 phút', 429);
   }
   const otpId = crypto.randomUUID();
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
   await env.DB.prepare(
-    'INSERT INTO insurance_otps (id, user_id, phone, code_hash, payload_hash, attempts, created_at, expires_at) VALUES (?,?,?,?,?,0,?,?)',
-  ).bind(otpId, user.id, phone, otpHash(env, otpId, code), ready.payloadHash, ready.now, ready.now + OTP_TTL_SECONDS).run();
-  const sent = await sendOtpSms(env, phone, code, otpId, { config: smsConfig });
+    'INSERT INTO insurance_otps (id, user_id, phone, code_hash, payload_hash, attempts, created_at, expires_at, channel, sent_to) VALUES (?,?,?,?,?,0,?,?,?,?)',
+  ).bind(otpId, user.id, phone, otpHash(env, otpId, code), ready.payloadHash, ready.now, ready.now + OTP_TTL_SECONDS, channel, sentTo).run();
+  const sent = channel === 'email'
+    ? await sendOtpEmail(env, email, code, { config: mailConfig, minutes: Math.round(OTP_TTL_SECONDS / 60) })
+    : await sendOtpSms(env, phone, code, otpId, { config: smsConfig });
   if (!sent.ok) {
     await env.DB.prepare('DELETE FROM insurance_otps WHERE id = ?').bind(otpId).run();
-    await reportSmsError(request, env, sent);
-    return json({ error: 'Không gửi được tin nhắn mã OTP lúc này, vui lòng thử lại sau ít phút', code: sent.error }, 502);
+    if (channel === 'email') await reportMailError(request, env, sent); else await reportSmsError(request, env, sent);
+    return json({ error: channel === 'email' ? 'Không gửi được email mã OTP lúc này, vui lòng thử lại sau ít phút' : 'Không gửi được tin nhắn mã OTP lúc này, vui lòng thử lại sau ít phút', code: sent.error }, 502);
   }
-  const out = { otpId, phone: maskPhone(phone), expiresIn: OTP_TTL_SECONDS };
+  const out = { otpId, channel, to: channel === 'email' ? maskEmail(email) : maskPhone(phone), phone: maskPhone(phone), expiresIn: OTP_TTL_SECONDS };
   if (mode === 'dev') out.devCode = code; // chỉ khi chạy thử ở máy (OTP_DEV_MODE=1)
   // Chế độ thử của eSMS (sandbox) không gửi tin thật → hiện mã cho NHÂN VIÊN để chạy thử trọn luồng.
   // Khách thường không thấy mã (lỡ để quên sandbox cũng không ai đăng ký được mà không qua điện thoại).
@@ -462,7 +489,9 @@ async function confirmApply(request, env) {
   const dropProof = () => (env.PRIVATE_STORAGE.remove ? env.PRIVATE_STORAGE.remove(proofKey).catch(() => {}) : null);
   const buyer = application.buyer;
   const insured = application.insured;
-  const stored = { ...application, serial, serialRead, otpPhone: otp.phone, confirmedAt: now };
+  const otpByEmail = otp.channel === 'email';
+  const stored = { ...application, serial, serialRead, otpPhone: otp.phone, otpChannel: otpByEmail ? 'email' : 'sms', confirmedAt: now };
+  if (otpByEmail) stored.otpEmail = otp.sent_to || '';
   try {
     await env.DB.batch([
       env.DB.prepare(
@@ -480,7 +509,7 @@ async function confirmApply(request, env) {
         premiumFee, Number(program.benefit_amount || 0), newToken(), now, now, now + durationDays * 86400,
         user.id, application.insuredSameAsBuyer ? 'self' : 'relative', await cccdHash(insured.idNumber),
         now, application.version, clientIp(request), cleanText(request.headers.get('user-agent'), 300),
-        proofKey, proof.sha256, serial, JSON.stringify(stored), now,
+        proofKey, proof.sha256, serial, JSON.stringify(stored), otpByEmail ? null : now,
       ),
       env.DB.prepare(
         `SELECT 1 / (CASE WHEN (SELECT COUNT(*) FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled') <= ?
@@ -613,6 +642,7 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
   if (segments[1] === 'scan' && segments[2] === 'id' && request.method === 'POST') return scanId(request, env);
   if (segments[1] === 'scan' && segments[2] === 'serial' && request.method === 'POST') return scanSerial(request, env);
+  if (segments[1] === 'apply' && segments[2] === 'channel' && request.method === 'GET') return applyChannel(env);
   if (segments[1] === 'apply' && segments[2] === 'otp' && request.method === 'POST') return requestOtp(request, env);
   if (segments[1] === 'apply' && segments[2] === 'confirm' && request.method === 'POST') return confirmApply(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {

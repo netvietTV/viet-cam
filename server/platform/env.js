@@ -96,6 +96,11 @@ export function getEnv(source = process.env) {
     ANTHROPIC_API_KEY: source.ANTHROPIC_API_KEY || '',
     ANTHROPIC_OCR_MODEL: source.ANTHROPIC_OCR_MODEL || '',
     ESMS_API_KEY: source.ESMS_API_KEY || '',
+    // Mã OTP qua email: Gmail + mật khẩu ứng dụng (dự phòng khi chưa lưu trong admin). SMTP_HOST/PORT: máy chủ khác Gmail.
+    GMAIL_USER: source.GMAIL_USER || '',
+    GMAIL_APP_PASSWORD: source.GMAIL_APP_PASSWORD || '',
+    SMTP_HOST: source.SMTP_HOST || '',
+    SMTP_PORT: source.SMTP_PORT || '',
     ESMS_SECRET_KEY: source.ESMS_SECRET_KEY || '',
     ESMS_BRANDNAME: source.ESMS_BRANDNAME || '',
     ESMS_OTP_TEMPLATE: source.ESMS_OTP_TEMPLATE || '',

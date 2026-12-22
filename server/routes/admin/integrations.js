@@ -9,6 +9,9 @@
 //   POST /api/admin/integrations/sms/check    kiểm tra khoá eSMS: số dư + brandname ({ sms?: <chưa lưu> })
 //   POST /api/admin/integrations/sms/test     gửi một tin OTP thử { phone, sms? } — tính phí như tin thật (trừ sandbox)
 //   POST /api/admin/integrations/sms/status   tin thử đã đến máy chưa { smsId, sms? }
+//   PUT  … { mail: { user, newAppPassword?, clearPassword?, fromName } }   lưu Gmail gửi mã OTP qua email
+//   PUT  … { otp: { channel: 'sms' | 'email' } }                          kênh gửi mã OTP đăng ký bảo hiểm
+//   POST /api/admin/integrations/mail/test    gửi một email mã OTP thử { to, mail? }
 // Quyền: phân hệ 'tich-hop' (xem: GET; sửa: PUT/POST). Router ghi nhật ký; audit.js che các ô *ApiKey*.
 import { json, bad } from '../../lib/http.js';
 import { randomInt } from 'node:crypto';
@@ -17,6 +20,9 @@ import {
   resolveSms, sendOtpSms, smsMode,
 } from '../../lib/sms.js';
 import { nowSeconds } from '../../lib/admin.js';
+import {
+  DEFAULT_FROM_NAME, OTP_CHANNELS, clearMailCache, isEmail, loadMailSettings, mailReady, otpChannel, resolveMail, sendOtpEmail,
+} from '../../lib/mail.js';
 import { maskSecret, openSecret, sealSecret } from '../../lib/secret-box.js';
 import {
   AI_PROVIDERS, DEFAULT_MODELS, NEXRALL_BASE_URL, cleanBaseUrl, cleanModel, clearAiCache, loadAiSettings,
@@ -47,7 +53,62 @@ async function view(env) {
       updatedBy: saved.updatedBy || '',
     },
     sms: await smsView(env),
+    mail: await mailView(env),
+    otp: { channel: await otpChannel(env) },
   };
+}
+
+// ---------------------------------------------------------------- Gmail (mã OTP qua email)
+
+async function mailView(env) {
+  const saved = (await loadMailSettings(env)) || {};
+  const plain = saved.appPassword ? openSecret(env, saved.appPassword) : '';
+  const active = await resolveMail(env);
+  return {
+    user: saved.user || '',
+    appPassword: { set: Boolean(plain), masked: plain ? '…' + plain.replace(/\s+/g, '').slice(-4) : '', broken: Boolean(saved.appPassword && !plain) },
+    fromName: saved.fromName || '',
+    env: Boolean(env.GMAIL_USER),
+    defaults: { fromName: DEFAULT_FROM_NAME },
+    active: { ready: mailReady(active), user: active.user, source: active.source },
+    updatedAt: saved.updatedAt || 0,
+    updatedBy: saved.updatedBy || '',
+  };
+}
+
+function mergeMail(env, saved, input) {
+  const mail = input && typeof input === 'object' ? input : {};
+  const old = saved || {};
+  const user = String(mail.user || '').trim().toLowerCase();
+  if (user && !isEmail(user)) return { error: 'Địa chỉ Gmail không hợp lệ' };
+  const typed = String(mail.newAppPassword || '').replace(/\s+/g, '');
+  if (typed && !/^[A-Za-z0-9]{12,32}$/.test(typed)) return { error: 'Mật khẩu ứng dụng gồm 16 chữ cái (Google hiển thị dạng "abcd efgh ijkl mnop")' };
+  const fromName = String(mail.fromName || '').trim().slice(0, 60);
+  const value = { user, fromName };
+  if (!mail.clearPassword) {
+    if (typed) { value.appPassword = sealSecret(env, typed); value.plainAppPassword = typed; } else if (old.appPassword) value.appPassword = old.appPassword;
+  }
+  if (value.appPassword && !user) return { error: 'Nhập địa chỉ Gmail' };
+  return { value };
+}
+
+async function mailTest(request, env) {
+  const body = await readBody(request);
+  if (!body) return bad('Dữ liệu không hợp lệ');
+  const to = String(body.to || '').trim();
+  if (!isEmail(to)) return bad('Email nhận thư chưa đúng', 422);
+  let config;
+  if (body.mail) {
+    const merged = mergeMail(env, await loadMailSettings(env), body.mail);
+    if (merged.error) return bad(merged.error, 422);
+    config = await resolveMail(env, merged.value);
+  } else {
+    config = await resolveMail(env);
+  }
+  if (!mailReady(config)) return bad('Nhập địa chỉ Gmail và mật khẩu ứng dụng', 422);
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  const sent = await sendOtpEmail(env, to, code, { config });
+  return json({ ok: sent.ok, code, error: sent.ok ? '' : sent.message || sent.error }, 200, NO_STORE);
 }
 
 // ---------------------------------------------------------------- eSMS
@@ -211,7 +272,7 @@ async function putSetting(env, key, value, who) {
 /** PUT: lưu phần AI và / hoặc phần eSMS (mỗi phần một khoá app_settings). */
 async function save(request, env, guard) {
   const body = await readBody(request);
-  if (!body || (!body.ai && !body.sms)) return bad('Dữ liệu không hợp lệ');
+  if (!body || (!body.ai && !body.sms && !body.mail && !body.otp)) return bad('Dữ liệu không hợp lệ');
   const who = (guard && guard.user && guard.user.email) || 'owner';
   let ai = null;
   let sms = null;
@@ -231,7 +292,24 @@ async function save(request, env, guard) {
       }
     }
   }
+  let mail = null;
+  if (body.mail) {
+    mail = mergeMail(env, await loadMailSettings(env), body.mail);
+    if (mail.error) return bad(mail.error, 422);
+  }
+  let otp = null;
+  if (body.otp) {
+    const channel = String(body.otp.channel || '');
+    if (!OTP_CHANNELS.includes(channel)) return bad('Kênh gửi mã không hợp lệ', 422);
+    if (channel === 'email') {
+      const cfg = mail ? await resolveMail(env, mail.value) : await resolveMail(env);
+      if (!mailReady(cfg)) return bad('Cài đặt Gmail gửi mã (địa chỉ + mật khẩu ứng dụng) trước khi chọn kênh Email', 422);
+    }
+    otp = { channel };
+  }
   if (ai) { await putSetting(env, 'ai', storable(ai.value), who); clearAiCache(); }
+  if (mail) { const { plainAppPassword, ...rest } = mail.value; await putSetting(env, 'mail', rest, who); clearMailCache(); }
+  if (otp) { await putSetting(env, 'otp', otp, who); clearMailCache(); }
   if (sms) { await putSetting(env, 'sms', storableSms(sms.value), who); clearSmsCache(); }
   return json({ ok: true, ...(await view(env)) }, 200, NO_STORE);
 }
@@ -353,5 +431,6 @@ export async function handle(request, env, segments, url, guard) {
     if (segments[2] === 'test') return smsTest(request, env);
     if (segments[2] === 'status') return smsStatus(request, env);
   }
+  if (segments[1] === 'mail' && segments[2] === 'test' && segments.length === 3 && request.method === 'POST') return mailTest(request, env);
   return null;
 }

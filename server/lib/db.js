@@ -1210,6 +1210,13 @@ const EXTRA_MIGRATIONS = [
     //  khoá mã hoá). Quản trị: sửa; Ban quản lý: chỉ xem (khoá luôn hiển thị dạng che).
     sql: `${newModuleSeedSql('tich-hop')}`,
   },
+  {
+    id: 78,
+    // v78 — Mã OTP đăng ký bảo hiểm gửi được qua EMAIL (Gmail) khi chưa có brandname SMS: lưu kênh + nơi nhận mã.
+    sql: `ALTER TABLE insurance_otps ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'sms';
+      ALTER TABLE insurance_otps ADD COLUMN IF NOT EXISTS sent_to TEXT;
+      CREATE INDEX IF NOT EXISTS idx_insurance_otps_sent_to ON insurance_otps (sent_to, created_at DESC);`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

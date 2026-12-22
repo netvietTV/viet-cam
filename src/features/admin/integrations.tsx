@@ -5,10 +5,12 @@
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { checkAiModels, checkSms, fetchAiSettings, saveAiSettings, saveSmsSettings, smsDeliveryStatus, testAiRead, testSms } from '../../services/admin.ts';
+import {
+  checkAiModels, checkSms, fetchAiSettings, saveAiSettings, saveMailSettings, saveOtpChannel, saveSmsSettings, smsDeliveryStatus, testAiRead, testMail, testSms,
+} from '../../services/admin.ts';
 import type {
-  AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse, IntegrationsView, SmsCheckResponse,
-  SmsSettingsInput, SmsSettingsView,
+  AiModelRow, AiModelsResponse, AiProvider, AiSettingsInput, AiSettingsView, AiTestResponse, IntegrationsView, MailSettingsView, OtpChannel,
+  SmsCheckResponse, SmsSettingsInput, SmsSettingsView,
 } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
@@ -607,6 +609,133 @@ function SmsPanel({ sms, onSaved }: { sms: SmsSettingsView; onSaved: (v: Integra
   );
 }
 
+// ---------------------------------------------------------------- Kênh gửi mã OTP + Gmail
+
+function OtpChannelPanel({ view, onSaved }: { view: IntegrationsView; onSaved: (v: IntegrationsView) => void }) {
+  const editable = canWrite('tich-hop');
+  const [channel, setChannel] = React.useState<OtpChannel>(view.otp.channel);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState('');
+  React.useEffect(() => { setChannel(view.otp.channel); }, [view.otp.channel]);
+  const save = async () => {
+    setSaving(true); setError('');
+    try { const r = await saveOtpChannel(channel); toast('Đã đổi kênh gửi mã OTP', 'ok'); onSaved(r); } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const options: { key: OtpChannel; label: string; desc: string }[] = [
+    { key: 'sms', label: 'Tin nhắn SMS (eSMS)', desc: 'Gửi mã tới số điện thoại Bên mua bảo hiểm. Cần brandname đã được duyệt.' },
+    { key: 'email', label: 'Email (Gmail)', desc: 'Gửi mã tới email Bên mua khai trong Bản yêu cầu (không có thì email tài khoản). Dùng tạm khi chưa có brandname.' },
+  ];
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head"><h2>Kênh gửi mã OTP đăng ký bảo hiểm</h2></div>
+      <div style={{ padding: '12px 16px' }}>
+        <div className="grid-2" style={{ marginBottom: 12 }}>
+          {options.map((o) => (
+            <label key={o.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid var(--line, #e7e5e4)', borderRadius: 10, cursor: editable ? 'pointer' : 'default' }}>
+              <input type="radio" name="otp-channel" id={'otp-channel-' + o.key} disabled={!editable} checked={channel === o.key} onChange={() => setChannel(o.key)} style={{ marginTop: 3 }} />
+              <span style={{ display: 'block' }}><b>{o.label}</b>{view.otp.channel === o.key ? <span className="chip chip-green" style={{ marginLeft: 6, display: 'inline-flex', verticalAlign: 'middle' }}>Đang dùng</span> : null}<span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{o.desc}</span></span>
+            </label>
+          ))}
+        </div>
+        {error ? <div className="form-error" id="otp-channel-error" style={{ marginBottom: 8 }}>{error}</div> : null}
+        {editable ? (
+          <button className="btn btn-sm" type="button" id="otp-channel-save" disabled={saving || channel === view.otp.channel} onClick={save}>
+            {saving ? 'Đang lưu…' : 'Lưu kênh gửi mã'}
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function MailPanel({ mail, onSaved }: { mail: MailSettingsView; onSaved: (v: IntegrationsView) => void }) {
+  const editable = canWrite('tich-hop');
+  const init = () => ({ user: mail.user, password: '', clearPassword: false, fromName: mail.fromName });
+  const [form, setForm] = React.useState(init);
+  React.useEffect(() => { setForm(init()); }, [mail.updatedAt]);
+  const set = (patch: Partial<ReturnType<typeof init>>) => setForm((f) => ({ ...f, ...patch }));
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [to, setTo] = React.useState('');
+  const [sending, setSending] = React.useState(false);
+  const [sent, setSent] = React.useState<{ ok: boolean; code: string; error: string } | null>(null);
+  const input = () => ({ user: form.user.trim(), newAppPassword: form.password.trim() || undefined, clearPassword: form.clearPassword, fromName: form.fromName.trim() });
+  const save = async () => {
+    setSaving(true); setError('');
+    try { const r = await saveMailSettings(input()); toast('Đã lưu cài đặt Gmail', 'ok'); onSaved(r); } catch (e) { setError(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const sendTest = async () => {
+    setSending(true); setSent(null);
+    try { setSent(await testMail(to.trim(), input())); } catch (e) { setSent({ ok: false, code: '', error: errorMessage(e) }); } finally { setSending(false); }
+  };
+  return (
+    <section className="adm-panel">
+      <div className="adm-panel-head"><h2>Email (Gmail) — gửi mã OTP</h2></div>
+      <div style={{ padding: '12px 16px' }}>
+        <div style={{ marginBottom: 12 }}>
+          <span className={'chip ' + (mail.active.ready ? 'chip-green' : 'chip-grey')} id="mail-status">
+            {mail.active.ready ? 'Sẵn sàng · ' + mail.active.user : 'Chưa cài đặt'}
+          </span>
+          {mail.active.source === 'env' ? <span className="tiny muted" style={{ marginLeft: 8 }}>(dùng biến môi trường máy chủ)</span> : null}
+        </div>
+        <div className="tiny muted" style={{ marginBottom: 12, lineHeight: 1.55 }}>
+          Cách lấy mật khẩu ứng dụng: đăng nhập Gmail của Việt Cam → <b>myaccount.google.com</b> → Bảo mật → bật <b>Xác minh 2 bước</b> →
+          tìm <b>“Mật khẩu ứng dụng”</b> (App passwords) → đặt tên “Viet Cam OTP” → Tạo → dán 16 chữ cái vào ô bên dưới.
+          Gmail thường gửi được khoảng 500 thư/ngày.
+        </div>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="mail-user">Địa chỉ Gmail gửi đi</label>
+            <input className="input" id="mail-user" type="email" autoComplete="off" disabled={!editable} value={form.user}
+              placeholder="vd. vietcam.cskh@gmail.com" onChange={(e: any) => set({ user: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="mail-password">Mật khẩu ứng dụng</label>
+            <input className="input" id="mail-password" type="text" name="mail-password-nx" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
+              style={{ WebkitTextSecurity: 'disc' } as any} spellCheck={false} disabled={!editable || form.clearPassword} value={form.password}
+              placeholder={mail.appPassword.set ? 'Đã lưu ' + mail.appPassword.masked + ' — để trống nếu giữ nguyên' : '16 chữ cái, vd. abcd efgh ijkl mnop'}
+              onChange={(e: any) => set({ password: e.target.value })} />
+            {mail.appPassword.broken ? <div className="form-error" style={{ marginTop: 4 }}>Mật khẩu đã lưu không giải mã được — nhập lại.</div> : null}
+            {mail.appPassword.set && editable ? (
+              <label className="tiny" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                <input type="checkbox" checked={form.clearPassword} onChange={(e: any) => set({ clearPassword: e.target.checked })} /> Xoá mật khẩu đã lưu
+              </label>
+            ) : null}
+          </div>
+        </div>
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor="mail-from">Tên người gửi</label>
+          <input className="input" id="mail-from" disabled={!editable} value={form.fromName} placeholder={mail.defaults.fromName}
+            onChange={(e: any) => set({ fromName: e.target.value })} />
+        </div>
+        {error ? <div className="form-error" id="mail-error" style={{ marginBottom: 8 }}>{error}</div> : null}
+        {editable ? (
+          <button className="btn btn-sm" type="button" id="mail-save" disabled={saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu cài đặt Gmail'}</button>
+        ) : null}
+        {mail.updatedAt ? <span className="tiny muted" style={{ marginLeft: 10 }}>Cập nhật {formatDate(mail.updatedAt, true)}{mail.updatedBy ? ' · ' + mail.updatedBy : ''}</span> : null}
+
+        {editable ? (
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line, #e7e5e4)' }}>
+            <h3 style={{ fontSize: 15, marginBottom: 6 }}>Gửi email thử</h3>
+            <p className="tiny muted" style={{ marginBottom: 8 }}>Dùng cấu hình đang nhập ở trên (chưa cần lưu). Nếu không thấy thư, xem cả mục Spam / Quảng cáo.</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input className="input" id="mail-test-to" type="email" style={{ maxWidth: 260 }} placeholder="Email nhận thư" value={to} onChange={(e: any) => setTo(e.target.value)} />
+              <button className="btn btn-ghost btn-sm" type="button" id="mail-test" disabled={sending || !to.trim()} onClick={sendTest}>
+                <Icon name="send" size={15} /> {sending ? 'Đang gửi…' : 'Gửi email thử'}
+              </button>
+            </div>
+            {sent ? (
+              sent.ok
+                ? <div className="tiny" id="mail-test-result" style={{ marginTop: 8, color: 'var(--green-700, #027a48)', fontWeight: 600 }}>✓ Gmail đã nhận thư để gửi (mã thử {sent.code}). Kiểm tra hộp thư {to.trim()}.</div>
+                : <div className="form-error" id="mail-test-result" style={{ marginTop: 8 }}>{sent.error}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function IntegrationsModule() {
   const { data, error, loading, reload } = useLoad<IntegrationsView>(() => fetchAiSettings(), []);
   const [view, setView] = React.useState<IntegrationsView | null>(null);
@@ -624,7 +753,9 @@ export function IntegrationsModule() {
         <>
           <StatusPanel ai={view.ai} />
           <SettingsForm ai={view.ai} onSaved={(ai) => setView((v) => (v ? { ...v, ai } : v))} />
+          {view.otp ? <OtpChannelPanel view={view} onSaved={setView} /> : null}
           {view.sms ? <SmsPanel sms={view.sms} onSaved={setView} /> : null}
+          {view.mail ? <MailPanel mail={view.mail} onSaved={setView} /> : null}
         </>
       ) : null}
     </div>

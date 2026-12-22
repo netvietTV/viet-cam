@@ -197,7 +197,9 @@ function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
           <Info label="Số seri" value={app.serial} />
           {edited ? <span className="chip chip-amber">{'Khách đã sửa seri — ảnh đọc ra: ' + app.serialRead}</span> : null}
           {!app.serialRead ? <span className="chip chip-grey">Khách tự nhập seri (hệ thống không đọc được ảnh)</span> : null}
-          <Info label="Xác nhận OTP" value={policy.phoneVerifiedAt ? formatDate(policy.phoneVerifiedAt, true) + ' · SĐT ' + (app.otpPhone || '') : ''} />
+          <Info label="Xác nhận OTP" value={app.otpChannel === 'email' && app.confirmedAt
+            ? formatDate(app.confirmedAt, true) + ' · qua email ' + (app.otpEmail || '')
+            : policy.phoneVerifiedAt ? formatDate(policy.phoneVerifiedAt, true) + ' · SĐT ' + (app.otpPhone || '') : ''} />
           <button className="btn btn-outline btn-sm" type="button" id="adm-insreg-app-word" disabled={busy} onClick={download}>
             <Icon name="file-down" size={14} /> {busy ? 'Đang tạo…' : 'Tải Bản yêu cầu bảo hiểm (Word)'}
           </button>

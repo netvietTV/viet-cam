@@ -504,7 +504,10 @@ export const scanIdImage = (image: string) => post<{ fields: ScannedIdFields }>(
 /** Ảnh số seri trên bao bì → seri + đã được dùng chưa. */
 export const scanSerialImage = (image: string) => post<{ serial: string; used: boolean }>('/insurance/scan/serial', { image });
 
-export interface ApplyOtpResponse { otpId: string; phone: string; expiresIn: number; devCode?: string }
+export interface ApplyOtpResponse { otpId: string; channel?: 'sms' | 'email'; to?: string; phone: string; expiresIn: number; devCode?: string }
+
+/** Mã OTP đăng ký bảo hiểm gửi qua SMS hay email (admin chọn). */
+export const fetchApplyChannel = (): Promise<{ channel: 'sms' | 'email' }> => get<{ channel: 'sms' | 'email' }>('/insurance/apply/channel');
 
 /** Gửi mã OTP về số điện thoại Bên mua bảo hiểm (sau khi khách xem trước và đồng ý). */
 export const requestApplyOtp = (body: { application: unknown; serialPhoto: string }) =>
@@ -721,7 +724,28 @@ export interface SmsSettingsInput {
   sandbox: boolean;
 }
 
-export interface IntegrationsView { ai: AiSettingsView; sms: SmsSettingsView }
+export interface MailSettingsView {
+  user: string;
+  appPassword: { set: boolean; masked: string; broken: boolean };
+  fromName: string;
+  env: boolean;
+  defaults: { fromName: string };
+  active: { ready: boolean; user: string; source: string };
+  updatedAt: number;
+  updatedBy: string;
+}
+export interface MailSettingsInput { user: string; newAppPassword?: string; clearPassword?: boolean; fromName: string }
+export type OtpChannel = 'sms' | 'email';
+export interface IntegrationsView { ai: AiSettingsView; sms: SmsSettingsView; mail: MailSettingsView; otp: { channel: OtpChannel } }
+
+export const saveMailSettings = (mail: MailSettingsInput, otp?: { channel: OtpChannel }): Promise<{ ok: boolean } & IntegrationsView> =>
+  put<{ ok: boolean } & IntegrationsView>('/admin/integrations', otp ? { mail, otp } : { mail });
+
+export const saveOtpChannel = (channel: OtpChannel): Promise<{ ok: boolean } & IntegrationsView> =>
+  put<{ ok: boolean } & IntegrationsView>('/admin/integrations', { otp: { channel } });
+
+export const testMail = (to: string, mail?: MailSettingsInput): Promise<{ ok: boolean; code: string; error: string }> =>
+  post<{ ok: boolean; code: string; error: string }>('/admin/integrations/mail/test', mail ? { to, mail } : { to });
 
 export const fetchAiSettings = (): Promise<IntegrationsView> => get<IntegrationsView>('/admin/integrations');
 

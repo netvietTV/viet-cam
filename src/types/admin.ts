@@ -581,6 +581,8 @@ export interface StoredApplication {
   serial: string;
   serialRead: string;
   otpPhone: string;
+  otpChannel?: 'sms' | 'email';
+  otpEmail?: string;
   confirmedAt: number;
 }
 
