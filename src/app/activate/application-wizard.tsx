@@ -1,0 +1,631 @@
+// Đăng ký bảo hiểm Bảo Minh khi mua gạo tại cửa hàng / đại lý (quét QR trên bao bì → /kich-hoat).
+// Theo mẫu "Bản yêu cầu bảo hiểm" (IE_1) của Bảo Minh, 5 bước:
+//   1. Ảnh CCCD / VNeID → tự điền (đọc mã QR ngay trên máy; không được thì nhờ AI đọc chữ ở server).
+//   2. Kiểm tra & điền form: Bên mua bảo hiểm, Người được bảo hiểm, Người thụ hưởng, đồng ý điều khoản.
+//   3. Chụp ảnh số seri trên bao bì → hệ thống đọc seri, khách kiểm tra; seri đã dùng thì không cho đăng ký.
+//   4. Xem trước Bản yêu cầu (điền vào đúng mẫu .docx). Sai thì quay lại sửa — dữ liệu được giữ nguyên.
+//   5. Nhập mã OTP gửi về số điện thoại Bên mua bảo hiểm → suất có hiệu lực ngay.
+// Server kiểm tra lại toàn bộ (server/routes/insurance.js → requestOtp / confirmApply).
+
+import { DatePicker, todayIso } from '../../components/date-picker.tsx';
+import { DocxViewer } from '../../components/docx-viewer.tsx';
+import { Icon } from '../../components/icon.tsx';
+import { genderFromCccd } from '../../components/insured-form.tsx';
+import { toast } from '../../features/toast/store.ts';
+import {
+  applicationPayload, checkApplicationInfo, emptyApplication, fillApplicationDocx, normalizeSerial, programBenefitAmounts,
+  RELATION_OPTIONS,
+} from '../../lib/bao-minh-application.ts';
+import type { ApplicationErrors, ApplicationInput, BuyerInput, InsuredPersonInput } from '../../lib/bao-minh-application.ts';
+import { readCccdQr } from '../../lib/cccd-qr.ts';
+import type { IdCardFields } from '../../lib/cccd-qr.ts';
+import { saveBlob } from '../../lib/docx-fill.ts';
+import { compressImage } from '../../lib/image-compress.ts';
+import { errorMessage } from '../../lib/api.ts';
+import { confirmApply, requestApplyOtp, scanIdImage, scanSerialImage } from '../../services/admin.ts';
+import type { MyPolicy, PublicProgram } from '../../types/admin.ts';
+
+type Step = 'id' | 'info' | 'serial' | 'preview' | 'otp' | 'done';
+
+const STEPS: { key: Step; label: string }[] = [
+  { key: 'id', label: 'Ảnh CCCD' },
+  { key: 'info', label: 'Thông tin' },
+  { key: 'serial', label: 'Số seri' },
+  { key: 'preview', label: 'Xem trước' },
+  { key: 'otp', label: 'Xác nhận OTP' },
+];
+
+const COMMITMENTS = [
+  'Tôi cam đoan tất cả Người được bảo hiểm tham gia không bị thương tật vĩnh viễn từ 50% trở lên; không bị bệnh tâm thần, phong; không có tiền sử hoặc không đang bị bệnh ung thư; không đang trong thời gian điều trị thương tật, bệnh tật.',
+  'Những kê khai trong Bản yêu cầu bảo hiểm là đầy đủ và trung thực. Bảo Minh chỉ chịu trách nhiệm phù hợp với điều khoản, điều kiện của Quy tắc bảo hiểm Sức khỏe toàn diện và Giấy chứng nhận bảo hiểm.',
+  'Tôi đã được giải thích rõ quyền lợi sản phẩm bảo hiểm và tham gia trên cơ sở tự nguyện. Bên mua bảo hiểm cam đoan đã được Người được bảo hiểm cung cấp đầy đủ thông tin và ủy quyền kê khai.',
+  'Tôi đồng ý cho bác sĩ, cơ sở y tế đã điều trị, tư vấn sức khỏe cho tôi cung cấp thông tin cho Bảo Minh nhằm đánh giá rủi ro và giải quyết quyền lợi bảo hiểm.',
+  'Điều khoản bảo vệ dữ liệu cá nhân: tôi đã biết Chính sách Bảo vệ dữ liệu cá nhân của Bảo Minh (công bố tại baominh.com.vn) và đồng ý để Việt Cam chuyển thông tin này cho Bảo Minh, Bảo Minh xử lý dữ liệu cá nhân theo chính sách đó.',
+];
+
+const fieldOrder = [
+  'buyer.name', 'buyer.dob', 'buyer.idNumber', 'buyer.gender', 'buyer.taxCode', 'buyer.phone', 'buyer.email', 'buyer.address',
+  'insured.name', 'insured.dob', 'insured.idNumber', 'insured.gender', 'insured.relation', 'insured.phone', 'insured.email',
+  'beneficiary.name', 'beneficiary.idNumber', 'beneficiary.relation', 'consent',
+];
+
+const fieldId = (key: string) => 'ap-' + key.replace('.', '-');
+
+function scrollTo(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  try { (el as HTMLElement).focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+}
+
+/** Ảnh CCCD / VNeID → thông tin: thử QR trên máy trước, không được thì gửi ảnh (đã nén) cho server đọc. */
+async function readIdImage(file: File, onStage: (text: string) => void): Promise<IdCardFields> {
+  onStage('Đang tìm mã QR trên ảnh…');
+  const fromQr = await readCccdQr(file).catch(() => null);
+  if (fromQr) return fromQr;
+  onStage('Đang đọc chữ trên ảnh…');
+  const image = await compressImage(file, 1600, 0.85);
+  const result = await scanIdImage(image);
+  return result.fields;
+}
+
+function applyIdFields<T extends BuyerInput | InsuredPersonInput>(person: T, f: IdCardFields): T {
+  const next = { ...person };
+  if (f.name) next.name = f.name;
+  if (f.dob) next.dob = f.dob;
+  if (f.idNumber) next.idNumber = f.idNumber;
+  if (f.gender) next.gender = f.gender;
+  if ('address' in next && f.address) (next as BuyerInput).address = f.address;
+  return next;
+}
+
+function Steps({ step }: { step: Step }) {
+  const at = STEPS.findIndex((s) => s.key === step);
+  return (
+    <ol className="ap-steps" aria-label="Các bước đăng ký">
+      {STEPS.map((s, i) => (
+        <li key={s.key} className={i < at || step === 'done' ? 'done' : i === at ? 'on' : ''}>
+          <span className="ap-step-no">{i < at || step === 'done' ? <Icon name="check" size={13} /> : i + 1}</span>
+          <span className="ap-step-label">{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Nút chọn ảnh: "Chụp ảnh" (mở camera trên điện thoại) + "Chọn ảnh có sẵn" (thư viện / ảnh chụp màn hình VNeID). */
+function PhotoButtons({ id, onFile, busy, primary }: { id: string; onFile: (file: File) => void; busy?: boolean; primary?: string }) {
+  const pick = (event: any) => {
+    const file: File | undefined = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (file) onFile(file);
+  };
+  return (
+    <div className="ap-photo-btns">
+      <label className={'btn' + (busy ? ' disabled' : '')} id={id + '-camera'}>
+        <Icon name="camera" size={16} /> {primary || 'Chụp ảnh'}
+        <input type="file" accept="image/*" capture="environment" onChange={pick} hidden disabled={busy} />
+      </label>
+      <label className={'btn btn-outline' + (busy ? ' disabled' : '')} id={id + '-file'}>
+        <Icon name="image" size={16} /> Chọn ảnh có sẵn
+        <input type="file" accept="image/*" onChange={pick} hidden disabled={busy} />
+      </label>
+    </div>
+  );
+}
+
+interface PersonProps<T> {
+  prefix: 'buyer' | 'insured';
+  value: T;
+  errors: ApplicationErrors;
+  onChange: (next: T) => void;
+}
+
+function PersonFields<T extends BuyerInput | InsuredPersonInput>({ prefix, value, errors, onChange }: PersonProps<T>) {
+  const set = (key: string, v: string) => {
+    const next = { ...value, [key]: v } as T;
+    if (key === 'idNumber' && !value.gender) {
+      const g = genderFromCccd(v);
+      if (g) (next as any).gender = g;
+    }
+    onChange(next);
+  };
+  const k = (name: string) => prefix + '.' + name;
+  const err = (name: string) => (errors[k(name)] ? <small className="ck-err">{errors[k(name)]}</small> : null);
+  const cls = (name: string, base = 'input') => base + (errors[k(name)] ? ' ck-invalid' : '');
+  const isBuyer = prefix === 'buyer';
+  const v = value as any;
+  const [otherRelation, setOtherRelation] = React.useState(() => !isBuyer && !!v.relation && !RELATION_OPTIONS.includes(v.relation));
+  return (
+    <div className="grid-2">
+      <div className="field">
+        <label htmlFor={fieldId(k('name'))}>Họ và tên *</label>
+        <input className={cls('name')} id={fieldId(k('name'))} value={v.name} onChange={(e: any) => set('name', e.target.value)} placeholder="Như trên CCCD" autoComplete={isBuyer ? 'name' : 'off'} />
+        {err('name')}
+      </div>
+      <div className="field">
+        <label htmlFor={fieldId(k('dob'))}>Ngày sinh *</label>
+        <DatePicker id={fieldId(k('dob'))} value={v.dob} max={todayIso()} invalid={!!errors[k('dob')]} onChange={(d: string) => set('dob', d)} />
+        {err('dob')}
+      </div>
+      <div className="field">
+        <label htmlFor={fieldId(k('idNumber'))}>Số CCCD / Hộ chiếu *</label>
+        <input className={cls('idNumber')} id={fieldId(k('idNumber'))} inputMode="text" maxLength={16} autoComplete="off" value={v.idNumber} onChange={(e: any) => set('idNumber', e.target.value)} placeholder="12 số CCCD" />
+        {err('idNumber')}
+      </div>
+      <div className="field">
+        <label htmlFor={fieldId(k('gender'))}>Giới tính *</label>
+        <select className={cls('gender', 'select')} id={fieldId(k('gender'))} value={v.gender} onChange={(e: any) => set('gender', e.target.value)}>
+          <option value="">— Chọn —</option>
+          <option value="Nam">Nam</option>
+          <option value="Nữ">Nữ</option>
+        </select>
+        {err('gender')}
+      </div>
+      {isBuyer ? (
+        <div className="field">
+          <label htmlFor={fieldId(k('taxCode'))}>Mã số thuế</label>
+          <input className={cls('taxCode')} id={fieldId(k('taxCode'))} inputMode="numeric" maxLength={14} value={v.taxCode} onChange={(e: any) => set('taxCode', e.target.value)} placeholder="Không bắt buộc" />
+          {err('taxCode')}
+        </div>
+      ) : (
+        <div className="field">
+          <label htmlFor={fieldId(k('relation'))}>Mối quan hệ với Bên mua bảo hiểm *</label>
+          <select className={cls('relation', 'select')} id={fieldId(k('relation'))} value={otherRelation ? 'other' : v.relation}
+            onChange={(e: any) => {
+              if (e.target.value === 'other') { setOtherRelation(true); set('relation', ''); } else { setOtherRelation(false); set('relation', e.target.value); }
+            }}>
+            <option value="">— Chọn —</option>
+            {RELATION_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+            <option value="other">Khác…</option>
+          </select>
+          {otherRelation ? (
+            <input className={cls('relation')} id={fieldId(k('relation')) + '-other'} style={{ marginTop: 6 }} maxLength={60} value={v.relation} onChange={(e: any) => set('relation', e.target.value)} placeholder="Ghi rõ mối quan hệ" />
+          ) : null}
+          {err('relation')}
+        </div>
+      )}
+      <div className="field">
+        <label htmlFor={fieldId(k('phone'))}>{isBuyer ? 'Điện thoại * (nhận mã OTP)' : 'Điện thoại *'}</label>
+        <input className={cls('phone')} id={fieldId(k('phone'))} inputMode="tel" autoComplete={isBuyer ? 'tel' : 'off'} value={v.phone} onChange={(e: any) => set('phone', e.target.value)} placeholder="0912 345 678" />
+        {err('phone')}
+      </div>
+      <div className="field">
+        <label htmlFor={fieldId(k('email'))}>Email</label>
+        <input className={cls('email')} id={fieldId(k('email'))} inputMode="email" autoComplete={isBuyer ? 'email' : 'off'} value={v.email} onChange={(e: any) => set('email', e.target.value)} placeholder="Không bắt buộc" />
+        {err('email')}
+      </div>
+      {isBuyer ? (
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label htmlFor={fieldId(k('address'))}>Địa chỉ *</label>
+          <input className={cls('address')} id={fieldId(k('address'))} autoComplete="street-address" maxLength={300} value={v.address} onChange={(e: any) => set('address', e.target.value)} placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố" />
+          {err('address')}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Nút "Lấy thông tin từ ảnh CCCD" ngay trong form (cho người được bảo hiểm, hoặc chụp lại cho bên mua). */
+function ScanIdInline({ id, onFields }: { id: string; onFields: (f: IdCardFields) => void }) {
+  const [stage, setStage] = React.useState('');
+  const run = async (file: File) => {
+    try {
+      const fields = await readIdImage(file, setStage);
+      onFields(fields);
+      toast('Đã điền thông tin từ ảnh — vui lòng kiểm tra lại', 'ok');
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setStage('');
+    }
+  };
+  return (
+    <div className="ap-scan-inline">
+      {stage ? <span className="tiny muted">{stage}</span> : <span className="tiny muted">Có ảnh CCCD / VNeID? Hệ thống tự điền giúp bạn.</span>}
+      <PhotoButtons id={id} onFile={run} busy={!!stage} primary="Chụp CCCD" />
+    </div>
+  );
+}
+
+export function ApplicationWizard({ program, account, onDone }: {
+  program: PublicProgram;
+  account: { name: string; phone: string; email: string };
+  onDone: () => void;
+}) {
+  const [step, setStep] = React.useState<Step>('id');
+  const [app, setApp] = React.useState<ApplicationInput>(() => emptyApplication(account));
+  const [errors, setErrors] = React.useState<ApplicationErrors>({});
+  const [formError, setFormError] = React.useState('');
+  const [scanStage, setScanStage] = React.useState('');
+  const [scanError, setScanError] = React.useState('');
+  const [filledFromImage, setFilledFromImage] = React.useState(false);
+  const [serialPhoto, setSerialPhoto] = React.useState('');
+  const [serialBusy, setSerialBusy] = React.useState(false);
+  const [serialState, setSerialState] = React.useState<{ kind: '' | 'ok' | 'used' | 'manual'; text: string }>({ kind: '', text: '' });
+  const [docBlob, setDocBlob] = React.useState<Blob | null>(null);
+  const [docError, setDocError] = React.useState('');
+  const [otp, setOtp] = React.useState<{ otpId: string; phone: string; expiresAt: number; devCode?: string } | null>(null);
+  const [otpCode, setOtpCode] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [now, setNow] = React.useState(() => Date.now());
+  const [done, setDone] = React.useState<MyPolicy | null>(null);
+  const [resendAt, setResendAt] = React.useState(0);
+  const topRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Tài khoản tải xong sau khi mở trang → điền SĐT / email / họ tên nếu khách chưa gõ.
+  React.useEffect(() => {
+    setApp((a) => ({
+      ...a,
+      buyer: { ...a.buyer, name: a.buyer.name || account.name, phone: a.buyer.phone || account.phone, email: a.buyer.email || account.email },
+    }));
+  }, [account.name, account.phone, account.email]);
+
+  React.useEffect(() => {
+    if (step !== 'otp') return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const programInfo = React.useMemo(() => programBenefitAmounts(program.durationDays || 30), [program]);
+
+  const go = (next: Step) => {
+    setStep(next);
+    setFormError('');
+    // Cuộn tức thì lên đầu khung (trừ thanh header cố định) sau khi bước mới hiện ra — cuộn "smooth" bị huỷ khi
+    // trang ngắn lại đột ngột (bước 2 dài → bước 3 ngắn) và để khách kẹt ở chân trang.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = topRef.current;
+      if (!el) return;
+      const header = document.querySelector('header') as HTMLElement | null;
+      const offset = (header ? header.getBoundingClientRect().height : 0) + 12;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset), behavior: 'auto' });
+    }));
+  };
+
+  // ---- bước 1
+  const scanBuyer = async (file: File) => {
+    setScanError('');
+    try {
+      const fields = await readIdImage(file, setScanStage);
+      setApp((a) => ({ ...a, buyer: applyIdFields(a.buyer, fields) }));
+      setFilledFromImage(true);
+      go('info');
+    } catch (e: any) {
+      const code = e && e.data && e.data.code;
+      setScanError(code === 'ocr_disabled'
+        ? 'Không tìm thấy mã QR trên ảnh. Hãy chụp rõ mặt trước CCCD (thấy rõ mã QR ở góc trên bên phải) hoặc bấm "Tự nhập thông tin".'
+        : errorMessage(e));
+    } finally {
+      setScanStage('');
+    }
+  };
+
+  // ---- bước 2
+  const showErrors = (found: ApplicationErrors) => {
+    setErrors(found);
+    const first = fieldOrder.find((f) => found[f]) || Object.keys(found)[0];
+    if (!first) return;
+    setFormError(found[first]);
+    setTimeout(() => scrollTo(first === 'consent' ? 'ap-consent' : fieldId(first)), 30);
+  };
+
+  const submitInfo = () => {
+    const found = checkApplicationInfo(app);
+    if (!app.consent) found.consent = 'Vui lòng đánh dấu đồng ý Điều khoản bảo vệ dữ liệu cá nhân và Cam kết.';
+    if (Object.keys(found).length) { showErrors(found); return; }
+    setErrors({});
+    go(serialPhoto && app.serial ? 'preview' : 'serial');
+    if (serialPhoto && app.serial) buildPreview();
+  };
+
+  // ---- bước 3
+  const pickSerial = async (file: File) => {
+    setSerialBusy(true);
+    setSerialState({ kind: '', text: '' });
+    setFormError('');
+    try {
+      const image = await compressImage(file, 1600, 0.85);
+      setSerialPhoto(image);
+      try {
+        const r = await scanSerialImage(image);
+        setApp((a) => ({ ...a, serial: r.serial, serialRead: r.serial }));
+        setSerialState(r.used
+          ? { kind: 'used', text: 'Số seri ' + r.serial + ' đã được dùng để đăng ký. Mỗi túi gạo chỉ đăng ký được 01 lần.' }
+          : { kind: 'ok', text: 'Đã đọc số seri từ ảnh. Vui lòng so lại với bao bì, sửa nếu chưa đúng.' });
+      } catch (e: any) {
+        setApp((a) => ({ ...a, serialRead: '' }));
+        setSerialState({ kind: 'manual', text: errorMessage(e) + ' Bạn có thể tự nhập số seri bên dưới.' });
+      }
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setSerialBusy(false);
+    }
+  };
+
+  const submitSerial = () => {
+    if (!serialPhoto) { setFormError('Vui lòng chụp ảnh số seri trên bao bì.'); scrollTo('ap-serial-photo'); return; }
+    const serial = normalizeSerial(app.serial);
+    if (serial.length < 4 || serial.length > 32) { setFormError('Số seri gồm 4–32 chữ và số, như in trên bao bì.'); scrollTo('ap-serial'); return; }
+    if (serialState.kind === 'used' && serial === app.serialRead) { setFormError(serialState.text); return; }
+    go('preview');
+    buildPreview();
+  };
+
+  // ---- bước 4
+  const buildPreview = () => {
+    setDocBlob(null);
+    setDocError('');
+    fillApplicationDocx(app, programInfo, {
+      startAt: Math.floor(Date.now() / 1000),
+      note: 'Bản xem trước · Số seri bao bì: ' + normalizeSerial(app.serial) + ' · Thời hạn bảo hiểm tính từ lúc bạn xác nhận OTP',
+    })
+      .then(setDocBlob)
+      .catch((e) => setDocError(errorMessage(e)));
+  };
+
+  /** Lỗi server có `field` → đưa khách về đúng bước, đánh dấu ô sai. */
+  const routeServerError = (e: any) => {
+    const field: string = (e && e.data && e.data.field) || '';
+    const code: string = (e && e.data && e.data.code) || '';
+    const message = errorMessage(e);
+    if (field === 'serial' || field === 'serialPhoto' || code === 'serial_used') {
+      go('serial');
+      setSerialState({ kind: code === 'serial_used' ? 'used' : 'manual', text: message });
+      setFormError(message);
+      return true;
+    }
+    if (field && field !== 'code') {
+      go('info');
+      showErrors({ [field]: message });
+      return true;
+    }
+    return false;
+  };
+
+  const sendOtp = async () => {
+    setBusy(true);
+    setFormError('');
+    try {
+      const r = await requestApplyOtp({ application: applicationPayload(app), serialPhoto });
+      setOtp({ otpId: r.otpId, phone: r.phone, expiresAt: Date.now() + r.expiresIn * 1000, devCode: r.devCode });
+      setOtpCode('');
+      setResendAt(Date.now() + 60000);
+      setNow(Date.now());
+      if (step !== 'otp') go('otp');
+      toast('Đã gửi mã OTP tới ' + r.phone, 'ok');
+    } catch (e) {
+      if (!routeServerError(e)) setFormError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ---- bước 5
+  const submitOtp = async (event?: any) => {
+    if (event) event.preventDefault();
+    if (!otp) return;
+    const code = otpCode.replace(/\D/g, '');
+    if (code.length !== 6) { setFormError('Mã OTP gồm 6 chữ số.'); return; }
+    setBusy(true);
+    setFormError('');
+    try {
+      const r = await confirmApply({ otpId: otp.otpId, code, application: applicationPayload(app), serialPhoto });
+      setDone(r.policy);
+      setOtp(null);
+      go('done');
+      onDone();
+    } catch (e: any) {
+      const c = e && e.data && e.data.code;
+      if (c === 'otp_payload') { go('preview'); buildPreview(); setFormError(errorMessage(e)); }
+      else if (!routeServerError(e)) setFormError(errorMessage(e));
+      if (c === 'otp_expired') setOtp((o) => (o ? { ...o, expiresAt: 0 } : o));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const registerAnother = () => {
+    setDone(null);
+    setSerialPhoto('');
+    setSerialState({ kind: '', text: '' });
+    setApp((a) => ({ ...a, serial: '', serialRead: '', consent: false }));
+    setDocBlob(null);
+    go('info');
+  };
+
+  const setBuyer = (buyer: BuyerInput) => { setApp((a) => ({ ...a, buyer })); setErrors({}); };
+  const setInsured = (insured: InsuredPersonInput) => { setApp((a) => ({ ...a, insured })); setErrors({}); };
+  const ben = app.beneficiary;
+  const benErr = (k: string) => (errors['beneficiary.' + k] ? <small className="ck-err">{errors['beneficiary.' + k]}</small> : null);
+  const otpLeft = otp ? Math.max(0, Math.round((otp.expiresAt - now) / 1000)) : 0;
+  const resendLeft = Math.max(0, Math.round((resendAt - now) / 1000));
+
+  return (
+    <div className="card pad ap-wizard" id="ap-wizard" ref={topRef}>
+      {step !== 'done' ? <Steps step={step} /> : null}
+
+      {step === 'id' ? (
+        <section className="ap-body" id="ap-step-id">
+          <h2 className="ap-title">Bước 1 · Ảnh CCCD hoặc VNeID</h2>
+          <p className="ap-lead">
+            Chụp mặt trước <b>CCCD gắn chip</b> của Bên mua bảo hiểm (người đứng tên đăng ký), hoặc chọn ảnh chụp màn hình
+            <b> thẻ căn cước trên ứng dụng VNeID</b>. Hệ thống tự điền họ tên, ngày sinh, số CCCD, giới tính, địa chỉ — bạn kiểm tra lại ở bước sau.
+          </p>
+          <PhotoButtons id="ap-id" onFile={scanBuyer} busy={!!scanStage} primary="Chụp CCCD" />
+          {scanStage ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> {scanStage}</div> : null}
+          {scanError ? <div className="form-error" id="ap-id-error" role="alert">{scanError}</div> : null}
+          <p className="tiny muted">
+            <Icon name="shield-check" size={13} /> Ảnh chỉ dùng để đọc thông tin và không được lưu lại. Mã QR trên CCCD được đọc ngay trên
+            điện thoại của bạn; chỉ khi không đọc được mã QR, ảnh mới được gửi đi để đọc chữ.
+          </p>
+          <button className="btn btn-ghost" type="button" id="ap-skip-scan" onClick={() => go('info')}>Tự nhập thông tin</button>
+        </section>
+      ) : null}
+
+      {step === 'info' ? (
+        <section className="ap-body" id="ap-step-info">
+          <h2 className="ap-title">Bước 2 · Kiểm tra thông tin</h2>
+          {filledFromImage ? <div className="notice tiny">Đã điền từ ảnh. Vui lòng kiểm tra từng ô, nhất là ngày sinh và số CCCD.</div> : null}
+
+          <h3 className="ap-sub">Bên mua bảo hiểm</h3>
+          <PersonFields prefix="buyer" value={app.buyer} errors={errors} onChange={setBuyer} />
+
+          <h3 className="ap-sub">Người được bảo hiểm</h3>
+          <label className="ka-consent" id="ap-same">
+            <input type="checkbox" checked={app.insuredSameAsBuyer} onChange={(e: any) => { setApp((a) => ({ ...a, insuredSameAsBuyer: e.target.checked })); setErrors({}); }} />
+            <span>Bên mua bảo hiểm cũng là người được bảo hiểm</span>
+          </label>
+          {app.insuredSameAsBuyer ? null : (
+            <>
+              <ScanIdInline id="ap-insured-scan" onFields={(f) => setApp((a) => ({ ...a, insured: applyIdFields(a.insured, f) }))} />
+              <PersonFields prefix="insured" value={app.insured} errors={errors} onChange={setInsured} />
+            </>
+          )}
+
+          <h3 className="ap-sub">Người thụ hưởng</h3>
+          <div className="ka-relation" role="radiogroup" aria-label="Người thụ hưởng">
+            {([['law', 'Theo luật định'], ['designated', 'Theo chỉ định']] as const).map(([mode, label]) => (
+              <label key={mode} className={'ka-rel' + (ben.mode === mode ? ' on' : '')}>
+                <input type="radio" name="ap-ben" checked={ben.mode === mode} onChange={() => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, mode } }))} /> {label}
+              </label>
+            ))}
+          </div>
+          {ben.mode === 'designated' ? (
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="ap-beneficiary-name">Họ và tên người thụ hưởng *</label>
+                <input className={'input' + (errors['beneficiary.name'] ? ' ck-invalid' : '')} id="ap-beneficiary-name" value={ben.name} onChange={(e: any) => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, name: e.target.value } }))} />
+                {benErr('name')}
+              </div>
+              <div className="field">
+                <label htmlFor="ap-beneficiary-idNumber">Số CCCD / Hộ chiếu *</label>
+                <input className={'input' + (errors['beneficiary.idNumber'] ? ' ck-invalid' : '')} id="ap-beneficiary-idNumber" maxLength={16} value={ben.idNumber} onChange={(e: any) => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, idNumber: e.target.value } }))} />
+                {benErr('idNumber')}
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label htmlFor="ap-beneficiary-relation">Mối quan hệ với người được bảo hiểm *</label>
+                <input className={'input' + (errors['beneficiary.relation'] ? ' ck-invalid' : '')} id="ap-beneficiary-relation" maxLength={60} value={ben.relation} onChange={(e: any) => setApp((a) => ({ ...a, beneficiary: { ...a.beneficiary, relation: e.target.value } }))} placeholder="VD: Vợ, Con, Mẹ…" />
+                {benErr('relation')}
+              </div>
+            </div>
+          ) : (
+            <p className="tiny muted" style={{ margin: 0 }}>Quyền lợi được chi trả cho người thừa kế theo quy định của pháp luật.</p>
+          )}
+
+          <details className="ap-terms">
+            <summary>Điều khoản bảo vệ dữ liệu cá nhân &amp; Cam kết (bấm để đọc)</summary>
+            <ul>{COMMITMENTS.map((t) => <li key={t}>{t}</li>)}</ul>
+            <p className="tiny muted">
+              Quy tắc bảo hiểm Sức khỏe toàn diện (Quyết định 0680/2025-BM/CN của Bảo Minh):{' '}
+              <a href="https://www.baominh.com.vn/bao-hiem-suc-khoe-toan-dien" target="_blank" rel="noopener">baominh.com.vn</a>.
+              Người được bảo hiểm từ đủ 15 ngày tuổi đến 65 tuổi.
+            </p>
+          </details>
+          <label className={'ka-consent' + (errors.consent ? ' err' : '')} id="ap-consent">
+            <input type="checkbox" checked={app.consent} onChange={(e: any) => { setApp((a) => ({ ...a, consent: e.target.checked })); setErrors({}); }} />
+            <span>Tôi đã đọc, hiểu và đồng ý <b>Điều khoản bảo vệ dữ liệu cá nhân</b> và các <b>Cam kết</b> trong Bản yêu cầu bảo hiểm của Bảo Minh.</span>
+          </label>
+
+          {formError ? <div className="form-error" role="alert" id="ap-info-error">{formError}</div> : null}
+          <div className="ap-nav">
+            <button className="btn btn-ghost" type="button" onClick={() => go('id')}>Quay lại</button>
+            <button className="btn btn-lg" type="button" id="ap-info-next" onClick={submitInfo}>Tiếp tục</button>
+          </div>
+        </section>
+      ) : null}
+
+      {step === 'serial' ? (
+        <section className="ap-body" id="ap-step-serial">
+          <h2 className="ap-title">Bước 3 · Số seri trên bao bì</h2>
+          <p className="ap-lead">Chụp gần, rõ nét phần <b>số seri</b> in trên túi gạo Việt Cam bạn đã mua. Mỗi số seri chỉ đăng ký bảo hiểm được 01 lần.</p>
+          <div className={'ka-proof' + (formError && !serialPhoto ? ' err' : '')} id="ap-serial-photo">
+            {serialPhoto ? <img src={serialPhoto} alt="Ảnh số seri trên bao bì" /> : (
+              <span className="ka-proof-empty"><Icon name="scan-line" size={26} />{serialBusy ? 'Đang đọc số seri…' : 'Chưa có ảnh'}</span>
+            )}
+          </div>
+          <PhotoButtons id="ap-serial" onFile={pickSerial} busy={serialBusy} primary={serialPhoto ? 'Chụp lại' : 'Chụp số seri'} />
+          {serialBusy ? <div className="ap-scan-status" role="status"><span className="spinner" aria-hidden="true" /> Đang đọc số seri…</div> : null}
+          {serialPhoto && !serialBusy ? (
+            <div className="field">
+              <label htmlFor="ap-serial">Số seri *</label>
+              <input className={'input ap-serial-input' + (serialState.kind === 'used' ? ' ck-invalid' : '')} id="ap-serial" maxLength={40} value={app.serial}
+                autoCapitalize="characters" autoComplete="off"
+                onChange={(e: any) => { const v = e.target.value.toUpperCase(); setApp((a) => ({ ...a, serial: v })); if (serialState.kind === 'used') setSerialState({ kind: 'manual', text: '' }); }}
+                placeholder="Như in trên bao bì" />
+              {serialState.text ? (
+                <small className={serialState.kind === 'used' ? 'ck-err' : serialState.kind === 'ok' ? 'ap-ok' : 'tiny muted'}>{serialState.text}</small>
+              ) : null}
+            </div>
+          ) : null}
+          {formError ? <div className="form-error" role="alert" id="ap-serial-error">{formError}</div> : null}
+          <div className="ap-nav">
+            <button className="btn btn-ghost" type="button" onClick={() => go('info')}>Quay lại</button>
+            <button className="btn btn-lg" type="button" id="ap-serial-next" onClick={submitSerial} disabled={serialBusy}>Xem trước bản yêu cầu</button>
+          </div>
+        </section>
+      ) : null}
+
+      {step === 'preview' ? (
+        <section className="ap-body" id="ap-step-preview">
+          <h2 className="ap-title">Bước 4 · Xem trước Bản yêu cầu bảo hiểm</h2>
+          <p className="ap-lead">Đây là Bản yêu cầu bảo hiểm của Bảo Minh đã điền thông tin của bạn. Kiểm tra kỹ; nếu có sai sót bấm <b>Sửa thông tin</b> — các ô bạn đã nhập vẫn được giữ nguyên.</p>
+          {docError ? <div className="form-error">{docError}</div> : <DocxViewer blob={docBlob} id="ap-docx" />}
+          {formError ? <div className="form-error" role="alert" id="ap-preview-error">{formError}</div> : null}
+          <div className="ap-nav">
+            <button className="btn btn-ghost" type="button" id="ap-preview-edit" onClick={() => go('info')}><Icon name="pencil" size={15} /> Sửa thông tin</button>
+            {docBlob ? (
+              <button className="btn btn-outline" type="button" onClick={() => saveBlob(docBlob, 'Ban-yeu-cau-bao-hiem-' + normalizeSerial(app.serial) + '.docx')}>
+                <Icon name="download" size={15} /> Tải file Word
+              </button>
+            ) : null}
+            <button className="btn btn-lg" type="button" id="ap-preview-agree" onClick={sendOtp} disabled={busy || !docBlob}>
+              {busy ? 'Đang gửi mã…' : 'Đồng ý & nhận mã OTP'}
+            </button>
+          </div>
+          <p className="tiny muted">{'Mã OTP sẽ gửi tới số ' + app.buyer.phone + ' (Bên mua bảo hiểm).'}</p>
+        </section>
+      ) : null}
+
+      {step === 'otp' ? (
+        <form className="ap-body" id="ap-step-otp" onSubmit={submitOtp} noValidate>
+          <h2 className="ap-title">Bước 5 · Xác nhận bằng mã OTP</h2>
+          <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới số ' + (otp ? otp.phone : '') + '. Xác nhận xong, bảo hiểm có hiệu lực ngay.'}</p>
+          {otp && otp.devCode ? <div className="notice tiny">{'Chế độ chạy thử — mã OTP: ' + otp.devCode}</div> : null}
+          <input className="input ap-otp" id="ap-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode}
+            onChange={(e: any) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="••••••" aria-label="Mã OTP" />
+          <p className="tiny muted">{otpLeft > 0 ? 'Mã còn hiệu lực ' + Math.floor(otpLeft / 60) + ':' + String(otpLeft % 60).padStart(2, '0') : 'Mã đã hết hạn — bấm Gửi lại mã.'}</p>
+          {formError ? <div className="form-error" role="alert" id="ap-otp-error">{formError}</div> : null}
+          <div className="ap-nav">
+            <button className="btn btn-ghost" type="button" onClick={() => go('preview')}>Quay lại</button>
+            <button className="btn btn-outline" type="button" id="ap-otp-resend" onClick={sendOtp} disabled={busy || resendLeft > 0}>
+              {resendLeft > 0 ? 'Gửi lại mã (' + resendLeft + 's)' : 'Gửi lại mã'}
+            </button>
+            <button className="btn btn-lg" type="submit" id="ap-otp-submit" disabled={busy || otpCode.length !== 6 || otpLeft <= 0}>
+              {busy ? 'Đang xác nhận…' : 'Xác nhận đăng ký'}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {step === 'done' && done ? (
+        <section className="bt-paid" id="ap-done" role="status">
+          <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={30} /></span>
+          <div>
+            <b className="bt-paid-title">Đăng ký bảo hiểm thành công</b>
+            <p>{'Người được bảo hiểm: ' + done.beneficiaryName + ' (CCCD ' + done.beneficiaryId + ').'}</p>
+            <p className="tiny muted">
+              {'Mã suất ' + done.code + (done.serial ? ' · seri ' + done.serial : '') + (done.expiresAt ? ' · hiệu lực đến ' + new Date(done.expiresAt * 1000).toLocaleDateString('vi-VN') : '') + '. '}
+              Bạn xem lại Giấy chứng nhận bất cứ lúc nào tại Tài khoản → Bảo hiểm của tôi.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {done.hasCertificate ? <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ap-cert">Xem giấy chứng nhận</a> : null}
+              <button className="btn btn-ghost btn-sm" type="button" id="ap-another" onClick={registerAnother}>Đăng ký túi gạo khác</button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

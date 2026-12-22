@@ -246,8 +246,8 @@ export default function InsurancePosterPage() {
                   </>
                 ) : (
                   <>
-                    <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, điền thông tin người được bảo hiểm và <b>chụp ảnh túi gạo</b></div></li>
-                    <li><span>3</span><div>Việt Cam <b>duyệt</b> — bảo hiểm có hiệu lực từ lúc duyệt</div></li>
+                    <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, chụp <b>CCCD</b> để tự điền thông tin và chụp <b>số seri</b> trên bao bì</div></li>
+                    <li><span>3</span><div>Xem trước Bản yêu cầu, nhập <b>mã OTP</b> — bảo hiểm có hiệu lực ngay</div></li>
                   </>
                 )}
               </ol>
@@ -267,7 +267,7 @@ export default function InsurancePosterPage() {
         </footer>
         <p className="bp-legal">
           Quyền lợi theo quy tắc bảo hiểm của đơn vị bảo hiểm và thể lệ chương trình {program.code}. Chương trình có thể kết
-          thúc sớm khi hết hạn mức. Mỗi số CCCD tối đa 1 suất đang hiệu lực khi kích hoạt bằng QR trên bao bì.
+          thúc sớm khi hết hạn mức. Mỗi số seri trên bao bì đăng ký được 01 suất bảo hiểm.
           <br />*Theo điều kiện, điều khoản bảo hiểm chi tiết.
         </p>
       </article>

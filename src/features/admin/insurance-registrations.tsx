@@ -12,11 +12,13 @@ import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, fetchPolicy
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { bmRelationText, downloadBmWord, type BmCertificateData } from '../../lib/bao-minh-word.ts';
+import { fillApplicationDocx, programBenefitAmounts, type ApplicationInput } from '../../lib/bao-minh-application.ts';
+import { saveBlob } from '../../lib/docx-fill.ts';
 import { CertificateDocument } from '../../components/bao-minh-certificate-doc.tsx';
 import { formatDate } from '../../lib/format.ts';
 import { STATUS_MAP } from '../../constants/index.ts';
 import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog, promptDialog } from './ui.tsx';
-import type { InsurancePolicy, PoliciesResponse } from '../../types/admin.ts';
+import type { InsurancePolicy, PoliciesResponse, StoredApplication } from '../../types/admin.ts';
 
 const STATUS_TABS: [string, string][] = [
   ['', 'Tất cả'],
@@ -129,6 +131,100 @@ function Info({ label, value }: { label: string; value?: any }) {
  * Suất từ QR bao bì: ảnh túi gạo / hoá đơn khách gửi + nơi mua + dấu hiệu nghi vấn; duyệt hoặc từ chối.
  * Bao bì dùng chung một mã QR nên đây là chốt chặn một túi gạo đăng ký cho nhiều người.
  */
+function dmyText(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+
+/** Bản yêu cầu bảo hiểm đã lưu → dữ liệu điền mẫu .docx. */
+function toApplicationInput(app: StoredApplication): ApplicationInput {
+  const g = (v: string) => (v === 'Nam' || v === 'Nữ' ? v : '') as '' | 'Nam' | 'Nữ';
+  return {
+    buyer: { ...app.buyer, gender: g(app.buyer.gender), taxCode: app.buyer.taxCode || '', email: app.buyer.email || '' },
+    insuredSameAsBuyer: app.insuredSameAsBuyer,
+    insured: { ...app.insured, gender: g(app.insured.gender), email: app.insured.email || '' },
+    beneficiary: { mode: app.beneficiary.mode, name: app.beneficiary.name || '', idNumber: app.beneficiary.idNumber || '', relation: app.beneficiary.relation || '' },
+    serial: app.serial,
+    serialRead: app.serialRead || '',
+    consent: true,
+  };
+}
+
+/** Suất đăng ký theo Bản yêu cầu (QR bao bì): seri + ảnh seri, Bên mua bảo hiểm, người thụ hưởng, OTP, tải Bản yêu cầu. */
+function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
+  const app = policy.application as StoredApplication;
+  const [src, setSrc] = React.useState('');
+  const [failed, setFailed] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    if (!policy.hasProof) return undefined;
+    let alive = true;
+    let url = '';
+    fetchPolicyProof(policy.code)
+      .then((u) => { url = u; if (alive) setSrc(u); else URL.revokeObjectURL(u); })
+      .catch((e) => { if (alive) setFailed(errorMessage(e)); });
+    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
+  }, [policy.code]);
+  const b = app.buyer;
+  const ben = app.beneficiary;
+  const edited = app.serialRead && app.serialRead !== app.serial;
+  const download = async () => {
+    setBusy(true);
+    try {
+      const info = programBenefitAmounts(policy.programDurationDays || 30);
+      const blob = await fillApplicationDocx(toApplicationInput(app), info, {
+        startAt: policy.activatedAt || app.confirmedAt,
+        signedAt: policy.phoneVerifiedAt || app.confirmedAt,
+        note: 'Mã suất: ' + policy.code + ' · Số seri bao bì: ' + app.serial,
+      });
+      saveBlob(blob, 'Ban-yeu-cau-bao-hiem-' + policy.code + '.docx');
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h4 className="adm-insreg-h">Số seri bao bì &amp; xác nhận</h4>
+      <div className="adm-insreg-proof">
+        {src ? (
+          <a href={src} target="_blank" rel="noopener" title="Mở ảnh cỡ lớn"><img src={src} alt={'Ảnh số seri suất ' + policy.code} /></a>
+        ) : (
+          <span className="adm-insreg-noimg">{policy.hasProof ? failed || 'Đang tải ảnh…' : 'Không có ảnh seri'}</span>
+        )}
+        <div style={{ display: 'grid', gap: 8, alignContent: 'start', minWidth: 0 }}>
+          <Info label="Số seri" value={app.serial} />
+          {edited ? <span className="chip chip-amber">{'Khách đã sửa seri — ảnh đọc ra: ' + app.serialRead}</span> : null}
+          {!app.serialRead ? <span className="chip chip-grey">Khách tự nhập seri (hệ thống không đọc được ảnh)</span> : null}
+          <Info label="Xác nhận OTP" value={policy.phoneVerifiedAt ? formatDate(policy.phoneVerifiedAt, true) + ' · SĐT ' + (app.otpPhone || '') : ''} />
+          <button className="btn btn-outline btn-sm" type="button" id="adm-insreg-app-word" disabled={busy} onClick={download}>
+            <Icon name="file-down" size={14} /> {busy ? 'Đang tạo…' : 'Tải Bản yêu cầu bảo hiểm (Word)'}
+          </button>
+        </div>
+      </div>
+      <h4 className="adm-insreg-h">Bên mua bảo hiểm</h4>
+      <div className="adm-insreg-grid">
+        <Info label="Họ và tên" value={b.name && b.name.toUpperCase()} />
+        <Info label="Ngày sinh" value={dmyText(b.dob)} />
+        <Info label="Số CCCD / Hộ chiếu" value={b.idNumber} />
+        <Info label="Giới tính" value={b.gender} />
+        <Info label="Mã số thuế" value={b.taxCode} />
+        <Info label="Điện thoại" value={b.phone} />
+        <Info label="Email" value={b.email} />
+        <Info label="Địa chỉ" value={b.address} />
+      </div>
+      <h4 className="adm-insreg-h">Người thụ hưởng</h4>
+      <div className="adm-insreg-grid">
+        <Info label="Hình thức" value={ben.mode === 'designated' ? 'Theo chỉ định' : 'Theo luật định'} />
+        {ben.mode === 'designated' ? <Info label="Họ và tên" value={ben.name} /> : null}
+        {ben.mode === 'designated' ? <Info label="Số CCCD / Hộ chiếu" value={ben.idNumber} /> : null}
+        {ben.mode === 'designated' ? <Info label="Quan hệ với NĐBH" value={ben.relation} /> : null}
+      </div>
+    </>
+  );
+}
+
 function ProofReview({ policy, onDone }: { policy: InsurancePolicy; onDone: () => void }) {
   const [src, setSrc] = React.useState('');
   const [failed, setFailed] = React.useState('');
@@ -305,11 +401,11 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
     >
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Chip tone={st.tone}>{st.label}</Chip>
-        <span className="chip chip-grey">{policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
+        <span className="chip chip-grey">{policy.application ? 'Bản yêu cầu · seri ' + policy.serial : policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
         {policy.orderStatus ? <span className="chip chip-grey">{'Đơn: ' + orderLabel(policy.orderStatus)}</span> : null}
       </div>
 
-      {policy.source === 'packaging' ? <ProofReview policy={policy} onDone={() => { onSaved(); onClose(); }} /> : null}
+      {policy.application ? <ApplicationBlock policy={policy} /> : policy.source === 'packaging' ? <ProofReview policy={policy} onDone={() => { onSaved(); onClose(); }} /> : null}
 
       <h4 className="adm-insreg-h">Người được bảo hiểm</h4>
       {editing ? (
@@ -320,7 +416,7 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
           <Info label="Ngày sinh" value={dobText(policy.beneficiaryDob)} />
           <Info label="Số CCCD / Hộ chiếu" value={policy.beneficiaryId} />
           <Info label="Giới tính" value={policy.beneficiaryGender} />
-          <Info label="Mối quan hệ với Bên mua BH" value={policy.hasInfo ? bmRelationText(policy.relation || 'self') : ''} />
+          <Info label="Mối quan hệ với Bên mua BH" value={policy.hasInfo ? (policy.application && policy.application.insured.relation) || bmRelationText(policy.relation || 'self') : ''} />
           <Info label="Điện thoại" value={policy.beneficiaryPhone} />
           <Info label="Email" value={policy.beneficiaryEmail} />
           <Info label="Đồng ý điều khoản" value={policy.consentAt ? formatDate(policy.consentAt, true) + (policy.consentIp ? ' · IP ' + policy.consentIp : '') : ''} />

@@ -241,6 +241,8 @@ export function certificateData(row, status) {
       idNumber: row.beneficiary_id || '',
       gender: row.beneficiary_gender || info.gender,
       relation: row.beneficiary_relation === 'relative' ? 'relative' : 'self',
+      // Đăng ký theo Bản yêu cầu: mối quan hệ với Bên mua bảo hiểm do khách ghi (vd. "Bản thân", "Con").
+      relationText: (parseApplication(row.application) || { insured: {} }).insured.relation || '',
       phone: row.beneficiary_phone || row.customer_phone || '',
       email: row.beneficiary_email || (row.beneficiary_relation === 'relative' ? '' : row.customer_email || ''),
     },
@@ -318,6 +320,129 @@ export function validateInsured(input, fallback = {}) {
   const email = String(body.email || (self ? fallback.email : '') || '').trim().slice(0, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email không hợp lệ', field: 'email' };
   return { data: { relation, name, idNumber, dob, gender, phone, email } };
+}
+
+// ------------------------------------------------------------ Bản yêu cầu bảo hiểm (mẫu IE_1 của Bảo Minh)
+//
+// Ô của mẫu "IE_1.BẢN YÊU CẦU BẢO HIỂM-SỨC KHỎE TOÀN DIỆN.docx":
+//  - Bên mua bảo hiểm (BMBH): họ tên, ngày sinh, số CCCD/hộ chiếu, giới tính, mã số thuế, điện thoại, email, địa chỉ.
+//  - Người được bảo hiểm (NĐBH): "BMBH là NĐBH" (đánh dấu) HOẶC họ tên, ngày sinh, CCCD, giới tính, mối quan hệ với
+//    BMBH, điện thoại, email.
+//  - Người thụ hưởng: theo luật định HOẶC theo chỉ định (họ tên, CCCD, mối quan hệ với NĐBH).
+//  - Thời hạn, quyền lợi A/B/C, phí: hệ thống điền theo chương trình.
+// Trình duyệt kiểm tra y hệt (src/lib/bao-minh-application.ts → checkApplication).
+
+const APPLICATION_VERSION = 'ie1-2026-12';
+
+function ageOn(dob, onIso) {
+  const [y, m, d] = dob.split('-').map(Number);
+  const [ty, tm, td] = onIso.split('-').map(Number);
+  return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+}
+
+function cleanPerson(raw, prefix, { needAddress = false, needRelation = false } = {}) {
+  const p = raw || {};
+  const name = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (name.length < 2) return { error: 'Vui lòng nhập họ và tên', field: prefix + '.name' };
+  const idNumber = normalizeIdDoc(p.idNumber);
+  if (!idNumber) return { error: 'Số CCCD phải gồm 12 chữ số (hoặc số hộ chiếu, vd. C1234567)', field: prefix + '.idNumber' };
+  const dob = normalizeDob(p.dob);
+  if (!dob) return { error: 'Vui lòng nhập ngày sinh hợp lệ', field: prefix + '.dob' };
+  const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  if (dob >= todayVn) return { error: 'Ngày sinh phải trước ngày hôm nay', field: prefix + '.dob' };
+  const idYear = cccdInfo(idNumber).birthYear;
+  if (idYear && idYear !== Number(dob.slice(0, 4))) {
+    return { error: 'Năm sinh không khớp số CCCD (CCCD cho năm sinh ' + idYear + ')', field: prefix + '.dob' };
+  }
+  const gender = p.gender === 'Nam' || p.gender === 'Nữ' ? p.gender : cccdInfo(idNumber).gender;
+  if (!gender) return { error: 'Vui lòng chọn giới tính', field: prefix + '.gender' };
+  const phone = String(p.phone || '').replace(/[\s.()-]/g, '').replace(/^\+84/, '0').slice(0, 20);
+  if (!/^0[0-9]{9}$/.test(phone)) return { error: 'Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0', field: prefix + '.phone' };
+  const email = String(p.email || '').trim().slice(0, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email không hợp lệ', field: prefix + '.email' };
+  const out = { name, dob, idNumber, gender, phone, email };
+  if (needAddress) {
+    const address = String(p.address || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (address.length < 5) return { error: 'Vui lòng nhập địa chỉ', field: prefix + '.address' };
+    out.address = address;
+    const taxCode = String(p.taxCode || '').replace(/[\s.]/g, '').slice(0, 20);
+    if (taxCode && !/^[0-9]{10}(-?[0-9]{3})?$|^[0-9]{12}$/.test(taxCode)) {
+      return { error: 'Mã số thuế gồm 10, 12 hoặc 13 chữ số (để trống nếu không có)', field: prefix + '.taxCode' };
+    }
+    out.taxCode = taxCode;
+  }
+  if (needRelation) {
+    const relation = String(p.relation || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (relation.length < 2) return { error: 'Vui lòng ghi mối quan hệ với Bên mua bảo hiểm', field: prefix + '.relation' };
+    out.relation = relation;
+  }
+  return { data: out };
+}
+
+/**
+ * Kiểm tra & làm sạch bản yêu cầu bảo hiểm. Trả { data } hoặc { error, field } (field dạng 'buyer.dob', 'insured.name',
+ * 'beneficiary.idNumber', 'serial', 'consent').
+ */
+export function validateApplication(input) {
+  const body = input || {};
+  const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const buyer = cleanPerson(body.buyer, 'buyer', { needAddress: true });
+  if (buyer.error) return buyer;
+  if (ageOn(buyer.data.dob, todayVn) < 18) {
+    return { error: 'Bên mua bảo hiểm phải đủ 18 tuổi. Người dưới 18 tuổi vui lòng nhờ bố/mẹ đứng tên Bên mua bảo hiểm.', field: 'buyer.dob' };
+  }
+  const sameAsBuyer = body.insuredSameAsBuyer !== false;
+  let insured;
+  if (sameAsBuyer) {
+    insured = { ...buyer.data, relation: 'Bản thân' };
+    delete insured.address;
+    delete insured.taxCode;
+  } else {
+    const checked = cleanPerson(body.insured, 'insured', { needRelation: true });
+    if (checked.error) return checked;
+    insured = checked.data;
+    if (insured.idNumber === buyer.data.idNumber) {
+      return { error: 'Người được bảo hiểm trùng CCCD với Bên mua bảo hiểm — hãy chọn "Bên mua bảo hiểm cũng là người được bảo hiểm"', field: 'insured.idNumber' };
+    }
+  }
+  // Điều kiện tham gia (Tóm tắt quy tắc): NĐBH từ đủ 15 ngày tuổi đến 65 tuổi khi bắt đầu hiệu lực.
+  const insuredField = sameAsBuyer ? 'buyer.dob' : 'insured.dob';
+  if (ageOn(insured.dob, todayVn) > 65) return { error: 'Người được bảo hiểm phải từ 65 tuổi trở xuống (theo quy tắc của Bảo Minh)', field: insuredField };
+  if ((Date.parse(todayVn) - Date.parse(insured.dob)) / 86400000 < 15) {
+    return { error: 'Người được bảo hiểm phải đủ 15 ngày tuổi', field: insuredField };
+  }
+  const b = body.beneficiary || {};
+  let beneficiary = { mode: 'law', name: '', idNumber: '', relation: '' };
+  if (b.mode === 'designated') {
+    const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (name.length < 2) return { error: 'Vui lòng nhập họ tên người thụ hưởng', field: 'beneficiary.name' };
+    const idNumber = normalizeIdDoc(b.idNumber);
+    if (!idNumber) return { error: 'Số CCCD người thụ hưởng gồm 12 chữ số (hoặc số hộ chiếu)', field: 'beneficiary.idNumber' };
+    const relation = String(b.relation || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (relation.length < 2) return { error: 'Vui lòng ghi mối quan hệ của người thụ hưởng với người được bảo hiểm', field: 'beneficiary.relation' };
+    beneficiary = { mode: 'designated', name, idNumber, relation };
+  }
+  if (body.consent !== true) return { error: 'Vui lòng đồng ý Điều khoản bảo vệ dữ liệu cá nhân và Cam kết', field: 'consent' };
+  return {
+    data: {
+      version: APPLICATION_VERSION,
+      buyer: buyer.data,
+      insuredSameAsBuyer: sameAsBuyer,
+      insured,
+      beneficiary,
+    },
+  };
+}
+
+/** Bản yêu cầu đã lưu (JSON ở cột application) → đối tượng; hỏng/không có → null. */
+export function parseApplication(raw) {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && value.buyer ? value : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /** Số túi đủ điều kiện bảo hiểm của một đơn (theo khối lượng tối thiểu của chương trình). */

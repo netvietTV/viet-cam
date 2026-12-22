@@ -1176,6 +1176,34 @@ const EXTRA_MIGRATIONS = [
       CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_pkg_open ON insurance_policies (id_hash)
         WHERE source = 'packaging' AND status IN ('issued', 'activated');`,
   },
+  {
+    id: 76,
+    // v76 — Đăng ký bảo hiểm theo "Bản yêu cầu bảo hiểm" của Bảo Minh (22/12/2026):
+    //  - application: JSON đầy đủ của bản yêu cầu (Bên mua bảo hiểm, NĐBH, người thụ hưởng, seri đọc từ ảnh…).
+    //  - serial: số seri in trên bao bì (chuẩn hoá A-Z0-9) — mỗi seri chỉ đăng ký 1 lần (suất đã huỷ không tính).
+    //  - phone_verified_at: lúc khách xác nhận OTP gửi về số điện thoại của Bên mua bảo hiểm.
+    //  - insurance_otps: mã OTP (chỉ lưu băm) + băm nội dung bản yêu cầu khách đã xem trước.
+    //  - Bỏ giới hạn mỗi CCCD 1 suất bao bì đang mở: một khách mua nhiều túi thì đăng ký nhiều suất.
+    sql: `ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS application TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS serial TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS phone_verified_at INTEGER;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_serial ON insurance_policies (serial)
+        WHERE serial IS NOT NULL AND status <> 'cancelled';
+      DROP INDEX IF EXISTS idx_policies_pkg_open;
+      CREATE TABLE IF NOT EXISTS insurance_otps (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        payload_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_insurance_otps_user ON insurance_otps (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_insurance_otps_phone ON insurance_otps (phone, created_at DESC);`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

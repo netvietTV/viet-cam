@@ -182,7 +182,7 @@ export function InsuranceSection() {
   const list = data.policies || [];
   const pending = list.filter((p) => p.status === 'issued').length;
   const label = (p: { status: string; source: string; reviewNote?: string }) =>
-    p.status === 'issued' ? (p.source === 'packaging' ? 'Chờ duyệt' : 'Chờ xác nhận đơn')
+    p.status === 'issued' ? (p.source === 'packaging' ? 'Chờ duyệt (cách đăng ký cũ)' : 'Chờ xác nhận đơn')
       : p.status === 'cancelled' && p.reviewNote ? 'Không được duyệt' : POLICY_LABEL[p.status] || p.status;
   return (
     <section className="card pad acc-card" id="acc-insurance">

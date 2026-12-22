@@ -6,9 +6,12 @@ import { notify } from '../lib/notify.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate,
-  validateInsured, certificateData,
+  validateInsured, certificateData, validateApplication,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { ocrEnabled, parseImageDataUrl, readIdCard, readSerial, normalizeSerial } from '../lib/ai-ocr.js';
+import { normalizeVnPhone, sendOtpSms, smsMode } from '../lib/sms.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit,
   p.benefits AS program_benefits
@@ -57,10 +60,9 @@ async function activate(request, env) {
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
 
   // Mua ngoài (quét QR trên bao bì): không có mã suất → khai người được bảo hiểm cho chương trình đang chạy.
+  // Luồng cũ (form + ảnh túi gạo, chờ duyệt) đã thay bằng Bản yêu cầu + seri + OTP (/insurance/apply/*).
   if (body.mode === 'packaging') {
-    const program = await activeProgram(env);
-    if (!program) return bad('Chương trình tặng bảo hiểm đang tạm dừng', 409);
-    return activatePackaging(request, env, program, body);
+    return json({ error: 'Trang đăng ký bảo hiểm đã được cập nhật. Vui lòng tải lại trang để đăng ký.', code: 'reload' }, 410);
   }
   const key = cleanText(body.token, 80) || cleanText(body.code, 40).toUpperCase();
   if (!key) return bad('Thiếu mã suất bảo hiểm');
@@ -177,11 +179,6 @@ async function publicProgram(env) {
   return json({ program: await loadPublicProgram(env) });
 }
 
-function vnDate(seconds) {
-  return new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })
-    .format(new Date(Number(seconds) * 1000));
-}
-
 function mineView(row) {
   const now = Math.floor(Date.now() / 1000);
   const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
@@ -199,6 +196,7 @@ function mineView(row) {
     // Suất bao bì: 'issued' = chờ Việt Cam duyệt ảnh mua hàng; bị từ chối → 'cancelled' kèm lý do.
     purchasePlace: row.purchase_place || '',
     reviewNote: row.review_note || '',
+    serial: row.serial || '',
   };
 }
 
@@ -226,94 +224,227 @@ async function parseProof(value) {
   return { bytes, type, sha256 };
 }
 
-/** Số suất bao bì chờ duyệt tối đa của một tài khoản (chống gửi hàng loạt). */
-const MAX_PENDING_PER_USER = 5;
+/** Số lần nhập sai OTP tối đa; thời hạn mã. */
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_TTL_SECONDS = 300;
+
+function otpHash(env, otpId, code) {
+  return createHmac('sha256', String(env.APP_SESSION_SECRET)).update(otpId + ':' + code).digest('hex');
+}
+
+function maskPhone(phone) {
+  const v = String(phone || '');
+  return v.length >= 7 ? v.slice(0, 3) + '****' + v.slice(-3) : v;
+}
+
+async function serialUsed(env, serial) {
+  const row = await env.DB.prepare(
+    "SELECT 1 AS used FROM insurance_policies WHERE serial = ? AND status <> 'cancelled' LIMIT 1",
+  ).bind(serial).first();
+  return Boolean(row);
+}
+
+const serialUsedMessage = (serial) => 'Số seri ' + serial + ' đã được dùng để đăng ký bảo hiểm. Mỗi túi gạo chỉ đăng ký được 01 lần.';
+
+/** Đọc ảnh bằng Claude: chung phần đăng nhập, giới hạn lượt, kiểm tra ảnh. */
+async function scanGuard(request, env, kind) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return { response };
+  if (!(await checkRateLimit(request, 'ins-scan-' + kind + ':' + user.id, 12, 600))) {
+    return { response: bad('Bạn đã thử đọc ảnh quá nhiều lần, vui lòng đợi ít phút hoặc tự nhập thông tin', 429) };
+  }
+  if (!ocrEnabled(env)) {
+    return { response: json({ error: 'Chức năng tự đọc ảnh đang tạm tắt, vui lòng tự nhập thông tin', code: 'ocr_disabled' }, 503) };
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return { response: bad('Dữ liệu không hợp lệ') }; }
+  const image = parseImageDataUrl(body && body.image);
+  if (image.error) return { response: json({ error: image.error, field: 'image' }, 400) };
+  return { user, image };
+}
+
+/** POST /insurance/scan/id { image } — ảnh CCCD / VNeID → thông tin để điền form (khách kiểm tra lại). Ảnh không được lưu. */
+async function scanId(request, env) {
+  const guard = await scanGuard(request, env, 'id');
+  if (guard.response) return guard.response;
+  let fields = null;
+  try {
+    fields = await readIdCard(env, guard.image);
+  } catch (error) {
+    console.error('[ocr] đọc CCCD lỗi', error && error.message);
+    return bad('Chưa đọc được ảnh lúc này, vui lòng thử lại hoặc tự nhập thông tin', 502);
+  }
+  if (!fields || (!fields.idNumber && !fields.name)) {
+    return json({ error: 'Không đọc được thông tin trên ảnh. Hãy chụp rõ, đủ sáng mặt trước CCCD hoặc màn hình thẻ trên VNeID, hoặc tự nhập.', code: 'unreadable' }, 422);
+  }
+  return json({ fields, source: 'ai' }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+/** POST /insurance/scan/serial { image } — ảnh số seri trên bao bì → { serial, used }. */
+async function scanSerial(request, env) {
+  const guard = await scanGuard(request, env, 'serial');
+  if (guard.response) return guard.response;
+  let serial = '';
+  try {
+    serial = await readSerial(env, guard.image);
+  } catch (error) {
+    console.error('[ocr] đọc seri lỗi', error && error.message);
+    return bad('Chưa đọc được ảnh lúc này, vui lòng thử lại hoặc tự nhập số seri', 502);
+  }
+  if (!serial) {
+    return json({ error: 'Không đọc được số seri trên ảnh. Hãy chụp gần, rõ nét phần in số seri trên bao bì, hoặc tự nhập.', code: 'unreadable' }, 422);
+  }
+  return json({ serial, used: await serialUsed(env, serial) });
+}
 
 /**
- * Tự kích hoạt khi mua ngoài (cửa hàng / đại lý): quét QR trên bao bì → /kich-hoat.
- * Bao bì dùng CHUNG một mã QR nên hệ thống không biết túi nào đã dùng → khách phải gửi ảnh túi gạo / hoá đơn và
- * nơi mua; suất ở trạng thái 'issued' (chờ duyệt) đến khi admin duyệt (POST /admin/policies/:code/review), thời hạn
- * tính từ lúc duyệt. Bắt buộc đăng nhập; người được bảo hiểm là chủ tài khoản hoặc người thân.
- * Giới hạn: mỗi CCCD tối đa 1 suất đang chờ duyệt hoặc đang hiệu lực — kiểm tra trước, và chỉ mục duy nhất một phần
- * (idx_policies_pkg_open) chặn hai lần gửi đồng thời. Hạn mức / ngân sách chương trình được kiểm tra lại trong cùng
- * giao dịch (chia cho 0 → rollback).
+ * Phần kiểm tra chung của "gửi OTP" và "xác nhận OTP": chương trình còn chạy, bản yêu cầu hợp lệ, seri chưa dùng,
+ * ảnh seri hợp lệ, còn suất. payloadHash = băm nội dung khách đã xem trước (kể cả ảnh seri) — mã OTP chỉ xác nhận
+ * đúng nội dung đó; đổi bất kỳ ô nào thì phải gửi lại mã.
  */
-async function activatePackaging(request, env, program, body) {
-  const { user, response } = await requireUser(request, env);
-  if (response) return response;
-  if (!(await checkRateLimit(request, 'ins-pkg:' + user.id, 10, 60))) {
-    return bad('Bạn thử quá nhiều lần, vui lòng đợi một phút', 429);
-  }
+async function checkApply(env, user, body) {
+  const program = await activeProgram(env);
+  if (!program) return { response: bad('Chương trình tặng bảo hiểm đang tạm dừng', 409) };
   const now = Math.floor(Date.now() / 1000);
-  if (program.ends_at && Number(program.ends_at) < now) return bad('Chương trình đã kết thúc', 409);
-
-  const checked = validateInsured(body, { name: user.name, phone: user.phone, email: user.email });
-  if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
-  const { relation, name, idNumber: cccd, dob, gender, phone, email } = checked.data;
-  const purchasePlace = cleanText(body.purchasePlace, 160);
-  if (purchasePlace.length < 3) return json({ error: 'Vui lòng ghi nơi mua gạo (tên cửa hàng / đại lý, khu vực)', field: 'purchasePlace' }, 400);
-  const proof = await parseProof(body.proof);
-  if (proof.error) return json({ error: proof.error, field: 'proof' }, 400);
-  if (body.consent !== true) {
-    return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
-  }
-  if (!env.PRIVATE_STORAGE) return bad('Chưa cấu hình kho lưu trữ ảnh, vui lòng liên hệ Việt Cam', 503);
-
-  const pendingMine = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM insurance_policies WHERE user_id = ? AND source = 'packaging' AND status = 'issued'",
-  ).bind(user.id).first();
-  if (Number((pendingMine && pendingMine.n) || 0) >= MAX_PENDING_PER_USER) {
-    return json({ error: 'Bạn đang có ' + MAX_PENDING_PER_USER + ' suất chờ duyệt. Vui lòng đợi Việt Cam duyệt xong rồi gửi tiếp.', code: 'pending_limit' }, 409);
-  }
-
-  const idHash = await cccdHash(cccd);
-  const busyMessage = (expiresAt) => 'CCCD này đang có suất bảo hiểm còn hiệu lực' +
-    (expiresAt ? ' đến ' + vnDate(expiresAt) : '') + '. Bạn có thể kích hoạt suất mới sau khi suất hiện tại hết hạn.';
-  const pendingMessage = 'CCCD này đang có suất bảo hiểm chờ Việt Cam duyệt. Vui lòng đợi kết quả trước khi gửi suất mới.';
-  const open = await env.DB.prepare(
-    `SELECT status, expires_at FROM insurance_policies
-     WHERE id_hash = ? AND ((status = 'activated' AND (expires_at IS NULL OR expires_at > ?)) OR (status = 'issued' AND source = 'packaging'))
-     ORDER BY expires_at DESC LIMIT 1`,
-  ).bind(idHash, now).first();
-  if (open) return json({ error: open.status === 'issued' ? pendingMessage : busyMessage(open.expires_at), code: 'cccd_active' }, 409);
-
+  if (program.ends_at && Number(program.ends_at) < now) return { response: bad('Chương trình đã kết thúc', 409) };
+  const checked = validateApplication(body && body.application);
+  if (checked.error) return { response: json({ error: checked.error, field: checked.field }, 400) };
+  const serial = normalizeSerial(body.application.serial);
+  if (!serial) return { response: json({ error: 'Số seri gồm 4–32 chữ và số, như in trên bao bì', field: 'serial' }, 400) };
+  const serialRead = normalizeSerial(body.application.serialRead);
+  const proof = await parseProof(body.serialPhoto);
+  if (proof.error) return { response: json({ error: 'Vui lòng chụp ảnh số seri trên bao bì', field: 'serialPhoto' }, 400) };
+  if (await serialUsed(env, serial)) return { response: json({ error: serialUsedMessage(serial), field: 'serial', code: 'serial_used' }, 409) };
   const quotaTotal = Number(program.quota_total || 0);
   const budgetTotal = Number(program.budget_total || 0);
   const premiumFee = Number(program.premium_fee || 0);
-  const outOfQuota = 'Chương trình đã hết suất bảo hiểm. Cảm ơn bạn đã quan tâm!';
   const used = await env.DB.prepare(
     "SELECT COUNT(*) AS n, COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled'",
   ).bind(program.id).first();
   if (Number(used.n || 0) >= quotaTotal || (premiumFee > 0 && Number(used.s || 0) + premiumFee > budgetTotal)) {
-    return json({ error: outOfQuota, code: 'quota' }, 409);
+    return { response: json({ error: 'Chương trình đã hết suất bảo hiểm. Cảm ơn bạn đã quan tâm!', code: 'quota' }, 409) };
   }
+  const application = checked.data;
+  const payloadHash = createHash('sha256')
+    .update(JSON.stringify({ u: user.id, a: application, s: serial, r: serialRead, p: proof.sha256 }))
+    .digest('hex');
+  return { program, application, serial, serialRead, proof, payloadHash, now };
+}
 
-  const code = newPolicyCode(now) + '-P';
-  const proofKey = 'insurance/' + user.id + '/' + code + '.' + PROOF_TYPES[proof.type];
+/**
+ * POST /insurance/apply/otp { application, serialPhoto } — sau khi khách xem trước Bản yêu cầu và bấm "Đồng ý":
+ * gửi mã OTP 6 số về số điện thoại của Bên mua bảo hiểm (eSMS). Trả { otpId, phone (đã che), expiresIn }.
+ */
+async function requestOtp(request, env) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-otp-ip:' + clientIp(request), 10, 900))) {
+    return bad('Bạn yêu cầu mã quá nhiều lần, vui lòng đợi 15 phút', 429);
+  }
+  if (!(await checkRateLimit(request, 'ins-otp-u:' + user.id, 5, 900))) {
+    return bad('Bạn yêu cầu mã quá nhiều lần, vui lòng đợi 15 phút', 429);
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const mode = smsMode(env);
+  if (mode === 'off') {
+    return json({ error: 'Chức năng gửi mã OTP đang được cài đặt, vui lòng quay lại sau hoặc liên hệ Việt Cam', code: 'sms_off' }, 503);
+  }
+  const ready = await checkApply(env, user, body);
+  if (ready.response) return ready.response;
+  const phone = normalizeVnPhone(ready.application.buyer.phone);
+  if (!phone) return json({ error: 'Số điện thoại của Bên mua bảo hiểm chưa đúng', field: 'buyer.phone' }, 400);
+  if (!(await checkRateLimit(request, 'ins-otp-p:' + phone, 5, 900))) {
+    return bad('Số điện thoại này đã nhận quá nhiều mã, vui lòng đợi 15 phút', 429);
+  }
+  const otpId = crypto.randomUUID();
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  await env.DB.prepare(
+    'INSERT INTO insurance_otps (id, user_id, phone, code_hash, payload_hash, attempts, created_at, expires_at) VALUES (?,?,?,?,?,0,?,?)',
+  ).bind(otpId, user.id, phone, otpHash(env, otpId, code), ready.payloadHash, ready.now, ready.now + OTP_TTL_SECONDS).run();
+  const sent = await sendOtpSms(env, phone, code, otpId);
+  if (!sent.ok) {
+    await env.DB.prepare('DELETE FROM insurance_otps WHERE id = ?').bind(otpId).run();
+    return json({ error: 'Không gửi được tin nhắn mã OTP lúc này, vui lòng thử lại sau ít phút', code: sent.error }, 502);
+  }
+  const out = { otpId, phone: maskPhone(phone), expiresIn: OTP_TTL_SECONDS };
+  if (mode === 'dev') out.devCode = code; // chỉ khi chạy thử ở máy (OTP_DEV_MODE=1)
+  return json(out, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+/**
+ * POST /insurance/apply/confirm { otpId, code, application, serialPhoto } — kiểm tra mã OTP, kiểm tra lại toàn bộ
+ * nội dung (phải trùng nội dung lúc gửi mã), lưu ảnh seri vào kho riêng tư và tạo suất CÓ HIỆU LỰC NGAY.
+ * Seri trùng (kể cả hai lần gửi đồng thời) bị chỉ mục duy nhất idx_policies_serial chặn.
+ */
+async function confirmApply(request, env) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-confirm:' + user.id, 20, 600))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi ít phút', 429);
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const otpId = cleanText(body.otpId, 60);
+  const code = String(body.code || '').replace(/\D/g, '');
+  if (!otpId) return bad('Vui lòng yêu cầu mã OTP trước');
+  if (code.length !== 6) return json({ error: 'Mã OTP gồm 6 chữ số', field: 'code' }, 400);
+  const now = Math.floor(Date.now() / 1000);
+  const otp = await env.DB.prepare('SELECT * FROM insurance_otps WHERE id = ? AND user_id = ?').bind(otpId, user.id).first();
+  if (!otp || otp.used_at) return json({ error: 'Mã OTP không còn hiệu lực, vui lòng gửi lại mã', code: 'otp_expired' }, 409);
+  if (Number(otp.expires_at) < now) return json({ error: 'Mã OTP đã hết hạn, vui lòng gửi lại mã', code: 'otp_expired' }, 409);
+  // Tăng số lần thử TRƯỚC khi so mã — hai yêu cầu đồng thời không vượt được giới hạn.
+  const counted = await env.DB.prepare(
+    'UPDATE insurance_otps SET attempts = attempts + 1 WHERE id = ? AND attempts < ? AND used_at IS NULL',
+  ).bind(otpId, OTP_MAX_ATTEMPTS).run();
+  if (!counted.meta || !counted.meta.changes) {
+    return json({ error: 'Bạn đã nhập sai quá ' + OTP_MAX_ATTEMPTS + ' lần, vui lòng gửi lại mã mới', code: 'otp_expired' }, 409);
+  }
+  const expected = Buffer.from(String(otp.code_hash), 'hex');
+  const given = Buffer.from(otpHash(env, otpId, code), 'hex');
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+    const left = OTP_MAX_ATTEMPTS - Number(otp.attempts || 0) - 1;
+    return json({ error: left > 0 ? 'Mã OTP không đúng, bạn còn ' + left + ' lần thử' : 'Mã OTP không đúng. Vui lòng gửi lại mã mới.', field: 'code', code: left > 0 ? 'otp_wrong' : 'otp_expired' }, 400);
+  }
+  const ready = await checkApply(env, user, body);
+  if (ready.response) return ready.response;
+  if (ready.payloadHash !== otp.payload_hash) {
+    return json({ error: 'Thông tin đã thay đổi sau khi gửi mã. Vui lòng xem lại bản yêu cầu và gửi lại mã OTP.', code: 'otp_payload' }, 409);
+  }
+  const consumed = await env.DB.prepare('UPDATE insurance_otps SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(now, otpId).run();
+  if (!consumed.meta || !consumed.meta.changes) return json({ error: 'Mã OTP đã được sử dụng', code: 'otp_expired' }, 409);
+  if (!env.PRIVATE_STORAGE) return bad('Chưa cấu hình kho lưu trữ ảnh, vui lòng liên hệ Việt Cam', 503);
+
+  const { program, application, serial, serialRead, proof } = ready;
+  const premiumFee = Number(program.premium_fee || 0);
+  const quotaTotal = Number(program.quota_total || 0);
+  const budgetTotal = Number(program.budget_total || 0);
+  const durationDays = Number(program.duration_days || 30);
+  const policyCode = newPolicyCode(now) + '-P';
+  const proofKey = 'insurance/' + user.id + '/' + policyCode + '-seri.' + PROOF_TYPES[proof.type];
   await env.PRIVATE_STORAGE.put(proofKey, proof.bytes, { httpMetadata: { contentType: proof.type } });
   const dropProof = () => (env.PRIVATE_STORAGE.remove ? env.PRIVATE_STORAGE.remove(proofKey).catch(() => {}) : null);
+  const buyer = application.buyer;
+  const insured = application.insured;
+  const stored = { ...application, serial, serialRead, otpPhone: otp.phone, confirmedAt: now };
   try {
     await env.DB.batch([
-      // Suất cũ của CCCD này đã quá hạn nhưng chưa chuyển trạng thái → 'expired' để gửi suất mới được.
-      env.DB.prepare(
-        "UPDATE insurance_policies SET status = 'expired' WHERE id_hash = ? AND status = 'activated' AND expires_at IS NOT NULL AND expires_at <= ?",
-      ).bind(idHash, now),
       env.DB.prepare(
         `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
            customer_name, customer_phone, customer_email, beneficiary_name, beneficiary_id, beneficiary_dob,
            beneficiary_gender, beneficiary_phone, beneficiary_email,
            status, premium_fee, premium_status, benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
            source, user_id, beneficiary_relation, id_hash, consent_at, consent_version, consent_ip, consent_ua,
-           proof_key, proof_sha256, purchase_place)
-         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,NULL,?,NULL,NULL,'packaging',?,?,?,?,?,?,?,?,?,?)`,
+           proof_key, proof_sha256, serial, application, phone_verified_at)
+         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,?,?,?,'activated',?,'pending',?,?,NULL,?,?,?,'packaging',?,?,?,?,?,?,?,?,?,?,?,?)`,
       ).bind(
-        crypto.randomUUID(), code, program.id, 'Mã trên bao bì',
-        cleanText(user.name, 120) || name, String(user.phone || '').replace(/[\s.]/g, '') || phone, user.email || '',
-        name, cccd, dob, gender, phone, email || null,
-        premiumFee, Number(program.benefit_amount || 0), newToken(), now,
-        user.id, relation, idHash, now, CONSENT_VERSION, clientIp(request),
-        cleanText(request.headers.get('user-agent'), 300),
-        proofKey, proof.sha256, purchasePlace,
+        crypto.randomUUID(), policyCode, program.id, 'Seri ' + serial,
+        buyer.name, buyer.phone, buyer.email || '',
+        insured.name, insured.idNumber, insured.dob, insured.gender, insured.phone, insured.email || null,
+        premiumFee, Number(program.benefit_amount || 0), newToken(), now, now, now + durationDays * 86400,
+        user.id, application.insuredSameAsBuyer ? 'self' : 'relative', await cccdHash(insured.idNumber),
+        now, application.version, clientIp(request), cleanText(request.headers.get('user-agent'), 300),
+        proofKey, proof.sha256, serial, JSON.stringify(stored), now,
       ),
       env.DB.prepare(
         `SELECT 1 / (CASE WHEN (SELECT COUNT(*) FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled') <= ?
@@ -324,18 +455,18 @@ async function activatePackaging(request, env, program, body) {
   } catch (error) {
     await dropProof();
     const msg = String((error && error.message) || error);
-    if (/duplicate key|unique/i.test(msg)) return json({ error: pendingMessage, code: 'cccd_active' }, 409);
-    if (/division by zero/i.test(msg)) return json({ error: outOfQuota, code: 'quota' }, 409);
+    if (/duplicate key|unique/i.test(msg)) return json({ error: serialUsedMessage(serial), field: 'serial', code: 'serial_used' }, 409);
+    if (/division by zero/i.test(msg)) return json({ error: 'Chương trình đã hết suất bảo hiểm. Cảm ơn bạn đã quan tâm!', code: 'quota' }, 409);
     throw error;
   }
-  const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(code).first();
-  const dup = await env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE proof_sha256 = ? AND code <> ?').bind(proof.sha256, code).first();
+  const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(policyCode).first();
+  const edited = serialRead && serialRead !== serial;
   await notify(env, {
-    type: 'insurance.pending', module: 'bao-hiem', ref: code, link: '/admin/bao-hiem?q=' + code,
-    title: 'Suất bảo hiểm bao bì chờ duyệt ' + code,
-    body: (cleanText(user.name, 120) || 'Khách hàng') + ' · ' + (relation === 'relative' ? 'cho người thân' : 'cho bản thân') +
-      ' · mua tại ' + purchasePlace + (Number((dup && dup.n) || 0) ? ' · ẢNH TRÙNG với suất khác' : ''),
-  });
+    type: 'insurance.registered', module: 'bao-hiem', ref: policyCode, link: '/admin/bao-hiem?q=' + policyCode,
+    title: 'Đăng ký bảo hiểm mới ' + policyCode,
+    body: buyer.name + ' · seri ' + serial + (application.insuredSameAsBuyer ? '' : ' · NĐBH: ' + insured.name) +
+      (edited ? ' · KHÁCH SỬA SERI (ảnh đọc ra ' + serialRead + ')' : ''),
+  }).catch(() => {});
   return json({ ok: true, policy: mineView(row) }, 201);
 }
 
@@ -444,6 +575,10 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'lookup' && request.method === 'GET') return lookup(request, env, url);
   if (segments[1] === 'activate' && request.method === 'POST') return activate(request, env);
   if (segments[1] === 'mine' && request.method === 'GET') return mine(request, env);
+  if (segments[1] === 'scan' && segments[2] === 'id' && request.method === 'POST') return scanId(request, env);
+  if (segments[1] === 'scan' && segments[2] === 'serial' && request.method === 'POST') return scanSerial(request, env);
+  if (segments[1] === 'apply' && segments[2] === 'otp' && request.method === 'POST') return requestOtp(request, env);
+  if (segments[1] === 'apply' && segments[2] === 'confirm' && request.method === 'POST') return confirmApply(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {
     return declare(request, env, segments[2]);
   }

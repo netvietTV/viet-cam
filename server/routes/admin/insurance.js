@@ -3,7 +3,7 @@
 import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
-import { certificateData, cccdHash, cccdInfo, issueForProgram, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
+import { certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
 
 /** Trường mới (v67): kiểu quyền lợi, bảo hiểm chất lượng gạo. */
 function extraProgramFields(body, existing) {
@@ -199,6 +199,10 @@ function policyRow(row) {
     reviewedAt: Number(row.reviewed_at || 0),
     proofDuplicates: Number(row.proof_dups || 0),
     userPackaging30d: Number(row.user_pkg_30d || 0),
+    // Đăng ký theo Bản yêu cầu (QR bao bì): seri + ảnh seri (hasProof), bản yêu cầu đầy đủ, lúc xác nhận OTP.
+    serial: row.serial || '',
+    application: parseApplication(row.application),
+    phoneVerifiedAt: Number(row.phone_verified_at || 0),
   };
 }
 
@@ -228,8 +232,8 @@ function policyFilter(url) {
   if (info === 'missing') clauses.push("(i.beneficiary_id IS NULL OR i.beneficiary_id = '') AND i.status IN ('issued', 'activated')");
   if (q) {
     clauses.push(`(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ? OR i.beneficiary_name LIKE ?
-      OR i.beneficiary_id LIKE ? OR i.beneficiary_phone LIKE ? OR i.beneficiary_email LIKE ?)`);
-    for (let k = 0; k < 8; k++) binds.push('%' + q + '%');
+      OR i.beneficiary_id LIKE ? OR i.beneficiary_phone LIKE ? OR i.beneficiary_email LIKE ? OR i.serial LIKE ?)`);
+    for (let k = 0; k < 9; k++) binds.push('%' + q + '%');
   }
   return { where: clauses.length ? clauses.join(' AND ') : '1 = 1', binds };
 }
@@ -277,6 +281,24 @@ function vnDateTime(seconds, withTime) {
 
 const STATUS_TEXT = { issued: 'Chờ xác nhận đơn', activated: 'Đang hiệu lực', expired: 'Hết hạn', cancelled: 'Đã huỷ' };
 
+function dmy(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+
+/** Các cột của Bản yêu cầu bảo hiểm (suất đăng ký theo mẫu IE_1) — suất cũ để trống. */
+function applicationCells(row) {
+  const app = parseApplication(row.application);
+  if (!app) return [row.serial || '', '', '', '', '', '', '', '', '', '', ''];
+  const b = app.buyer || {};
+  const ben = app.beneficiary || {};
+  return [
+    row.serial || '', b.name || '', dmy(b.dob), b.idNumber || '', b.gender || '', b.taxCode || '', b.phone || '', b.email || '',
+    b.address || '', ben.mode === 'designated' ? ben.name + ' · CCCD ' + ben.idNumber + ' · ' + ben.relation : 'Theo luật định',
+    vnDateTime(row.phone_verified_at, true),
+  ];
+}
+
 /** GET /admin/policies/export — danh sách người đăng ký bảo hiểm ra CSV (mở bằng Excel), theo bộ lọc đang chọn. */
 async function exportPolicies(request, env, url) {
   const { where, binds } = policyFilter(url);
@@ -284,7 +306,9 @@ async function exportPolicies(request, env, url) {
   const now = nowSeconds();
   const head = ['Mã suất', 'Trạng thái', 'Họ và tên NĐBH', 'Ngày sinh', 'Số CCCD/Hộ chiếu', 'Giới tính', 'Mối quan hệ với BMBH',
     'Số điện thoại', 'Email', 'Hiệu lực từ', 'Hiệu lực đến', 'Ngày cấp', 'Mã đơn', 'Người mua', 'SĐT người mua', 'Email người mua',
-    'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc', 'Nơi mua (QR bao bì)', 'Ghi chú duyệt'];
+    'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc', 'Nơi mua (QR bao bì)', 'Ghi chú duyệt',
+    'Số seri', 'BMBH: Họ tên', 'BMBH: Ngày sinh', 'BMBH: CCCD', 'BMBH: Giới tính', 'BMBH: Mã số thuế', 'BMBH: Điện thoại',
+    'BMBH: Email', 'BMBH: Địa chỉ', 'Người thụ hưởng', 'Xác nhận OTP lúc'];
   const lines = [head.map(csvCell).join(',')];
   for (const row of results || []) {
     const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
@@ -293,13 +317,14 @@ async function exportPolicies(request, env, url) {
     lines.push([
       row.code, row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
       c.insured.idNumber, row.beneficiary_id ? c.insured.gender : '',
-      row.beneficiary_id ? (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
+      row.beneficiary_id ? c.insured.relationText || (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
       row.beneficiary_id ? c.insured.phone : '', row.beneficiary_id ? c.insured.email : '',
       vnDateTime(c.startAt, true), vnDateTime(c.endAt, true), vnDateTime(c.issuedAt),
       row.order_code || '', row.customer_name || '', row.customer_phone || '', row.customer_email || '',
       row.product_name || '', row.source === 'packaging' ? 'QR trên bao bì' : 'Đơn hàng web',
       vnDateTime(row.issued_at, true), vnDateTime(row.consent_at, true),
       row.purchase_place || '', row.review_note || '',
+      ...applicationCells(row),
     ].map(csvCell).join(','));
   }
   const stamp = new Date().toISOString().slice(0, 10);
@@ -412,6 +437,15 @@ async function updatePolicy(request, env, code) {
          beneficiary_phone = ?, beneficiary_email = ?, beneficiary_relation = ?, id_hash = ?
        WHERE code = ?`,
     ).bind(d.name, d.idNumber, d.dob, d.gender, d.phone, d.email || null, d.relation, await cccdHash(d.idNumber), code).run();
+    // Suất đăng ký theo Bản yêu cầu: sửa luôn bản yêu cầu đã lưu cho khớp (NĐBH là BMBH → sửa cả phần Bên mua bảo hiểm).
+    const app = parseApplication(existing.application);
+    if (app) {
+      const patch = { name: d.name, idNumber: d.idNumber, dob: d.dob, gender: d.gender, phone: d.phone, email: d.email || '' };
+      app.insured = { ...app.insured, ...patch };
+      if (app.insuredSameAsBuyer) app.buyer = { ...app.buyer, ...patch };
+      app.editedAt = now;
+      await env.DB.prepare('UPDATE insurance_policies SET application = ? WHERE code = ?').bind(JSON.stringify(app), code).run();
+    }
   }
 
   return json({ ok: true, status, premiumStatus });
@@ -456,12 +490,7 @@ async function reviewPolicy(request, env, code) {
     return json({ ok: true, status: 'cancelled' });
   }
   if (action !== 'approve') return bad('Thao tác không hợp lệ');
-  if (row.id_hash) {
-    const other = await env.DB.prepare(
-      "SELECT code, expires_at FROM insurance_policies WHERE id_hash = ? AND code <> ? AND status = 'activated' AND (expires_at IS NULL OR expires_at > ?) LIMIT 1",
-    ).bind(row.id_hash, code, now).first();
-    if (other) return bad('CCCD này đang có suất ' + other.code + ' còn hiệu lực — không duyệt thêm được', 409);
-  }
+  // Từ 22/12/2026 một người được đăng ký nhiều suất (mỗi túi gạo một suất) — không chặn theo CCCD nữa.
   const expiresAt = now + Number(row.duration_days || 30) * 86400;
   const result = await env.DB.prepare(
     `UPDATE insurance_policies SET status = 'activated', activated_at = ?, expires_at = ?, review_note = ?, reviewed_at = ?

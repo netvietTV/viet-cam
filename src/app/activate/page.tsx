@@ -1,22 +1,19 @@
 // /kich-hoat — kích hoạt quyền lợi bảo hiểm.
 //
-//  - Không có ?code (khách mua ngoài, quét QR trên bao bì): bắt buộc đăng nhập; thông tin lấy từ tài khoản,
-//    khách bổ sung CCCD. Người được bảo hiểm là chủ tài khoản hoặc người thân. Mỗi CCCD tối đa
-//    1 suất đang hiệu lực (server kiểm tra).
+//  - Không có ?code (khách mua ngoài, quét QR trên bao bì): bắt buộc đăng nhập; đăng ký theo Bản yêu cầu bảo hiểm
+//    của Bảo Minh — ảnh CCCD → form → ảnh seri → xem trước → OTP (application-wizard.tsx). Mỗi seri 1 suất.
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 
-import { InsuredFields, checkInsured, emptyInsured, focusFirstInsuredError, insuredPayload } from '../../components/insured-form.tsx';
-import type { InsuredInput } from '../../components/insured-form.tsx';
+import { ApplicationWizard } from './application-wizard.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
-import { activatePackaging, activatePolicy, fetchMyPolicies, lookupPolicy } from '../../services/admin.ts';
+import { activatePolicy, fetchMyPolicies, lookupPolicy } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage, get } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { compressImage } from '../../lib/image-compress.ts';
 import { money } from '../../lib/money.ts';
 import type { PageProps } from '../../types/index.ts';
 import type { MyPolicy, PublicPolicy, PublicProgram } from '../../types/admin.ts';
@@ -27,11 +24,6 @@ const STATUS_LABEL: Record<string, string> = {
   expired: 'Đã hết hạn',
   cancelled: 'Đã huỷ',
 };
-
-/** Đoạn đồng ý — đổi câu chữ thì đổi CONSENT_VERSION ở server/lib/insurance.js. */
-const CONSENT_TEXT =
-  'Tôi xác nhận thông tin khai báo là chính xác, đã được người được bảo hiểm đồng ý, và đồng ý để Việt Cam chia sẻ ' +
-  'các thông tin này cho đơn vị bảo hiểm nhằm cấp và giải quyết quyền lợi bảo hiểm.';
 
 function BenefitList({ program }: { program: PublicProgram }) {
   const all = program.benefitMode === 'all' && program.benefits.length > 1;
@@ -60,14 +52,14 @@ function MyPolicyList({ policies }: { policies: MyPolicy[] }) {
   if (!policies.length) return null;
   return (
     <section className="card pad ka-mine" id="ka-mine">
-      <b style={{ fontSize: 15 }}>Suất bảo hiểm bạn đã gửi</b>
+      <b style={{ fontSize: 15 }}>Suất bảo hiểm bạn đã đăng ký</b>
       <ul>
         {policies.map((p) => (
           <li key={p.code}>
             <div>
               <b>{p.beneficiaryName}</b>
               <span className="tiny muted">
-                {(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + ' · CCCD ' + p.beneficiaryId + ' · mã ' + p.code}
+                {(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + ' · CCCD ' + p.beneficiaryId + ' · mã ' + p.code + (p.serial ? ' · seri ' + p.serial : '')}
               </span>
             </div>
             <div className="ka-mine-right">
@@ -84,22 +76,12 @@ function MyPolicyList({ policies }: { policies: MyPolicy[] }) {
   );
 }
 
-/** Mua ngoài: đăng nhập + CCCD. */
+/** Mua ngoài (QR trên bao bì): đăng nhập → đăng ký theo Bản yêu cầu bảo hiểm (application-wizard.tsx). */
 function PackagingActivate({ program }: { program: PublicProgram }) {
   const session = useStore(subscribeSession, getSession);
   const user = session.user;
   const [mine, setMine] = React.useState<MyPolicy[]>([]);
-  const [form, setForm] = React.useState<InsuredInput>(() => emptyInsured('self'));
-  const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
   const [account, setAccount] = React.useState({ name: '', phone: '', email: '' });
-  const [consent, setConsent] = React.useState(false);
-  const [proof, setProof] = React.useState('');
-  const [proofBusy, setProofBusy] = React.useState(false);
-  const [place, setPlace] = React.useState('');
-  const [error, setError] = React.useState('');
-  const [field, setField] = React.useState('');
-  const [busy, setBusy] = React.useState(false);
-  const [done, setDone] = React.useState<MyPolicy | null>(null);
 
   const loadMine = () =>
     fetchMyPolicies()
@@ -111,72 +93,10 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
       .catch(() => null);
 
   React.useEffect(() => {
-    if (!user) return;
-    loadMine().then((r) => {
-      if (r) setForm((f) => (f.relation === 'self' ? { ...f, name: f.name || r.account.name, phone: f.phone || r.account.phone, email: f.email || (user && user.email) || '' } : f));
-    });
+    if (user) loadMine();
   }, [user && user.id]);
 
-  const pickRelation = (next: 'self' | 'relative') => {
-    setError('');
-    setField('');
-    setErrors({});
-    setForm(emptyInsured(next, account));
-  };
-
-  const submit = async (event: any) => {
-    event.preventDefault();
-    setError('');
-    setField('');
-    const found = checkInsured(form);
-    setErrors(found);
-    if (Object.keys(found).length) { setError(focusFirstInsuredError('ka', found)); return; }
-    const jump = (id: string) => {
-      const el = document.getElementById(id);
-      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
-    };
-    if (place.trim().length < 3) { setField('purchasePlace'); setError('Vui lòng ghi nơi bạn mua gạo (tên cửa hàng / đại lý, khu vực).'); jump('ka-place'); return; }
-    if (!proof) { setField('proof'); setError('Vui lòng chụp ảnh túi gạo hoặc hoá đơn mua hàng.'); jump('ka-proof'); return; }
-    if (!consent) { setField('consent'); setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.'); return; }
-    setBusy(true);
-    try {
-      const result = await activatePackaging({ ...insuredPayload(form), consent: true, proof, purchasePlace: place.trim() });
-      setDone(result.policy);
-      setProof('');
-      toast('Đã gửi đăng ký bảo hiểm', 'ok');
-      loadMine();
-    } catch (submitError: any) {
-      setError(errorMessage(submitError));
-      const f = submitError && submitError.data && submitError.data.field;
-      if (f) {
-        setField(f);
-        if (f !== 'consent' && f !== 'proof' && f !== 'purchasePlace') {
-          const errs = { [f]: errorMessage(submitError) };
-          setErrors(errs);
-          focusFirstInsuredError('ka', errs);
-        }
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const next = '/kich-hoat';
-
-  const pickProof = async (event: any) => {
-    const file: File | undefined = event.target.files && event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    setProofBusy(true);
-    try {
-      setProof(await compressImage(file));
-      if (field === 'proof') { setField(''); setError(''); }
-    } catch (e) {
-      toast(errorMessage(e), 'err');
-    } finally {
-      setProofBusy(false);
-    }
-  };
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -192,75 +112,18 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
       ) : !user ? (
         <section className="card pad pa-cta" id="ka-login">
           <Icon name="lock-keyhole" size={28} />
-          <h2>Đăng nhập để kích hoạt</h2>
+          <h2>Đăng nhập để đăng ký</h2>
           <p>
-            Suất bảo hiểm được gắn với tài khoản Việt Cam: thông tin của bạn được điền sẵn, bạn chỉ cần bổ sung số CCCD và
-            xem lại các suất đã kích hoạt bất cứ lúc nào.
+            Suất bảo hiểm được gắn với tài khoản Việt Cam: bạn xem lại Giấy chứng nhận và các suất đã đăng ký bất cứ lúc nào.
+            Mỗi túi gạo (mỗi số seri) đăng ký được 01 suất; mua nhiều túi thì đăng ký nhiều suất.
           </p>
           <div className="dl-actions">
             <a className="btn" href={'/dang-nhap?next=' + encodeURIComponent(next)}>Đăng nhập</a>
             <a className="btn btn-outline" href={'/dang-ky?next=' + encodeURIComponent(next)}>Tạo tài khoản</a>
           </div>
         </section>
-      ) : done ? (
-        <section className="card pad bt-paid" id="ka-done" role="status">
-          <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={30} /></span>
-          <div>
-            <b className="bt-paid-title">Đã gửi đăng ký — chờ Việt Cam duyệt</b>
-            <p>{'Người được bảo hiểm: ' + done.beneficiaryName + ' (CCCD ' + done.beneficiaryId + ').'}</p>
-            <p className="tiny muted">
-              {'Mã suất: ' + done.code + '. Việt Cam sẽ kiểm tra ảnh mua hàng; khi được duyệt, bảo hiểm có hiệu lực từ lúc duyệt và '}
-              bạn xem Giấy chứng nhận tại Tài khoản → Bảo hiểm của tôi. Trạng thái hiện ở danh sách bên dưới.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-              {done.hasCertificate ? (
-                <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ka-cert">Xem giấy chứng nhận</a>
-              ) : null}
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setDone(null); pickRelation('relative'); setConsent(false); }}>
-                Đăng ký túi gạo khác
-              </button>
-            </div>
-          </div>
-        </section>
       ) : (
-        <form className="card pad" style={{ display: 'grid', gap: 12 }} onSubmit={submit} id="ka-form" noValidate>
-          <b style={{ fontSize: 15 }}>Khai báo người được bảo hiểm</b>
-          <InsuredFields idPrefix="ka" value={form} buyer={account} errors={errors} onChange={(next) => { setForm(next); setErrors({}); }} />
-          <b style={{ fontSize: 15, marginTop: 4 }}>Bằng chứng mua hàng</b>
-          <p className="tiny muted" style={{ margin: 0 }}>
-            Mỗi túi gạo được 01 suất bảo hiểm. Vui lòng chụp rõ túi gạo Việt Cam bạn đã mua (hoặc hoá đơn). Việt Cam duyệt
-            ảnh rồi mới kích hoạt bảo hiểm.
-          </p>
-          <div className="field">
-            <label htmlFor="ka-place">Nơi mua *</label>
-            <input className={'input' + (field === 'purchasePlace' ? ' ck-invalid' : '')} id="ka-place" maxLength={160} value={place}
-              onChange={(e: any) => { setPlace(e.target.value); if (field === 'purchasePlace') setField(''); }}
-              placeholder="VD: Tạp hoá Minh Anh, chợ Bà Chiểu, Bình Thạnh" />
-          </div>
-          <div className={'ka-proof' + (field === 'proof' ? ' err' : '')} id="ka-proof">
-            {proof ? (
-              <img src={proof} alt="Ảnh túi gạo / hoá đơn đã chọn" />
-            ) : (
-              <span className="ka-proof-empty"><Icon name="camera" size={26} />{proofBusy ? 'Đang xử lý ảnh…' : 'Chưa có ảnh'}</span>
-            )}
-            <label className="btn btn-outline btn-sm">
-              <Icon name="camera" size={15} /> {proof ? 'Chụp / chọn ảnh khác' : 'Chụp hoặc chọn ảnh'}
-              <input type="file" accept="image/*" capture="environment" id="ka-proof-input" onChange={pickProof} hidden />
-            </label>
-          </div>
-          <label className={'ka-consent' + (field === 'consent' ? ' err' : '')}>
-            <input type="checkbox" id="ka-consent" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
-            <span>{CONSENT_TEXT}</span>
-          </label>
-          {error ? <div className="form-error" id="ka-error" role="alert">{error}</div> : null}
-          <button className="btn btn-lg" type="submit" id="ka-submit" disabled={busy}>
-            {busy ? 'Đang gửi…' : 'Gửi đăng ký bảo hiểm'}
-          </button>
-          <p className="tiny muted">
-            Mỗi túi gạo chỉ đăng ký 01 lần; mỗi số CCCD được tối đa 1 suất đang chờ duyệt hoặc đang hiệu lực. Khi suất hết hạn,
-            bạn có thể đăng ký suất mới với túi gạo mua sau.
-          </p>
-        </form>
+        <ApplicationWizard program={program} account={account} onDone={() => { toast('Đăng ký bảo hiểm thành công', 'ok'); loadMine(); }} />
       )}
 
       {user ? <MyPolicyList policies={mine} /> : null}

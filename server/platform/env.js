@@ -15,6 +15,9 @@
 //   SITE_HOSTS                 (tuỳ chọn) các tên miền chính chạy song song, cách nhau dấu phẩy — mỗi tên miền tự làm
 //                              canonical/sitemap cho mình. Bỏ trống = danh sách mặc định trong server/seo.js.
 //                              Không đặt → dùng tên miền của request.
+//   ANTHROPIC_API_KEY          (tuỳ chọn) đọc ảnh CCCD/VNeID và số seri bao bì bằng Claude (server/lib/ai-ocr.js)
+//   ESMS_API_KEY, ESMS_SECRET_KEY, ESMS_BRANDNAME, ESMS_OTP_TEMPLATE, ESMS_SANDBOX
+//                              gửi OTP xác nhận đăng ký bảo hiểm qua eSMS.vn (server/lib/sms.js)
 
 import path from 'node:path';
 import { createPgClient, PgD1 } from './pg-d1.js';
@@ -86,6 +89,16 @@ export function getEnv(source = process.env) {
     SITE_HOSTS: String(source.SITE_HOSTS || ''),
     // Khoá xác thực webhook SePay (header "Authorization: Apikey <khoá>"). Chỉ đọc ở server, không trả về trình duyệt.
     SEPAY_WEBHOOK_API_KEY: source.SEPAY_WEBHOOK_API_KEY || '',
+    // Đăng ký bảo hiểm: đọc ảnh bằng Claude + OTP qua eSMS. Chỉ đọc ở server.
+    ANTHROPIC_API_KEY: source.ANTHROPIC_API_KEY || '',
+    ANTHROPIC_OCR_MODEL: source.ANTHROPIC_OCR_MODEL || '',
+    ESMS_API_KEY: source.ESMS_API_KEY || '',
+    ESMS_SECRET_KEY: source.ESMS_SECRET_KEY || '',
+    ESMS_BRANDNAME: source.ESMS_BRANDNAME || '',
+    ESMS_OTP_TEMPLATE: source.ESMS_OTP_TEMPLATE || '',
+    ESMS_SANDBOX: source.ESMS_SANDBOX === '1',
+    // Mã OTP hiện trên trình duyệt thay vì gửi SMS — chỉ để chạy thử, luôn tắt trên Vercel production.
+    OTP_DEV_MODE: source.OTP_DEV_MODE === '1' && source.VERCEL_ENV !== 'production',
     // Không còn danh tính "chủ app" của Nexrall: quản trị viên là app_users.role = 'admin'.
     OWNER_ID: '',
     USER_ID: '',

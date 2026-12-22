@@ -99,6 +99,13 @@ function buildCdn() {
   copy(path.join(nm, 'lucide/dist/umd/lucide.min.js'), path.join(cdn, 'lucide/dist/umd/lucide.min.js'));
   // Tạo mã QR ngay trên trình duyệt (poster bảo hiểm, phân hệ QR) — tự phục vụ, không phụ thuộc CDN ngoài.
   copy(path.join(nm, 'qrcode-generator/qrcode.js'), path.join(cdn, 'qrcode-generator/qrcode.js'));
+  // Đăng ký bảo hiểm (/kich-hoat): đọc mã QR trên CCCD (jsQR) và xem trước Bản yêu cầu .docx (JSZip + docx-preview).
+  // Chỉ nạp khi khách tới bước cần dùng (src/lib/vendor-script.ts).
+  copy(path.join(nm, 'jszip/dist/jszip.min.js'), path.join(cdn, 'jszip/jszip.min.js'));
+  copy(path.join(nm, 'docx-preview/dist/docx-preview.min.js'), path.join(cdn, 'docx-preview/docx-preview.min.js'));
+  const jsqr = esbuild.transformSync(fs.readFileSync(path.join(nm, 'jsqr/dist/jsQR.js'), 'utf8'), { minify: true, legalComments: 'none' }).code;
+  fs.mkdirSync(path.join(cdn, 'jsqr'), { recursive: true });
+  fs.writeFileSync(path.join(cdn, 'jsqr/jsQR.min.js'), jsqr);
 }
 
 // Font Be Vietnam Pro tự host (không gọi Google Fonts): chép woff2 các cỡ 400–800 và sinh

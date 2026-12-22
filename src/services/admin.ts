@@ -494,20 +494,25 @@ export const activatePolicy = (body: {
   phone?: string;
 }): Promise<ActivateResponse> => post<ActivateResponse>('/insurance/activate', body);
 
-/** Tự kích hoạt khi mua ngoài — quét QR trên bao bì (cần đăng nhập). */
-export const activatePackaging = (body: {
-  relation: 'self' | 'relative';
-  name: string;
-  idNumber: string;
-  dob: string;
-  gender: string;
-  phone: string;
-  email: string;
-  consent: boolean;
-  /** Ảnh túi gạo / hoá đơn (data URL JPEG đã nén) + nơi mua — bắt buộc, admin duyệt trước khi có hiệu lực. */
-  proof: string;
-  purchasePlace: string;
-}): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', { ...body, mode: 'packaging' });
+// ---- Đăng ký bảo hiểm theo Bản yêu cầu (mua tại cửa hàng/đại lý, quét QR trên bao bì) — cần đăng nhập.
+
+export interface ScannedIdFields { idNumber: string; name: string; dob: string; gender: '' | 'Nam' | 'Nữ'; address: string }
+
+/** Ảnh CCCD / VNeID (data URL đã nén) → thông tin đọc được (khi trình duyệt không đọc được mã QR). */
+export const scanIdImage = (image: string) => post<{ fields: ScannedIdFields }>('/insurance/scan/id', { image });
+
+/** Ảnh số seri trên bao bì → seri + đã được dùng chưa. */
+export const scanSerialImage = (image: string) => post<{ serial: string; used: boolean }>('/insurance/scan/serial', { image });
+
+export interface ApplyOtpResponse { otpId: string; phone: string; expiresIn: number; devCode?: string }
+
+/** Gửi mã OTP về số điện thoại Bên mua bảo hiểm (sau khi khách xem trước và đồng ý). */
+export const requestApplyOtp = (body: { application: unknown; serialPhoto: string }) =>
+  post<ApplyOtpResponse>('/insurance/apply/otp', body);
+
+/** Xác nhận OTP → tạo suất có hiệu lực ngay. */
+export const confirmApply = (body: { otpId: string; code: string; application: unknown; serialPhoto: string }) =>
+  post<{ ok: boolean; policy: MyPolicy }>('/insurance/apply/confirm', body);
 
 export const fetchMyPolicies = (): Promise<MyPoliciesResponse> => get<MyPoliciesResponse>('/insurance/mine');
 

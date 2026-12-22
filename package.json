@@ -18,9 +18,13 @@
     "test:smoke:local": "node --env-file=.env.test.local scripts/smoke-test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "bcryptjs": "^3.0.3",
+    "docx-preview": "^0.4.1",
     "esbuild": "^0.24.0",
+    "jsqr": "^1.4.0",
+    "jszip": "^3.10.2",
     "lucide": "^0.460.0",
     "postgres": "^3.4.11",
     "qrcode-generator": "^1.4.4",

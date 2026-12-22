@@ -114,7 +114,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
             <ol>
               <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>{location.host.replace(/^www\./, '')}</b>.</li>
               <li>Bấm <b>Kích hoạt bảo hiểm</b>, đăng nhập tài khoản.</li>
-              <li>Điền thông tin người được bảo hiểm, <b>chụp ảnh túi gạo</b> hoặc hoá đơn → Việt Cam <b>duyệt</b> rồi kích hoạt.</li>
+              <li>Chụp <b>CCCD / VNeID</b> để tự điền Bản yêu cầu bảo hiểm, chụp <b>số seri</b> trên bao bì (mỗi seri đăng ký 01 lần).</li>
+              <li>Xem trước Bản yêu cầu, xác nhận bằng <b>mã OTP</b> gửi về số điện thoại → bảo hiểm có hiệu lực ngay.</li>
             </ol>
           </div>
           <div className="tl-way tl-way-cert">

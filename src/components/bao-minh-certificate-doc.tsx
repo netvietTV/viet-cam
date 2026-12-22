@@ -19,7 +19,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 export function CertificateDocument({ cert }: { cert: BmCertificateData }) {
   const insured = cert.insured;
-  const relation = bmRelationText(insured.relation);
+  const relation = insured.relationText || bmRelationText(insured.relation);
   const dobText = bmDobText(cert);
   let n = 7;
   return (

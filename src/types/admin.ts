@@ -565,6 +565,23 @@ export interface InsurancePolicy {
   proofDuplicates?: number;
   /** Số suất bao bì khác của cùng tài khoản trong ±30 ngày. */
   userPackaging30d?: number;
+  /** Đăng ký theo Bản yêu cầu (mẫu IE_1): số seri bao bì, bản yêu cầu đầy đủ, lúc xác nhận OTP. */
+  serial?: string;
+  application?: StoredApplication | null;
+  phoneVerifiedAt?: number;
+}
+
+/** Bản yêu cầu bảo hiểm đã lưu ở server (server/lib/insurance.js → validateApplication + seri). */
+export interface StoredApplication {
+  version: string;
+  buyer: { name: string; dob: string; idNumber: string; gender: string; phone: string; email: string; taxCode: string; address: string };
+  insuredSameAsBuyer: boolean;
+  insured: { name: string; dob: string; idNumber: string; gender: string; phone: string; email: string; relation: string };
+  beneficiary: { mode: 'law' | 'designated'; name: string; idNumber: string; relation: string };
+  serial: string;
+  serialRead: string;
+  otpPhone: string;
+  confirmedAt: number;
 }
 
 export interface RegistrationStats {
@@ -750,6 +767,8 @@ export interface MyPolicy {
   /** Suất từ QR bao bì: nơi mua khách ghi; lý do khi bị từ chối. */
   purchasePlace?: string;
   reviewNote?: string;
+  /** Số seri bao bì (đăng ký theo Bản yêu cầu). */
+  serial?: string;
 }
 
 export interface MyPoliciesResponse {

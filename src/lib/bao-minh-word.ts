@@ -9,7 +9,7 @@ const WORD_TEMPLATE = '/files/mau-giay-chung-nhan-bao-minh.docx';
 /** Dữ liệu tối thiểu để điền mẫu — trùng dạng với GET .../certificate. */
 export interface BmCertificateData {
   code: string;
-  insured: { name: string; dob: string; birthYear?: number; idNumber: string; gender: string; relation: 'self' | 'relative' | string; phone: string; email: string };
+  insured: { name: string; dob: string; birthYear?: number; idNumber: string; gender: string; relation: 'self' | 'relative' | string; relationText?: string; phone: string; email: string };
   startAt: number;
   endAt: number;
   issuedAt: number;
@@ -36,7 +36,7 @@ export async function downloadBmWord(c: BmCertificateData): Promise<void> {
       'NgaySinhNĐBH': bmDobText(c),
       'SoCCCD/HochieuNĐBH': i.idNumber || '',
       'GioiTinhBMBH': i.gender || '',
-      'MoiquanhevoiBMBH': bmRelationText(i.relation),
+      'MoiquanhevoiBMBH': i.relationText || bmRelationText(i.relation),
       'DienThoaiNĐBH': i.phone || '',
       'EmailNĐBH': i.email || '',
       'NgayBatDauThoiHanBH': c.startAt ? formatDate(c.startAt, true) : '',
