@@ -246,8 +246,8 @@ export default function InsurancePosterPage() {
                   </>
                 ) : (
                   <>
-                    <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, khai <b>CCCD</b> người được bảo hiểm</div></li>
-                    <li><span>3</span><div>Xác nhận — bảo hiểm <b>có hiệu lực ngay</b></div></li>
+                    <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, điền thông tin người được bảo hiểm và <b>chụp ảnh túi gạo</b></div></li>
+                    <li><span>3</span><div>Việt Cam <b>duyệt</b> — bảo hiểm có hiệu lực từ lúc duyệt</div></li>
                   </>
                 )}
               </ol>

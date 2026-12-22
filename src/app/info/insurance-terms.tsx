@@ -105,8 +105,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
             <span className="tl-way-tag"><Icon name="globe" size={15} /> Mua trên {location.host.replace(/^www\./, '')}</span>
             <ol>
               <li><b>Đặt mua gạo</b> {bag} trên website.</li>
-              <li>Khi Việt Cam <b>xác nhận đơn</b>, suất bảo hiểm tự có hiệu lực.</li>
-              <li>Vào <b>Đơn hàng</b> → khai <b>CCCD</b> người được bảo hiểm.</li>
+              <li>Điền <b>thông tin người được bảo hiểm</b> ngay ở bước thanh toán (hoặc sau, ở trang đơn hàng).</li>
+              <li>Khi Việt Cam <b>xác nhận đơn</b>, suất bảo hiểm có hiệu lực.</li>
             </ol>
           </div>
           <div className="tl-way">
@@ -114,7 +114,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
             <ol>
               <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>{location.host.replace(/^www\./, '')}</b>.</li>
               <li>Bấm <b>Kích hoạt bảo hiểm</b>, đăng nhập tài khoản.</li>
-              <li>Khai <b>CCCD</b> của bạn hoặc người thân → <b>có hiệu lực ngay</b>.</li>
+              <li>Điền thông tin người được bảo hiểm, <b>chụp ảnh túi gạo</b> hoặc hoá đơn → Việt Cam <b>duyệt</b> rồi kích hoạt.</li>
             </ol>
           </div>
           <div className="tl-way tl-way-cert">

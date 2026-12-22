@@ -2897,3 +2897,9 @@ ul.gcn-p { padding-left: 18px; }
 .ins-fields { display: grid; gap: 12px; }
 .ins-fields .grid-2 { gap: 12px; }
 @media (max-width: 640px) { .ins-fields .grid-2 { grid-template-columns: 1fr; } }
+
+/* Kích hoạt từ QR bao bì — ảnh túi gạo / hoá đơn */
+.ka-proof { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px; border: 1px dashed var(--line, #e3e8ef); border-radius: 14px; background: #fafbfc; }
+.ka-proof.err { border-color: var(--danger); background: var(--danger-50); }
+.ka-proof img { width: 132px; height: 132px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, #e3e8ef); background: #fff; }
+.ka-proof-empty { width: 132px; height: 132px; display: grid; place-items: center; align-content: center; gap: 6px; border-radius: 10px; background: #fff; color: var(--muted, #667085); font-size: 12.5px; text-align: center; }

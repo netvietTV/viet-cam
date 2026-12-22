@@ -44,7 +44,7 @@ async function lookup(request, env, url) {
   const key = identifier(url);
   if (!key) return bad('Thiếu mã suất bảo hiểm');
   const row = await env.DB.prepare(FIND_POLICY).bind(key, key.toUpperCase()).first();
-  if (!row) return bad('Không tìm thấy suất bảo hiểm này', 404);
+  if (!row || row.source === 'packaging') return bad('Không tìm thấy suất bảo hiểm này', 404);
   return json({ policy: publicView(row) });
 }
 
@@ -68,8 +68,9 @@ async function activate(request, env) {
   if (name.length < 2) return bad('Vui lòng nhập họ tên người được bảo hiểm');
 
   const row = await env.DB.prepare(FIND_POLICY).bind(key, key.toUpperCase()).first();
-  // Suất của đơn web có hiệu lực khi Việt Cam xác nhận đơn — không kích hoạt bằng mã ở đây.
-  if (!row || row.order_id) return bad('Không tìm thấy suất bảo hiểm này', 404);
+  // Suất của đơn web có hiệu lực khi Việt Cam xác nhận đơn; suất từ QR bao bì chỉ có hiệu lực khi admin duyệt
+  // ảnh mua hàng — cả hai đều không kích hoạt bằng mã ở đây.
+  if (!row || row.order_id || row.source === 'packaging') return bad('Không tìm thấy suất bảo hiểm này', 404);
 
   if (row.status === 'cancelled') return bad('Suất bảo hiểm này đã bị huỷ', 409);
   if (row.status === 'activated') return json({ ok: true, alreadyActivated: true, policy: publicView(row) });
@@ -195,15 +196,47 @@ function mineView(row) {
     beneficiaryId: maskCccd(row.beneficiary_id),
     activatedAt: Number(row.activated_at || 0),
     expiresAt: Number(row.expires_at || 0),
+    // Suất bao bì: 'issued' = chờ Việt Cam duyệt ảnh mua hàng; bị từ chối → 'cancelled' kèm lý do.
+    purchasePlace: row.purchase_place || '',
+    reviewNote: row.review_note || '',
   };
 }
 
+/** Ảnh bằng chứng mua hàng (túi gạo / hoá đơn): data URL JPG/PNG/WebP do trình duyệt đã nén, tối đa 3MB. */
+const PROOF_MAX_BYTES = 3 * 1024 * 1024;
+const PROOF_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+function sniffImage(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (bytes.length > 12 && String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
+  return '';
+}
+
+/** Trả { bytes, type, sha256 } hoặc { error }. */
+async function parseProof(value) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(value || ''));
+  if (!m) return { error: 'Vui lòng chụp hoặc chọn ảnh túi gạo / hoá đơn mua hàng' };
+  if (m[2].length > Math.ceil(PROOF_MAX_BYTES / 3) * 4 + 4) return { error: 'Ảnh quá lớn, vui lòng chọn ảnh khác' };
+  const bytes = new Uint8Array(Buffer.from(m[2], 'base64'));
+  if (bytes.byteLength < 1024) return { error: 'Ảnh không hợp lệ, vui lòng chụp lại' };
+  const type = sniffImage(bytes);
+  if (!type) return { error: 'Ảnh không đúng định dạng JPG / PNG / WebP' };
+  const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+  return { bytes, type, sha256 };
+}
+
+/** Số suất bao bì chờ duyệt tối đa của một tài khoản (chống gửi hàng loạt). */
+const MAX_PENDING_PER_USER = 5;
+
 /**
  * Tự kích hoạt khi mua ngoài (cửa hàng / đại lý): quét QR trên bao bì → /kich-hoat.
- * Bắt buộc đăng nhập; người được bảo hiểm là chủ tài khoản hoặc người thân (khai CCCD 12 số).
- * Giới hạn: mỗi CCCD tối đa 1 suất đang hiệu lực — kiểm tra trước, và chỉ mục duy nhất một phần
- * (idx_policies_pkg_active) chặn hai lần kích hoạt đồng thời. Hạn mức / ngân sách chương trình được
- * kiểm tra lại trong cùng giao dịch (chia cho 0 → rollback).
+ * Bao bì dùng CHUNG một mã QR nên hệ thống không biết túi nào đã dùng → khách phải gửi ảnh túi gạo / hoá đơn và
+ * nơi mua; suất ở trạng thái 'issued' (chờ duyệt) đến khi admin duyệt (POST /admin/policies/:code/review), thời hạn
+ * tính từ lúc duyệt. Bắt buộc đăng nhập; người được bảo hiểm là chủ tài khoản hoặc người thân.
+ * Giới hạn: mỗi CCCD tối đa 1 suất đang chờ duyệt hoặc đang hiệu lực — kiểm tra trước, và chỉ mục duy nhất một phần
+ * (idx_policies_pkg_open) chặn hai lần gửi đồng thời. Hạn mức / ngân sách chương trình được kiểm tra lại trong cùng
+ * giao dịch (chia cho 0 → rollback).
  */
 async function activatePackaging(request, env, program, body) {
   const { user, response } = await requireUser(request, env);
@@ -217,37 +250,51 @@ async function activatePackaging(request, env, program, body) {
   const checked = validateInsured(body, { name: user.name, phone: user.phone, email: user.email });
   if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
   const { relation, name, idNumber: cccd, dob, gender, phone, email } = checked.data;
+  const purchasePlace = cleanText(body.purchasePlace, 160);
+  if (purchasePlace.length < 3) return json({ error: 'Vui lòng ghi nơi mua gạo (tên cửa hàng / đại lý, khu vực)', field: 'purchasePlace' }, 400);
+  const proof = await parseProof(body.proof);
+  if (proof.error) return json({ error: proof.error, field: 'proof' }, 400);
   if (body.consent !== true) {
     return json({ error: 'Vui lòng đồng ý chia sẻ thông tin cho đơn vị bảo hiểm', field: 'consent' }, 400);
+  }
+  if (!env.PRIVATE_STORAGE) return bad('Chưa cấu hình kho lưu trữ ảnh, vui lòng liên hệ Việt Cam', 503);
+
+  const pendingMine = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM insurance_policies WHERE user_id = ? AND source = 'packaging' AND status = 'issued'",
+  ).bind(user.id).first();
+  if (Number((pendingMine && pendingMine.n) || 0) >= MAX_PENDING_PER_USER) {
+    return json({ error: 'Bạn đang có ' + MAX_PENDING_PER_USER + ' suất chờ duyệt. Vui lòng đợi Việt Cam duyệt xong rồi gửi tiếp.', code: 'pending_limit' }, 409);
   }
 
   const idHash = await cccdHash(cccd);
   const busyMessage = (expiresAt) => 'CCCD này đang có suất bảo hiểm còn hiệu lực' +
     (expiresAt ? ' đến ' + vnDate(expiresAt) : '') + '. Bạn có thể kích hoạt suất mới sau khi suất hiện tại hết hạn.';
-  const active = await env.DB.prepare(
-    `SELECT expires_at FROM insurance_policies
-     WHERE id_hash = ? AND status = 'activated' AND (expires_at IS NULL OR expires_at > ?)
+  const pendingMessage = 'CCCD này đang có suất bảo hiểm chờ Việt Cam duyệt. Vui lòng đợi kết quả trước khi gửi suất mới.';
+  const open = await env.DB.prepare(
+    `SELECT status, expires_at FROM insurance_policies
+     WHERE id_hash = ? AND ((status = 'activated' AND (expires_at IS NULL OR expires_at > ?)) OR (status = 'issued' AND source = 'packaging'))
      ORDER BY expires_at DESC LIMIT 1`,
   ).bind(idHash, now).first();
-  if (active) return json({ error: busyMessage(active.expires_at), code: 'cccd_active' }, 409);
+  if (open) return json({ error: open.status === 'issued' ? pendingMessage : busyMessage(open.expires_at), code: 'cccd_active' }, 409);
 
   const quotaTotal = Number(program.quota_total || 0);
   const budgetTotal = Number(program.budget_total || 0);
   const premiumFee = Number(program.premium_fee || 0);
   const outOfQuota = 'Chương trình đã hết suất bảo hiểm. Cảm ơn bạn đã quan tâm!';
   const used = await env.DB.prepare(
-    'SELECT COUNT(*) AS n, COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ?',
+    "SELECT COUNT(*) AS n, COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled'",
   ).bind(program.id).first();
   if (Number(used.n || 0) >= quotaTotal || (premiumFee > 0 && Number(used.s || 0) + premiumFee > budgetTotal)) {
     return json({ error: outOfQuota, code: 'quota' }, 409);
   }
 
-  const durationDays = Number(program.duration_days || 30);
-  const expiresAt = now + durationDays * 86400;
   const code = newPolicyCode(now) + '-P';
+  const proofKey = 'insurance/' + user.id + '/' + code + '.' + PROOF_TYPES[proof.type];
+  await env.PRIVATE_STORAGE.put(proofKey, proof.bytes, { httpMetadata: { contentType: proof.type } });
+  const dropProof = () => (env.PRIVATE_STORAGE.remove ? env.PRIVATE_STORAGE.remove(proofKey).catch(() => {}) : null);
   try {
     await env.DB.batch([
-      // Suất cũ của CCCD này đã quá hạn nhưng chưa chuyển trạng thái → 'expired' để kích hoạt lại được.
+      // Suất cũ của CCCD này đã quá hạn nhưng chưa chuyển trạng thái → 'expired' để gửi suất mới được.
       env.DB.prepare(
         "UPDATE insurance_policies SET status = 'expired' WHERE id_hash = ? AND status = 'activated' AND expires_at IS NOT NULL AND expires_at <= ?",
       ).bind(idHash, now),
@@ -256,33 +303,38 @@ async function activatePackaging(request, env, program, body) {
            customer_name, customer_phone, customer_email, beneficiary_name, beneficiary_id, beneficiary_dob,
            beneficiary_gender, beneficiary_phone, beneficiary_email,
            status, premium_fee, premium_status, benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
-           source, user_id, beneficiary_relation, id_hash, consent_at, consent_version, consent_ip, consent_ua)
-         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,?,?,?,'activated',?,'pending',?,?,NULL,?,?,?,'packaging',?,?,?,?,?,?,?)`,
+           source, user_id, beneficiary_relation, id_hash, consent_at, consent_version, consent_ip, consent_ua,
+           proof_key, proof_sha256, purchase_place)
+         VALUES (?,?,?,NULL,NULL,1,?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,NULL,?,NULL,NULL,'packaging',?,?,?,?,?,?,?,?,?,?)`,
       ).bind(
         crypto.randomUUID(), code, program.id, 'Mã trên bao bì',
         cleanText(user.name, 120) || name, String(user.phone || '').replace(/[\s.]/g, '') || phone, user.email || '',
         name, cccd, dob, gender, phone, email || null,
-        premiumFee, Number(program.benefit_amount || 0), newToken(), now, now, expiresAt,
+        premiumFee, Number(program.benefit_amount || 0), newToken(), now,
         user.id, relation, idHash, now, CONSENT_VERSION, clientIp(request),
         cleanText(request.headers.get('user-agent'), 300),
+        proofKey, proof.sha256, purchasePlace,
       ),
       env.DB.prepare(
-        `SELECT 1 / (CASE WHEN (SELECT COUNT(*) FROM insurance_policies WHERE program_id = ?) <= ?
-             AND (? <= 0 OR (SELECT COALESCE(SUM(premium_fee),0) FROM insurance_policies WHERE program_id = ?) <= ?)
+        `SELECT 1 / (CASE WHEN (SELECT COUNT(*) FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled') <= ?
+             AND (? <= 0 OR (SELECT COALESCE(SUM(premium_fee),0) FROM insurance_policies WHERE program_id = ? AND status <> 'cancelled') <= ?)
            THEN 1 ELSE 0 END) AS ok`,
       ).bind(program.id, quotaTotal, premiumFee, program.id, budgetTotal),
     ]);
   } catch (error) {
+    await dropProof();
     const msg = String((error && error.message) || error);
-    if (/duplicate key|unique/i.test(msg)) return json({ error: busyMessage(0), code: 'cccd_active' }, 409);
+    if (/duplicate key|unique/i.test(msg)) return json({ error: pendingMessage, code: 'cccd_active' }, 409);
     if (/division by zero/i.test(msg)) return json({ error: outOfQuota, code: 'quota' }, 409);
     throw error;
   }
   const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(code).first();
+  const dup = await env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE proof_sha256 = ? AND code <> ?').bind(proof.sha256, code).first();
   await notify(env, {
-    type: 'insurance.activated', module: 'bao-hiem', ref: code, link: '/admin/bao-hiem?q=' + code,
-    title: 'Kích hoạt bảo hiểm từ bao bì ' + code,
-    body: (cleanText(user.name, 120) || 'Khách hàng') + ' · ' + (relation === 'relative' ? 'cho người thân' : 'cho bản thân'),
+    type: 'insurance.pending', module: 'bao-hiem', ref: code, link: '/admin/bao-hiem?q=' + code,
+    title: 'Suất bảo hiểm bao bì chờ duyệt ' + code,
+    body: (cleanText(user.name, 120) || 'Khách hàng') + ' · ' + (relation === 'relative' ? 'cho người thân' : 'cho bản thân') +
+      ' · mua tại ' + purchasePlace + (Number((dup && dup.n) || 0) ? ' · ẢNH TRÙNG với suất khác' : ''),
   });
   return json({ ok: true, policy: mineView(row) }, 201);
 }
@@ -371,7 +423,7 @@ async function mine(request, env) {
   const { user, response } = await requireUser(request, env);
   if (response) return response;
   const { results } = await env.DB.prepare(
-    SELECT_POLICY + ' WHERE i.user_id = ? ORDER BY i.activated_at DESC LIMIT 20',
+    SELECT_POLICY + ' WHERE i.user_id = ? ORDER BY COALESCE(i.activated_at, i.issued_at) DESC LIMIT 20',
   ).bind(user.id).all();
   const now = Math.floor(Date.now() / 1000);
   return json({

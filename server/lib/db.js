@@ -1160,6 +1160,22 @@ const EXTRA_MIGRATIONS = [
       ON CONFLICT DO NOTHING;
       UPDATE admin_notifications SET module = 'bao-hiem', link = '/admin/bao-hiem' WHERE module IN ('qr', 'chuong-trinh', 'phi-bao-hiem');`,
   },
+  {
+    id: 75,
+    // v75 — Kích hoạt từ QR bao bì phải có bằng chứng mua (22/12/2026): bao bì dùng chung một mã QR nên hệ thống không
+    //  biết túi nào đã dùng. Khách chụp ảnh túi gạo / hoá đơn + ghi nơi mua; suất ở trạng thái 'issued' (chờ duyệt) đến khi
+    //  admin duyệt. proof_sha256 để phát hiện cùng một ảnh dùng cho nhiều suất. Chỉ mục duy nhất mở rộng sang suất chờ duyệt:
+    //  mỗi CCCD tối đa 1 suất bao bì đang chờ duyệt HOẶC đang hiệu lực.
+    sql: `ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS proof_key TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS proof_sha256 TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS purchase_place TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS review_note TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS reviewed_at INTEGER;
+      CREATE INDEX IF NOT EXISTS idx_policies_proof ON insurance_policies (proof_sha256);
+      DROP INDEX IF EXISTS idx_policies_pkg_active;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_pkg_open ON insurance_policies (id_hash)
+        WHERE source = 'packaging' AND status IN ('issued', 'activated');`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

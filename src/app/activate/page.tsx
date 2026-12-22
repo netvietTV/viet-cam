@@ -16,12 +16,13 @@ import { activatePackaging, activatePolicy, fetchMyPolicies, lookupPolicy } from
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage, get } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
+import { compressImage } from '../../lib/image-compress.ts';
 import { money } from '../../lib/money.ts';
 import type { PageProps } from '../../types/index.ts';
 import type { MyPolicy, PublicPolicy, PublicProgram } from '../../types/admin.ts';
 
 const STATUS_LABEL: Record<string, string> = {
-  issued: 'Chờ kích hoạt',
+  issued: 'Chờ duyệt',
   activated: 'Đang hiệu lực',
   expired: 'Đã hết hạn',
   cancelled: 'Đã huỷ',
@@ -59,7 +60,7 @@ function MyPolicyList({ policies }: { policies: MyPolicy[] }) {
   if (!policies.length) return null;
   return (
     <section className="card pad ka-mine" id="ka-mine">
-      <b style={{ fontSize: 15 }}>Suất bảo hiểm bạn đã kích hoạt</b>
+      <b style={{ fontSize: 15 }}>Suất bảo hiểm bạn đã gửi</b>
       <ul>
         {policies.map((p) => (
           <li key={p.code}>
@@ -70,8 +71,11 @@ function MyPolicyList({ policies }: { policies: MyPolicy[] }) {
               </span>
             </div>
             <div className="ka-mine-right">
-              <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{STATUS_LABEL[p.status] || p.status}</span>
+              <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : p.status === 'issued' ? 'chip-amber' : '')}>
+                {p.status === 'cancelled' && p.reviewNote ? 'Không được duyệt' : STATUS_LABEL[p.status] || p.status}
+              </span>
               {p.expiresAt ? <span className="tiny muted">{'đến ' + formatDate(p.expiresAt)}</span> : null}
+              {p.status === 'cancelled' && p.reviewNote ? <span className="tiny muted">{'Lý do: ' + p.reviewNote}</span> : null}
             </div>
           </li>
         ))}
@@ -89,6 +93,9 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
   const [errors, setErrors] = React.useState<Partial<Record<keyof InsuredInput, string>>>({});
   const [account, setAccount] = React.useState({ name: '', phone: '', email: '' });
   const [consent, setConsent] = React.useState(false);
+  const [proof, setProof] = React.useState('');
+  const [proofBusy, setProofBusy] = React.useState(false);
+  const [place, setPlace] = React.useState('');
   const [error, setError] = React.useState('');
   const [field, setField] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -124,23 +131,41 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
     const found = checkInsured(form);
     setErrors(found);
     if (Object.keys(found).length) { setError('Vui lòng kiểm tra các ô được đánh dấu.'); return; }
+    if (place.trim().length < 3) { setField('purchasePlace'); setError('Vui lòng ghi nơi bạn mua gạo (tên cửa hàng / đại lý, khu vực).'); return; }
+    if (!proof) { setField('proof'); setError('Vui lòng chụp ảnh túi gạo hoặc hoá đơn mua hàng.'); return; }
     if (!consent) { setField('consent'); setError('Vui lòng đánh dấu đồng ý chia sẻ thông tin cho đơn vị bảo hiểm.'); return; }
     setBusy(true);
     try {
-      const result = await activatePackaging({ ...insuredPayload(form), consent: true });
+      const result = await activatePackaging({ ...insuredPayload(form), consent: true, proof, purchasePlace: place.trim() });
       setDone(result.policy);
-      toast('Kích hoạt bảo hiểm thành công', 'ok');
+      setProof('');
+      toast('Đã gửi đăng ký bảo hiểm', 'ok');
       loadMine();
     } catch (submitError: any) {
       setError(errorMessage(submitError));
       const f = submitError && submitError.data && submitError.data.field;
-      if (f) { setField(f); if (f !== 'consent') setErrors({ [f]: errorMessage(submitError) }); }
+      if (f) { setField(f); if (f !== 'consent' && f !== 'proof' && f !== 'purchasePlace') setErrors({ [f]: errorMessage(submitError) }); }
     } finally {
       setBusy(false);
     }
   };
 
   const next = '/kich-hoat';
+
+  const pickProof = async (event: any) => {
+    const file: File | undefined = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    setProofBusy(true);
+    try {
+      setProof(await compressImage(file));
+      if (field === 'proof') { setField(''); setError(''); }
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setProofBusy(false);
+    }
+  };
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -170,18 +195,18 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
         <section className="card pad bt-paid" id="ka-done" role="status">
           <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={30} /></span>
           <div>
-            <b className="bt-paid-title">Kích hoạt bảo hiểm thành công</b>
-            <p>
-              {'Người được bảo hiểm: ' + done.beneficiaryName + ' (CCCD ' + done.beneficiaryId + '). '}
-              {done.expiresAt ? 'Hiệu lực đến ' + formatDate(done.expiresAt) + '.' : ''}
+            <b className="bt-paid-title">Đã gửi đăng ký — chờ Việt Cam duyệt</b>
+            <p>{'Người được bảo hiểm: ' + done.beneficiaryName + ' (CCCD ' + done.beneficiaryId + ').'}</p>
+            <p className="tiny muted">
+              {'Mã suất: ' + done.code + '. Việt Cam sẽ kiểm tra ảnh mua hàng; khi được duyệt, bảo hiểm có hiệu lực từ lúc duyệt và '}
+              bạn xem Giấy chứng nhận tại Tài khoản → Bảo hiểm của tôi. Trạng thái hiện ở danh sách bên dưới.
             </p>
-            <p className="tiny muted">{'Mã suất: ' + done.code + '. Thông tin được gửi tới đơn vị bảo hiểm để cấp quyền lợi.'}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {done.hasCertificate ? (
                 <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ka-cert">Xem giấy chứng nhận</a>
               ) : null}
               <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setDone(null); pickRelation('relative'); setConsent(false); }}>
-                Kích hoạt cho người thân khác
+                Đăng ký túi gạo khác
               </button>
             </div>
           </div>
@@ -190,16 +215,39 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
         <form className="card pad" style={{ display: 'grid', gap: 12 }} onSubmit={submit} id="ka-form" noValidate>
           <b style={{ fontSize: 15 }}>Khai báo người được bảo hiểm</b>
           <InsuredFields idPrefix="ka" value={form} buyer={account} errors={errors} onChange={(next) => { setForm(next); setErrors({}); }} />
+          <b style={{ fontSize: 15, marginTop: 4 }}>Bằng chứng mua hàng</b>
+          <p className="tiny muted" style={{ margin: 0 }}>
+            Mỗi túi gạo được 01 suất bảo hiểm. Vui lòng chụp rõ túi gạo Việt Cam bạn đã mua (hoặc hoá đơn). Việt Cam duyệt
+            ảnh rồi mới kích hoạt bảo hiểm.
+          </p>
+          <div className="field">
+            <label htmlFor="ka-place">Nơi mua *</label>
+            <input className={'input' + (field === 'purchasePlace' ? ' ck-invalid' : '')} id="ka-place" maxLength={160} value={place}
+              onChange={(e: any) => { setPlace(e.target.value); if (field === 'purchasePlace') setField(''); }}
+              placeholder="VD: Tạp hoá Minh Anh, chợ Bà Chiểu, Bình Thạnh" />
+          </div>
+          <div className={'ka-proof' + (field === 'proof' ? ' err' : '')} id="ka-proof">
+            {proof ? (
+              <img src={proof} alt="Ảnh túi gạo / hoá đơn đã chọn" />
+            ) : (
+              <span className="ka-proof-empty"><Icon name="camera" size={26} />{proofBusy ? 'Đang xử lý ảnh…' : 'Chưa có ảnh'}</span>
+            )}
+            <label className="btn btn-outline btn-sm">
+              <Icon name="camera" size={15} /> {proof ? 'Chụp / chọn ảnh khác' : 'Chụp hoặc chọn ảnh'}
+              <input type="file" accept="image/*" capture="environment" id="ka-proof-input" onChange={pickProof} hidden />
+            </label>
+          </div>
           <label className={'ka-consent' + (field === 'consent' ? ' err' : '')}>
             <input type="checkbox" id="ka-consent" checked={consent} onChange={(e: any) => setConsent(e.target.checked)} />
             <span>{CONSENT_TEXT}</span>
           </label>
           {error ? <div className="form-error" id="ka-error" role="alert">{error}</div> : null}
           <button className="btn btn-lg" type="submit" id="ka-submit" disabled={busy}>
-            {busy ? 'Đang kích hoạt…' : 'Kích hoạt bảo hiểm'}
+            {busy ? 'Đang gửi…' : 'Gửi đăng ký bảo hiểm'}
           </button>
           <p className="tiny muted">
-            Mỗi số CCCD được tối đa 1 suất đang hiệu lực. Khi suất hết hạn, bạn có thể kích hoạt suất mới với túi gạo mua sau.
+            Mỗi túi gạo chỉ đăng ký 01 lần; mỗi số CCCD được tối đa 1 suất đang chờ duyệt hoặc đang hiệu lực. Khi suất hết hạn,
+            bạn có thể đăng ký suất mới với túi gạo mua sau.
           </p>
         </form>
       )}

@@ -191,6 +191,14 @@ function policyRow(row) {
     orderStatus: row.order_status || '',
     consentIp: row.consent_ip || '',
     hasInfo: !!row.beneficiary_id,
+    // Suất từ QR bao bì: ảnh mua hàng + nơi mua; 'issued' = chờ duyệt.
+    awaitingReview: row.source === 'packaging' && row.status === 'issued',
+    hasProof: !!row.proof_key,
+    purchasePlace: row.purchase_place || '',
+    reviewNote: row.review_note || '',
+    reviewedAt: Number(row.reviewed_at || 0),
+    proofDuplicates: Number(row.proof_dups || 0),
+    userPackaging30d: Number(row.user_pkg_30d || 0),
   };
 }
 
@@ -214,6 +222,8 @@ function policyFilter(url) {
   if (PREMIUM_STATUSES.includes(premium)) { clauses.push('i.premium_status = ?'); binds.push(premium); }
   if (program) { clauses.push('i.program_id = ?'); binds.push(program); }
   if (source === 'order' || source === 'packaging') { clauses.push('i.source = ?'); binds.push(source); }
+  if (status === 'review') clauses.push("i.source = 'packaging' AND i.status = 'issued'");
+  if (status === 'issued') clauses.push("i.source <> 'packaging'");
   if (info === 'done') clauses.push("(i.beneficiary_id IS NOT NULL AND i.beneficiary_id <> '')");
   if (info === 'missing') clauses.push("(i.beneficiary_id IS NULL OR i.beneficiary_id = '') AND i.status IN ('issued', 'activated')");
   if (q) {
@@ -224,7 +234,10 @@ function policyFilter(url) {
   return { where: clauses.length ? clauses.join(' AND ') : '1 = 1', binds };
 }
 
-const POLICY_SELECT = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.status AS order_status
+const POLICY_SELECT = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.status AS order_status,
+    (SELECT COUNT(*) FROM insurance_policies d WHERE i.proof_sha256 IS NOT NULL AND d.proof_sha256 = i.proof_sha256 AND d.id <> i.id) AS proof_dups,
+    (SELECT COUNT(*) FROM insurance_policies u WHERE i.source = 'packaging' AND u.user_id = i.user_id AND u.source = 'packaging'
+       AND u.id <> i.id AND u.issued_at > i.issued_at - 30 * 86400 AND u.issued_at < i.issued_at + 30 * 86400) AS user_pkg_30d
   FROM insurance_policies i
   LEFT JOIN insurance_programs p ON p.id = i.program_id
   LEFT JOIN orders o ON o.id = i.order_id`;
@@ -236,7 +249,8 @@ async function registrationStats(env) {
     `SELECT COUNT(*) AS total,
        COALESCE(SUM(CASE WHEN beneficiary_id IS NOT NULL AND beneficiary_id <> '' AND status <> 'cancelled' THEN 1 ELSE 0 END),0) AS registered,
        COALESCE(SUM(CASE WHEN (beneficiary_id IS NULL OR beneficiary_id = '') AND status IN ('issued','activated') THEN 1 ELSE 0 END),0) AS missing,
-       COALESCE(SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END),0) AS pending,
+       COALESCE(SUM(CASE WHEN status = 'issued' AND source <> 'packaging' THEN 1 ELSE 0 END),0) AS pending,
+       COALESCE(SUM(CASE WHEN status = 'issued' AND source = 'packaging' THEN 1 ELSE 0 END),0) AS review,
        COALESCE(SUM(CASE WHEN status = 'activated' AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END),0) AS active,
        COALESCE(SUM(CASE WHEN status = 'expired' OR (status = 'activated' AND expires_at IS NOT NULL AND expires_at <= ?) THEN 1 ELSE 0 END),0) AS expired,
        COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
@@ -244,7 +258,7 @@ async function registrationStats(env) {
      FROM insurance_policies`,
   ).bind(now, now, now - 7 * 86400).first();
   const n = (k) => Number((row && row[k]) || 0);
-  return { total: n('total'), registered: n('registered'), missing: n('missing'), pending: n('pending'), active: n('active'), expired: n('expired'), cancelled: n('cancelled'), last7: n('last7') };
+  return { total: n('total'), registered: n('registered'), missing: n('missing'), pending: n('pending'), review: n('review'), active: n('active'), expired: n('expired'), cancelled: n('cancelled'), last7: n('last7') };
 }
 
 function csvCell(value) {
@@ -270,14 +284,14 @@ async function exportPolicies(request, env, url) {
   const now = nowSeconds();
   const head = ['Mã suất', 'Trạng thái', 'Họ và tên NĐBH', 'Ngày sinh', 'Số CCCD/Hộ chiếu', 'Giới tính', 'Mối quan hệ với BMBH',
     'Số điện thoại', 'Email', 'Hiệu lực từ', 'Hiệu lực đến', 'Ngày cấp', 'Mã đơn', 'Người mua', 'SĐT người mua', 'Email người mua',
-    'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc'];
+    'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc', 'Nơi mua (QR bao bì)', 'Ghi chú duyệt'];
   const lines = [head.map(csvCell).join(',')];
   for (const row of results || []) {
     const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
     const c = certificateData(row, status);
     const dob = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.insured.dob || '');
     lines.push([
-      row.code, STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
+      row.code, row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
       c.insured.idNumber, row.beneficiary_id ? c.insured.gender : '',
       row.beneficiary_id ? (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
       row.beneficiary_id ? c.insured.phone : '', row.beneficiary_id ? c.insured.email : '',
@@ -285,6 +299,7 @@ async function exportPolicies(request, env, url) {
       row.order_code || '', row.customer_name || '', row.customer_phone || '', row.customer_email || '',
       row.product_name || '', row.source === 'packaging' ? 'QR trên bao bì' : 'Đơn hàng web',
       vnDateTime(row.issued_at, true), vnDateTime(row.consent_at, true),
+      row.purchase_place || '', row.review_note || '',
     ].map(csvCell).join(','));
   }
   const stamp = new Date().toISOString().slice(0, 10);
@@ -400,6 +415,60 @@ async function updatePolicy(request, env, code) {
   }
 
   return json({ ok: true, status, premiumStatus });
+}
+
+/** GET /admin/policies/:code/proof — ảnh túi gạo / hoá đơn khách gửi khi kích hoạt từ QR bao bì. */
+async function policyProof(env, code) {
+  const row = await env.DB.prepare('SELECT proof_key FROM insurance_policies WHERE code = ?').bind(code).first();
+  if (!row || !row.proof_key || !env.PRIVATE_STORAGE) return bad('Không có ảnh', 404);
+  const object = await env.PRIVATE_STORAGE.get(row.proof_key);
+  if (!object) return bad('Không tìm thấy ảnh', 404);
+  const ext = row.proof_key.split('.').pop();
+  const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    },
+  });
+}
+
+/**
+ * POST /admin/policies/:code/review { action: 'approve' | 'reject', note } — duyệt suất bao bì chờ duyệt.
+ * Duyệt: có hiệu lực từ lúc này, thời hạn theo chương trình. Từ chối: huỷ suất, lưu lý do (khách xem được).
+ */
+async function reviewPolicy(request, env, code) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const action = cleanText(body.action, 10);
+  const note = cleanText(body.note, 300);
+  const row = await env.DB.prepare(
+    `SELECT i.*, p.duration_days FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id WHERE i.code = ?`,
+  ).bind(code).first();
+  if (!row) return bad('Không tìm thấy suất bảo hiểm', 404);
+  if (row.source !== 'packaging' || row.status !== 'issued') return bad('Suất này không ở trạng thái chờ duyệt', 409);
+  const now = nowSeconds();
+  if (action === 'reject') {
+    if (note.length < 3) return bad('Vui lòng ghi lý do từ chối (khách sẽ thấy lý do này)');
+    await env.DB.prepare(
+      "UPDATE insurance_policies SET status = 'cancelled', review_note = ?, reviewed_at = ? WHERE code = ? AND status = 'issued'",
+    ).bind(note, now, code).run();
+    return json({ ok: true, status: 'cancelled' });
+  }
+  if (action !== 'approve') return bad('Thao tác không hợp lệ');
+  if (row.id_hash) {
+    const other = await env.DB.prepare(
+      "SELECT code, expires_at FROM insurance_policies WHERE id_hash = ? AND code <> ? AND status = 'activated' AND (expires_at IS NULL OR expires_at > ?) LIMIT 1",
+    ).bind(row.id_hash, code, now).first();
+    if (other) return bad('CCCD này đang có suất ' + other.code + ' còn hiệu lực — không duyệt thêm được', 409);
+  }
+  const expiresAt = now + Number(row.duration_days || 30) * 86400;
+  const result = await env.DB.prepare(
+    `UPDATE insurance_policies SET status = 'activated', activated_at = ?, expires_at = ?, review_note = ?, reviewed_at = ?
+     WHERE code = ? AND status = 'issued'`,
+  ).bind(now, expiresAt, note || null, now, code).run();
+  if (!result.meta || !result.meta.changes) return bad('Suất đã được xử lý', 409);
+  return json({ ok: true, status: 'activated', activatedAt: now, expiresAt });
 }
 
 async function regenerateQr(request, env, code) {
@@ -662,6 +731,8 @@ export async function handle(request, env, segments, url) {
     if (!segments[1] && request.method === 'GET') return listPolicies(request, env, url);
     if (segments[1] === 'export' && request.method === 'GET') return exportPolicies(request, env, url);
     if (segments[1] && segments[2] === 'certificate' && request.method === 'GET') return policyCertificate(request, env, segments[1]);
+    if (segments[1] && segments[2] === 'proof' && request.method === 'GET') return policyProof(env, segments[1]);
+    if (segments[1] && segments[2] === 'review' && request.method === 'POST') return reviewPolicy(request, env, segments[1]);
     if (segments[1] && segments[2] === 'qr' && request.method === 'POST') return regenerateQr(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return getPolicy(request, env, segments[1]);
     if (segments[1] && request.method === 'PATCH') return updatePolicy(request, env, segments[1]);

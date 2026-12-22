@@ -8,18 +8,19 @@ import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { InsuredFields, checkInsured, insuredPayload, type InsuredInput } from '../../components/insured-form.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
-import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, updatePolicy } from '../../services/admin.ts';
+import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, fetchPolicyProof, reviewPolicy, updatePolicy } from '../../services/admin.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { bmRelationText, downloadBmWord, type BmCertificateData } from '../../lib/bao-minh-word.ts';
 import { CertificateDocument } from '../../components/bao-minh-certificate-doc.tsx';
 import { formatDate } from '../../lib/format.ts';
 import { STATUS_MAP } from '../../constants/index.ts';
-import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog } from './ui.tsx';
+import { Chip, EmptyRow, Kpi, Modal, ModuleHead, Pager, SearchBox, confirmDialog, promptDialog } from './ui.tsx';
 import type { InsurancePolicy, PoliciesResponse } from '../../types/admin.ts';
 
 const STATUS_TABS: [string, string][] = [
   ['', 'Tất cả'],
+  ['review', 'Chờ duyệt (QR bao bì)'],
   ['issued', 'Chờ xác nhận đơn'],
   ['activated', 'Đang hiệu lực'],
   ['expired', 'Hết hạn'],
@@ -36,8 +37,10 @@ const INFO_TABS: [string, string][] = [
 function statusOf(p: InsurancePolicy): { label: string; tone: string } {
   if (p.status === 'activated' && p.expiresAt && p.expiresAt * 1000 <= Date.now()) return { label: 'Hết hạn', tone: 'grey' };
   if (p.status === 'activated') return { label: 'Đang hiệu lực', tone: 'green' };
+  if (p.status === 'issued' && p.source === 'packaging') return { label: 'Chờ duyệt', tone: 'amber' };
   if (p.status === 'issued') return { label: 'Chờ xác nhận đơn', tone: 'blue' };
   if (p.status === 'expired') return { label: 'Hết hạn', tone: 'grey' };
+  if (p.status === 'cancelled' && p.reviewNote) return { label: 'Không duyệt', tone: 'red' };
   if (p.status === 'cancelled') return { label: 'Đã huỷ', tone: 'red' };
   return { label: p.status, tone: 'grey' };
 }
@@ -122,6 +125,95 @@ function Info({ label, value }: { label: string; value?: any }) {
   );
 }
 
+/**
+ * Suất từ QR bao bì: ảnh túi gạo / hoá đơn khách gửi + nơi mua + dấu hiệu nghi vấn; duyệt hoặc từ chối.
+ * Bao bì dùng chung một mã QR nên đây là chốt chặn một túi gạo đăng ký cho nhiều người.
+ */
+function ProofReview({ policy, onDone }: { policy: InsurancePolicy; onDone: () => void }) {
+  const [src, setSrc] = React.useState('');
+  const [failed, setFailed] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    if (!policy.hasProof) return;
+    let alive = true;
+    let url = '';
+    fetchPolicyProof(policy.code)
+      .then((u) => { url = u; if (alive) setSrc(u); else URL.revokeObjectURL(u); })
+      .catch((e) => { if (alive) setFailed(errorMessage(e)); });
+    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
+  }, [policy.code]);
+
+  const approve = async () => {
+    setBusy(true);
+    try {
+      await reviewPolicy(policy.code, 'approve', '');
+      toast('Đã duyệt suất ' + policy.code + ' — bảo hiểm có hiệu lực từ bây giờ', 'ok');
+      onDone();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reject = async () => {
+    const note = await promptDialog({
+      title: 'Từ chối suất ' + policy.code,
+      message: 'Khách sẽ thấy lý do này ở trang Bảo hiểm của tôi.',
+      label: 'Lý do từ chối',
+      placeholder: 'VD: Ảnh không thấy túi gạo Việt Cam / ảnh đã dùng cho suất khác',
+      confirmLabel: 'Từ chối',
+      required: true,
+      maxLength: 300,
+    });
+    if (!note) return;
+    setBusy(true);
+    try {
+      await reviewPolicy(policy.code, 'reject', note);
+      toast('Đã từ chối suất ' + policy.code, 'ok');
+      onDone();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h4 className="adm-insreg-h">Bằng chứng mua hàng (QR bao bì)</h4>
+      <div className="adm-insreg-proof">
+        {src ? (
+          <a href={src} target="_blank" rel="noopener" title="Mở ảnh cỡ lớn"><img src={src} alt={'Ảnh mua hàng suất ' + policy.code} /></a>
+        ) : (
+          <span className="adm-insreg-noimg">{policy.hasProof ? failed || 'Đang tải ảnh…' : 'Suất này không có ảnh (kích hoạt trước khi bắt buộc ảnh)'}</span>
+        )}
+        <div style={{ display: 'grid', gap: 8, alignContent: 'start', minWidth: 0 }}>
+          <Info label="Nơi mua" value={policy.purchasePlace} />
+          {policy.proofDuplicates ? (
+            <span className="chip chip-red">{'Ảnh trùng hoàn toàn với ' + policy.proofDuplicates + ' suất khác'}</span>
+          ) : null}
+          {policy.userPackaging30d ? (
+            <span className="chip chip-amber">{'Tài khoản này có thêm ' + policy.userPackaging30d + ' suất bao bì trong ±30 ngày'}</span>
+          ) : null}
+          {policy.reviewedAt ? (
+            <span className="tiny muted">{'Đã xử lý ' + formatDate(policy.reviewedAt, true) + (policy.reviewNote ? ' · ' + policy.reviewNote : '')}</span>
+          ) : null}
+          {policy.awaitingReview ? (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-green btn-sm" type="button" id="adm-insreg-approve" disabled={busy} onClick={approve}>
+                <Icon name="check" size={14} /> Duyệt — kích hoạt bảo hiểm
+              </button>
+              <button className="btn btn-ghost btn-sm" type="button" id="adm-insreg-reject" disabled={busy} onClick={reject}>
+                <Icon name="x" size={14} /> Từ chối
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: InsurancePolicy; onClose: () => void; onSaved: () => void; onView: () => void }) {
   const [editing, setEditing] = React.useState(!policy.hasInfo && policy.status !== 'cancelled');
   const [form, setForm] = React.useState<InsuredInput>({
@@ -200,10 +292,10 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
               {policy.status !== 'cancelled' ? (
                 <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Sửa</button>
               ) : null}
-              {policy.hasInfo && policy.status !== 'cancelled' ? (
+              {policy.hasInfo && policy.status !== 'cancelled' && !policy.awaitingReview ? (
                 <button className="btn btn-ghost" type="button" onClick={onView}><Icon name="eye" size={14} /> Xem giấy chứng nhận</button>
               ) : null}
-              <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled'} onClick={word}>
+              <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled' || !!policy.awaitingReview} onClick={word}>
                 <Icon name="file-down" size={14} /> {wordBusy ? 'Đang tạo…' : 'Tải Giấy chứng nhận (Word)'}
               </button>
             </>
@@ -216,6 +308,8 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
         <span className="chip chip-grey">{policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
         {policy.orderStatus ? <span className="chip chip-grey">{'Đơn: ' + orderLabel(policy.orderStatus)}</span> : null}
       </div>
+
+      {policy.source === 'packaging' ? <ProofReview policy={policy} onDone={() => { onSaved(); onClose(); }} /> : null}
 
       <h4 className="adm-insreg-h">Người được bảo hiểm</h4>
       {editing ? (
@@ -236,12 +330,12 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
       <h4 className="adm-insreg-h">Thời hạn bảo hiểm</h4>
       <div className="adm-insreg-grid">
         <Info label="Chương trình" value={policy.programName} />
-        <Info label="Từ" value={policy.activatedAt ? formatDate(policy.activatedAt, true) : 'Khi đơn hàng được xác nhận'} />
+        <Info label="Từ" value={policy.activatedAt ? formatDate(policy.activatedAt, true) : policy.source === 'packaging' ? 'Khi được duyệt' : 'Khi đơn hàng được xác nhận'} />
         <Info label="Đến" value={policy.expiresAt ? formatDate(policy.expiresAt, true) : ''} />
         <Info label="Ngày cấp suất" value={formatDate(policy.issuedAt, true)} />
       </div>
 
-      <h4 className="adm-insreg-h">Người mua (khách đặt hàng)</h4>
+      <h4 className="adm-insreg-h">{policy.source === 'packaging' ? 'Tài khoản đăng ký' : 'Người mua (khách đặt hàng)'}</h4>
       <div className="adm-insreg-grid">
         <Info label="Họ tên" value={policy.customerName} />
         <Info label="Điện thoại" value={policy.customerPhone} />
@@ -340,14 +434,14 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
       <div className="adm-kpi">
         <Kpi label="Đã đăng ký" value={s.registered} sub={s.last7 + ' suất mới trong 7 ngày'} tone="accent" icon="users" />
         <Kpi label="Đang hiệu lực" value={s.active} sub={s.expired + ' đã hết hạn'} tone="green" icon="badge-check" />
-        <Kpi label="Chờ xác nhận đơn" value={s.pending} sub="Hiệu lực khi đơn được xác nhận" tone="blue" icon="clock" />
+        <Kpi label="Chờ duyệt (QR bao bì)" value={s.review || 0} sub={s.pending + ' suất chờ xác nhận đơn'} tone="blue" icon="clock" />
         <Kpi label="Chưa điền thông tin" value={s.missing} sub={s.cancelled + ' suất đã huỷ'} tone="dark" icon="alert-triangle" />
       </div>
 
       <div className="adm-tabs">
         {STATUS_TABS.map(([value, label]) => (
           <button key={value || 'all'} className={status === value ? 'active' : ''} type="button" onClick={() => setStatus(value)}>
-            {label}
+            {label}{value === 'review' && s.review ? ' (' + s.review + ')' : ''}
           </button>
         ))}
       </div>
@@ -381,6 +475,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
                   <tr key={p.id}>
                     <td>
                       {p.hasInfo ? <b>{p.beneficiaryName}</b> : <span className="chip chip-amber">Chưa điền thông tin</span>}
+                      {p.awaitingReview && p.proofDuplicates ? <span className="chip chip-red" style={{ marginLeft: 6 }}>Ảnh trùng</span> : null}
                       <div className="tiny muted adm-code">{p.code}</div>
                     </td>
                     <td className="adm-nowrap">
@@ -407,14 +502,14 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
                     </td>
                     <td className="adm-nowrap">
                       <button className="btn btn-ghost btn-sm" type="button" data-ins-open={p.code} onClick={() => setSelected(p)}>
-                        {p.hasInfo ? 'Chi tiết' : 'Điền'}
+                        {p.awaitingReview ? 'Xem ảnh & duyệt' : p.hasInfo ? 'Chi tiết' : 'Điền'}
                       </button>
-                      {p.hasInfo && p.status !== 'cancelled' ? (
+                      {p.hasInfo && p.status !== 'cancelled' && !p.awaitingReview ? (
                         <button className="btn btn-ghost btn-sm" type="button" title="Xem Giấy chứng nhận" data-ins-view={p.code} onClick={() => setViewCode(p.code)}>
                           <Icon name="eye" size={14} /> Xem
                         </button>
                       ) : null}
-                      {p.hasInfo && p.status !== 'cancelled' ? (
+                      {p.hasInfo && p.status !== 'cancelled' && !p.awaitingReview ? (
                         <button className="btn btn-ghost btn-sm" type="button" title="Tải Giấy chứng nhận (Word)" data-ins-word={p.code} disabled={wordCode === p.code} onClick={() => word(p.code)}>
                           <Icon name="file-down" size={14} /> Word
                         </button>

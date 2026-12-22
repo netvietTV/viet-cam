@@ -555,6 +555,16 @@ export interface InsurancePolicy {
   consentIp?: string;
   /** Đã điền đủ thông tin người được bảo hiểm. */
   hasInfo?: boolean;
+  /** Suất từ QR bao bì đang chờ admin duyệt ảnh mua hàng. */
+  awaitingReview?: boolean;
+  hasProof?: boolean;
+  purchasePlace?: string;
+  reviewNote?: string;
+  reviewedAt?: number;
+  /** Số suất khác dùng CÙNG một ảnh (trùng tuyệt đối). */
+  proofDuplicates?: number;
+  /** Số suất bao bì khác của cùng tài khoản trong ±30 ngày. */
+  userPackaging30d?: number;
 }
 
 export interface RegistrationStats {
@@ -562,6 +572,8 @@ export interface RegistrationStats {
   registered: number;
   missing: number;
   pending: number;
+  /** Suất từ QR bao bì chờ duyệt. */
+  review: number;
   active: number;
   expired: number;
   cancelled: number;
@@ -735,6 +747,9 @@ export interface MyPolicy {
   beneficiaryId: string;
   activatedAt: number;
   expiresAt: number;
+  /** Suất từ QR bao bì: nơi mua khách ghi; lý do khi bị từ chối. */
+  purchasePlace?: string;
+  reviewNote?: string;
 }
 
 export interface MyPoliciesResponse {

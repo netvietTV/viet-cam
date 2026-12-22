@@ -181,11 +181,14 @@ export function InsuranceSection() {
   if (error || !data) return <PageError message={error || 'Không tải được suất bảo hiểm'} />;
   const list = data.policies || [];
   const pending = list.filter((p) => p.status === 'issued').length;
+  const label = (p: { status: string; source: string; reviewNote?: string }) =>
+    p.status === 'issued' ? (p.source === 'packaging' ? 'Chờ duyệt' : 'Chờ xác nhận đơn')
+      : p.status === 'cancelled' && p.reviewNote ? 'Không được duyệt' : POLICY_LABEL[p.status] || p.status;
   return (
     <section className="card pad acc-card" id="acc-insurance">
       <SectionHead
         title="Bảo hiểm của tôi"
-        sub={list.length ? list.length + ' suất bảo hiểm' + (pending ? ' · ' + pending + ' suất chờ kích hoạt' : '') : undefined}
+        sub={list.length ? list.length + ' suất bảo hiểm' + (pending ? ' · ' + pending + ' suất đang chờ' : '') : undefined}
         action={<a className="btn btn-sm" href="/kich-hoat">Kích hoạt / điền thông tin</a>}
       />
       {!list.length ? (
@@ -199,17 +202,18 @@ export function InsuranceSection() {
                 <div className="acc-row-main">
                   <div className="acc-row-top">
                     <b>{p.code}</b>
-                    <span className={'chip ' + (POLICY_TONE[p.status] || 'chip-grey')}>{POLICY_LABEL[p.status] || p.status}</span>
+                    <span className={'chip ' + (p.status === 'issued' ? 'chip-amber' : POLICY_TONE[p.status] || 'chip-grey')}>{label(p)}</span>
                   </div>
                   <span className="acc-row-sub">
                     {p.programName +
                       (p.beneficiaryName ? ' · ' + p.beneficiaryName : '') +
                       (p.activatedAt ? ' · hiệu lực ' + formatDate(p.activatedAt) + (p.expiresAt ? ' – ' + formatDate(p.expiresAt) : '') : '')}
                   </span>
+                  {p.status === 'cancelled' && p.reviewNote ? <span className="acc-row-sub">{'Lý do: ' + p.reviewNote}</span> : null}
                 </div>
                 <div className="acc-row-end">
-                  {p.status === 'issued' ? (
-                    <a className="btn btn-sm" href="/kich-hoat">Kích hoạt</a>
+                  {p.status === 'issued' && p.source !== 'packaging' ? (
+                    <a className="btn btn-sm" href={'/don-hang'}>Xem đơn</a>
                   ) : p.hasCertificate ? (
                     <a className="btn btn-sm btn-ghost" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>
                       <Icon name="file-badge" size={15} /> Giấy chứng nhận

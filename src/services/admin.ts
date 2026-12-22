@@ -364,6 +364,17 @@ export const fetchPolicies = (
 export const fetchPolicyCertificate = (code: string): Promise<{ certificate: BmCertificateData & { status: string } }> =>
   get<{ certificate: BmCertificateData & { status: string } }>('/admin/policies/' + encodeURIComponent(code) + '/certificate');
 
+/** Duyệt / từ chối suất bảo hiểm kích hoạt từ QR bao bì. */
+export const reviewPolicy = (code: string, action: 'approve' | 'reject', note: string): Promise<{ ok: boolean; status: string }> =>
+  post<{ ok: boolean; status: string }>('/admin/policies/' + encodeURIComponent(code) + '/review', { action, note });
+
+/** Ảnh mua hàng của suất bao bì → object URL để hiện trong thẻ <img> (API cần token nên không dùng src trực tiếp). */
+export async function fetchPolicyProof(code: string): Promise<string> {
+  const response = await authFetch('/admin/policies/' + encodeURIComponent(code) + '/proof');
+  if (!response.ok) throw new ApiError('Không tải được ảnh', response.status);
+  return URL.createObjectURL(await response.blob());
+}
+
 /** Tải file CSV (mở bằng Excel) danh sách người đăng ký bảo hiểm theo bộ lọc. */
 export async function downloadPoliciesCsv(params: { status?: string; q?: string; info?: string; source?: string }): Promise<void> {
   const response = await authFetch('/admin/policies/export' + qs({ status: params.status, q: params.q, info: params.info, source: params.source }));
@@ -493,6 +504,9 @@ export const activatePackaging = (body: {
   phone: string;
   email: string;
   consent: boolean;
+  /** Ảnh túi gạo / hoá đơn (data URL JPEG đã nén) + nơi mua — bắt buộc, admin duyệt trước khi có hiệu lực. */
+  proof: string;
+  purchasePlace: string;
 }): Promise<{ ok: boolean; policy: MyPolicy }> => post<{ ok: boolean; policy: MyPolicy }>('/insurance/activate', { ...body, mode: 'packaging' });
 
 export const fetchMyPolicies = (): Promise<MyPoliciesResponse> => get<MyPoliciesResponse>('/insurance/mine');

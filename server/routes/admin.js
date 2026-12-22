@@ -54,7 +54,9 @@ export async function handle(request, env, segments, url) {
   // Tải tài liệu hồ sơ công nợ (giấy phép, báo cáo tài chính…) cũng ghi nhật ký: ai đã xem tài liệu nào.
   const audited = mutating || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files')
     // Xuất danh sách người được bảo hiểm (có đủ CCCD, ngày sinh) ra Excel: ghi ai đã tải.
-    || (rest[0] === 'policies' && rest[1] === 'export');
+    || (rest[0] === 'policies' && rest[1] === 'export')
+    // Xem ảnh mua hàng của suất bảo hiểm bao bì (có thể chứa thông tin cá nhân trên hoá đơn).
+    || (rest[0] === 'policies' && rest[2] === 'proof');
   const actor = guard.user ? { ...guard.user, role: guard.role } : { id: 'owner', email: 'owner@nexrall', role: 'admin' };
 
   let body;
