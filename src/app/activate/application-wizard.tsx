@@ -663,6 +663,7 @@ export function ApplicationWizard({ program, account, onDone }: {
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {done.hasCertificate ? <a className="btn btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(done.code)} id="ap-cert">Xem giấy chứng nhận</a> : null}
+              <a className="btn btn-outline btn-sm" href={'/bao-hiem/ban-yeu-cau/' + encodeURIComponent(done.code)} id="ap-app-doc">Xem Bản yêu cầu</a>
               <button className="btn btn-ghost btn-sm" type="button" id="ap-another" onClick={registerAnother}>Đăng ký túi gạo khác</button>
             </div>
           </div>

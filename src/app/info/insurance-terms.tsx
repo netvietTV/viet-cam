@@ -126,7 +126,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
               <i /><i /><i className="s" /><i /><i className="s" />
             </div>
             <p>Kích hoạt xong, bạn nhận <b>Giấy chứng nhận bảo hiểm</b> do Bảo Minh Bến Nghé cấp. Xem và lưu PDF bất cứ lúc nào tại <b>Tài khoản → Bảo hiểm của tôi</b>.</p>
-            <a className="tl-link" href="/tai-khoan#acc-insurance">Bảo hiểm của tôi <Icon name="arrow-right" size={14} /></a>
+            <a className="tl-link" href="/tai-khoan?muc=bao-hiem">Bảo hiểm của tôi <Icon name="arrow-right" size={14} /></a>
           </div>
         </div>
       </section>

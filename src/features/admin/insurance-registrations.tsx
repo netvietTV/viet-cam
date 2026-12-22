@@ -12,7 +12,7 @@ import { downloadPoliciesCsv, fetchPolicies, fetchPolicyCertificate, fetchPolicy
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { bmRelationText, downloadBmWord, type BmCertificateData } from '../../lib/bao-minh-word.ts';
-import { fillApplicationDocx, programBenefitAmounts, type ApplicationInput } from '../../lib/bao-minh-application.ts';
+import { fillStoredApplicationDocx } from '../../lib/bao-minh-application.ts';
 import { saveBlob } from '../../lib/docx-fill.ts';
 import { CertificateDocument } from '../../components/bao-minh-certificate-doc.tsx';
 import { formatDate } from '../../lib/format.ts';
@@ -137,19 +137,6 @@ function dmyText(iso: string): string {
 }
 
 /** Bản yêu cầu bảo hiểm đã lưu → dữ liệu điền mẫu .docx. */
-function toApplicationInput(app: StoredApplication): ApplicationInput {
-  const g = (v: string) => (v === 'Nam' || v === 'Nữ' ? v : '') as '' | 'Nam' | 'Nữ';
-  return {
-    buyer: { ...app.buyer, gender: g(app.buyer.gender), taxCode: app.buyer.taxCode || '', email: app.buyer.email || '' },
-    insuredSameAsBuyer: app.insuredSameAsBuyer,
-    insured: { ...app.insured, gender: g(app.insured.gender), email: app.insured.email || '' },
-    beneficiary: { mode: app.beneficiary.mode, name: app.beneficiary.name || '', idNumber: app.beneficiary.idNumber || '', relation: app.beneficiary.relation || '' },
-    serial: app.serial,
-    serialRead: app.serialRead || '',
-    consent: true,
-  };
-}
-
 /** Suất đăng ký theo Bản yêu cầu (QR bao bì): seri + ảnh seri, Bên mua bảo hiểm, người thụ hưởng, OTP, tải Bản yêu cầu. */
 function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
   const app = policy.application as StoredApplication;
@@ -171,11 +158,11 @@ function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
   const download = async () => {
     setBusy(true);
     try {
-      const info = programBenefitAmounts(policy.programDurationDays || 30);
-      const blob = await fillApplicationDocx(toApplicationInput(app), info, {
+      const blob = await fillStoredApplicationDocx(app, {
+        code: policy.code,
+        durationDays: policy.programDurationDays || 30,
         startAt: policy.activatedAt || app.confirmedAt,
         signedAt: policy.phoneVerifiedAt || app.confirmedAt,
-        note: 'Mã suất: ' + policy.code + ' · Số seri bao bì: ' + app.serial,
       });
       saveBlob(blob, 'Ban-yeu-cau-bao-hiem-' + policy.code + '.docx');
     } catch (e) {

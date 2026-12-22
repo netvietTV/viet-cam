@@ -15,6 +15,7 @@
 //   /gioi-thieu, /lien-he… → app/info/page.tsx (URL gọn ở INFO_PATHS; /trang/:slug cũ → chuyển sang URL gọn)
 //   /bao-hiem              → app/insurance/page.tsx (poster tặng bảo hiểm, có mã QR)
 //   /bao-hiem/giay-chung-nhan/:code → app/insurance/certificate.tsx (giấy chứng nhận Bảo Minh của một suất)
+//   /bao-hiem/ban-yeu-cau/:code    → app/insurance/application.tsx (Bản yêu cầu bảo hiểm IE_1 khách đã ký)
 //   /dang-ky-dai-ly        → app/partner/page.tsx  (hồ sơ khách sỉ / đại lý / nhà phân phối)
 //   /dang-ky-cong-no       → app/credit/page.tsx   (hồ sơ đăng ký mua hàng công nợ)
 //   /yeu-cau-bao-gia       → app/quote/page.tsx    (gửi yêu cầu báo giá; /bao-gia[/:code] báo giá của tôi)
@@ -38,6 +39,7 @@ import QuotePage from './quote/page.tsx';
 import CreditPage from './credit/page.tsx';
 import InsurancePosterPage from './insurance/page.tsx';
 import CertificatePage from './insurance/certificate.tsx';
+import ApplicationPage from './insurance/application.tsx';
 import BlogListPage from './blog/page.tsx';
 import BlogPostPage from './blog/post.tsx';
 import NotFoundPage from './not-found.tsx';
@@ -90,6 +92,11 @@ const ROUTES: RouteDef[] = [
   { pattern: /^\/affiliate$/, page: AffiliatePage, params: () => ({}) },
   { pattern: /^\/kich-hoat$/, page: ActivatePage, params: () => ({}) },
   { pattern: /^\/bao-hiem$/, page: InsurancePosterPage, params: () => ({}) },
+  {
+    pattern: /^\/bao-hiem\/ban-yeu-cau\/([^/]+)$/,
+    page: ApplicationPage,
+    params: (match) => ({ code: decodeURIComponent((match as RegExpMatchArray)[1]) }),
+  },
   {
     pattern: /^\/bao-hiem\/giay-chung-nhan\/([^/]+)$/,
     page: CertificatePage,

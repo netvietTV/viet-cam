@@ -2957,3 +2957,8 @@ ul.gcn-p { padding-left: 18px; }
 .ap-ben-option span { display: grid; gap: 3px; }
 .ap-ben-option small { color: var(--muted, #667085); font-size: 12.5px; line-height: 1.45; }
 @media (max-width: 560px) { .ap-ben-options { grid-template-columns: 1fr; } }
+
+/* Bảo hiểm của tôi: nút Giấy chứng nhận + Bản yêu cầu */
+.acc-row-end .acc-doc-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: inherit; color: inherit; }
+/* Bản yêu cầu bảo hiểm (/bao-hiem/ban-yeu-cau/:code) */
+#app-doc { max-width: 900px; margin: 0 auto; }

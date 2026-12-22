@@ -58,7 +58,7 @@ export function RootLayout() {
   // Khu quản trị đã tách thành ứng dụng riêng ở /admin (admin.html), không render ở đây.
   // /bao-hiem là trang poster toàn màn hình (không header/footer) — dùng để chia sẻ và in dán tại cửa hàng.
   // Giấy chứng nhận bảo hiểm cũng toàn màn hình để in khổ A4 gọn gàng.
-  const standalone = route.path === '/bao-hiem' || route.path.startsWith('/bao-hiem/giay-chung-nhan/');
+  const standalone = route.path === '/bao-hiem' || route.path.startsWith('/bao-hiem/giay-chung-nhan/') || route.path.startsWith('/bao-hiem/ban-yeu-cau/');
 
   return (
     <>

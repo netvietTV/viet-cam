@@ -214,10 +214,19 @@ export function InsuranceSection() {
                 <div className="acc-row-end">
                   {p.status === 'issued' && p.source !== 'packaging' ? (
                     <a className="btn btn-sm" href={'/don-hang'}>Xem đơn</a>
-                  ) : p.hasCertificate ? (
-                    <a className="btn btn-sm btn-ghost" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>
-                      <Icon name="file-badge" size={15} /> Giấy chứng nhận
-                    </a>
+                  ) : p.hasCertificate || p.hasApplication ? (
+                    <span className="acc-doc-links">
+                      {p.hasCertificate ? (
+                        <a className="btn btn-sm btn-ghost" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>
+                          <Icon name="file-badge" size={15} /> Giấy chứng nhận
+                        </a>
+                      ) : null}
+                      {p.hasApplication ? (
+                        <a className="btn btn-sm btn-ghost" href={'/bao-hiem/ban-yeu-cau/' + encodeURIComponent(p.code)} data-app={p.code}>
+                          <Icon name="file-text" size={15} /> Bản yêu cầu
+                        </a>
+                      ) : null}
+                    </span>
                   ) : (
                     <span>{p.source === 'packaging' ? 'Từ mã trên bao bì' : 'Từ đơn hàng'}</span>
                   )}

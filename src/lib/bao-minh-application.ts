@@ -389,6 +389,41 @@ export function fillApplicationDocx(a: ApplicationInput, program: ApplicationPro
   return fillDocxTemplate(APPLICATION_TEMPLATE, {}, (xml) => fillDocumentXml(xml, a, program, opt));
 }
 
+/** Bản yêu cầu đã lưu trên server (insurance_policies.application) — dạng tối thiểu cần để điền lại file. */
+export interface StoredApplicationLike {
+  buyer: { name: string; dob: string; idNumber: string; gender: string; phone: string; email?: string; taxCode?: string; address: string };
+  insuredSameAsBuyer: boolean;
+  insured: { name: string; dob: string; idNumber: string; gender: string; phone: string; email?: string; relation: string };
+  beneficiary: { mode: 'law' | 'designated'; name?: string; idNumber?: string; relation?: string };
+  serial: string;
+  serialRead?: string;
+}
+
+export function storedToApplicationInput(app: StoredApplicationLike): ApplicationInput {
+  const g = (v: string) => (v === 'Nam' || v === 'Nữ' ? v : '') as '' | 'Nam' | 'Nữ';
+  return {
+    buyer: { ...app.buyer, gender: g(app.buyer.gender), taxCode: app.buyer.taxCode || '', email: app.buyer.email || '' },
+    insuredSameAsBuyer: app.insuredSameAsBuyer,
+    insured: { ...app.insured, gender: g(app.insured.gender), email: app.insured.email || '' },
+    beneficiary: { mode: app.beneficiary.mode, name: app.beneficiary.name || '', idNumber: app.beneficiary.idNumber || '', relation: app.beneficiary.relation || '' },
+    serial: app.serial,
+    serialRead: app.serialRead || '',
+    consent: true,
+  };
+}
+
+/** Điền lại Bản yêu cầu của một suất đã đăng ký (khách xem lại / admin tải về) — đúng nội dung lúc khách ký. */
+export function fillStoredApplicationDocx(
+  app: StoredApplicationLike,
+  meta: { code: string; durationDays: number; startAt: number; signedAt: number },
+): Promise<Blob> {
+  return fillApplicationDocx(storedToApplicationInput(app), programBenefitAmounts(meta.durationDays || 30), {
+    startAt: meta.startAt,
+    signedAt: meta.signedAt || meta.startAt,
+    note: 'Mã suất: ' + meta.code + ' · Số seri bao bì: ' + app.serial,
+  });
+}
+
 /** Số tiền quyền lợi A / B / C theo mẫu Giấy chứng nhận Bảo Minh (src/constants/bao-minh-certificate.ts). */
 export function programBenefitAmounts(durationDays: number): ApplicationProgramInfo {
   const sum = (key: string) => Number((BM_BENEFITS.find((b) => b.key === key) || { sum: 0 }).sum || 0);

@@ -6,7 +6,7 @@ import { notify } from '../lib/notify.js';
 import {
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate,
-  validateInsured, certificateData, validateApplication,
+  validateInsured, certificateData, validateApplication, parseApplication,
 } from '../lib/insurance.js';
 import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
@@ -199,6 +199,8 @@ function mineView(row) {
     purchasePlace: row.purchase_place || '',
     reviewNote: row.review_note || '',
     serial: row.serial || '',
+    // Đăng ký theo Bản yêu cầu (IE_1): khách xem lại / tải file đã ký ở /bao-hiem/ban-yeu-cau/:code.
+    hasApplication: Boolean(row.application),
   };
 }
 
@@ -536,6 +538,35 @@ async function confirmApply(request, env) {
 }
 
 /**
+ * GET /insurance/policies/:code/application — Bản yêu cầu bảo hiểm (IE_1) khách đã ký khi đăng ký bằng QR bao bì.
+ * Có số CCCD đầy đủ nên chỉ trả cho chính tài khoản đã đăng ký suất; người khác → 404.
+ * Trình duyệt tự điền lại mẫu Word từ dữ liệu này (đúng nội dung lúc khách xác nhận OTP).
+ */
+async function applicationOf(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (response) return response;
+  if (!(await checkRateLimit(request, 'ins-app:' + user.id, 30, 60))) {
+    return bad('Bạn thử quá nhiều lần, vui lòng đợi một phút', 429);
+  }
+  const row = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(cleanText(code, 40).toUpperCase()).first();
+  if (!row || row.user_id !== user.id) return bad('Không tìm thấy suất bảo hiểm này', 404);
+  const app = parseApplication(row.application);
+  if (!app) return bad('Suất này không đăng ký bằng Bản yêu cầu bảo hiểm', 409);
+  const { otpPhone, otpEmail, otpChannel, ...application } = app;
+  return json({
+    application: {
+      code: row.code,
+      status: row.status,
+      programName: row.program_name || '',
+      durationDays: Number(row.duration_days || 30),
+      startAt: Number(row.activated_at || app.confirmedAt || 0),
+      signedAt: Number(row.phone_verified_at || app.confirmedAt || row.activated_at || 0),
+      data: application,
+    },
+  }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+/**
  * Chủ đơn khai người được bảo hiểm cho một suất của đơn web (suất đã có hiệu lực từ khi xác nhận đơn).
  * Chỉ khai MỘT lần (khi suất chưa có CCCD) — sửa sau đó qua CSKH để dữ liệu gửi đơn vị bảo hiểm không bị đổi tuỳ ý.
  */
@@ -647,6 +678,9 @@ export async function handle(request, env, segments, url) {
   if (segments[1] === 'apply' && segments[2] === 'confirm' && request.method === 'POST') return confirmApply(request, env);
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'declare' && request.method === 'POST') {
     return declare(request, env, segments[2]);
+  }
+  if (segments[1] === 'policies' && segments[2] && segments[3] === 'application' && request.method === 'GET') {
+    return applicationOf(request, env, segments[2]);
   }
   if (segments[1] === 'policies' && segments[2] && segments[3] === 'certificate' && request.method === 'GET') {
     return certificate(request, env, segments[2]);

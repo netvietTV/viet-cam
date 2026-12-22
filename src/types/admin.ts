@@ -771,6 +771,8 @@ export interface MyPolicy {
   reviewNote?: string;
   /** Số seri bao bì (đăng ký theo Bản yêu cầu). */
   serial?: string;
+  /** Có Bản yêu cầu bảo hiểm (IE_1) khách đã ký → xem / tải ở /bao-hiem/ban-yeu-cau/:code. */
+  hasApplication?: boolean;
 }
 
 export interface MyPoliciesResponse {

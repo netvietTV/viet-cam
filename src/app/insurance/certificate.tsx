@@ -53,7 +53,7 @@ export default function CertificatePage({ params }: PageProps) {
   const next = '/bao-hiem/giay-chung-nhan/' + encodeURIComponent(code);
   const bar = (
     <div className="gcn-bar no-print">
-      <a href="/tai-khoan#acc-insurance"><Icon name="arrow-left" size={16} /> Bảo hiểm của tôi</a>
+      <a href="/tai-khoan?muc=bao-hiem"><Icon name="arrow-left" size={16} /> Bảo hiểm của tôi</a>
       {cert ? (
         <span className="gcn-actions">
           <button
@@ -98,7 +98,7 @@ export default function CertificatePage({ params }: PageProps) {
           <Icon name="alert-circle" size={28} />
           <h1>Chưa xem được giấy chứng nhận</h1>
           <p>{error}</p>
-          <a className="btn btn-ghost" href="/tai-khoan#acc-insurance">Về Bảo hiểm của tôi</a>
+          <a className="btn btn-ghost" href="/tai-khoan?muc=bao-hiem">Về Bảo hiểm của tôi</a>
         </section>
       </div>
     );
