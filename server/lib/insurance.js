@@ -402,7 +402,7 @@ export function validateApplication(input) {
     if (checked.error) return checked;
     insured = checked.data;
     if (insured.idNumber === buyer.data.idNumber) {
-      return { error: 'Người được bảo hiểm trùng CCCD với Bên mua bảo hiểm — hãy chọn "Bên mua bảo hiểm cũng là người được bảo hiểm"', field: 'insured.idNumber' };
+      return { error: 'Người được bảo hiểm trùng CCCD với Bên mua bảo hiểm — nếu là cùng một người, hãy tích ô "Bên mua bảo hiểm cũng là người được bảo hiểm"', field: 'insured.idNumber' };
     }
   }
   // Điều kiện tham gia (Tóm tắt quy tắc): NĐBH từ đủ 15 ngày tuổi đến 65 tuổi khi bắt đầu hiệu lực.

@@ -65,7 +65,7 @@ const emptyPerson = (): PersonInput => ({ name: '', dob: '', idNumber: '', gende
 export function emptyApplication(account?: { name?: string; phone?: string; email?: string }): ApplicationInput {
   return {
     buyer: { ...emptyPerson(), name: (account && account.name) || '', phone: (account && account.phone) || '', email: (account && account.email) || '', taxCode: '', address: '' },
-    insuredSameAsBuyer: true,
+    insuredSameAsBuyer: false, // mặc định KHÔNG tích; khách tự tích khi Bên mua cũng là người được bảo hiểm
     insured: { ...emptyPerson(), relation: '' },
     beneficiary: { mode: 'law', name: '', idNumber: '', relation: '' },
     serial: '',
@@ -115,7 +115,7 @@ export function checkApplicationInfo(a: ApplicationInput): ApplicationErrors {
     checkPerson(a.insured, 'insured', out);
     if (a.insured.relation.trim().length < 2) out['insured.relation'] = 'Chọn hoặc ghi mối quan hệ.';
     if (!out['insured.idNumber'] && cleanId(a.insured.idNumber) === cleanId(a.buyer.idNumber)) {
-      out['insured.idNumber'] = 'Trùng CCCD Bên mua bảo hiểm — hãy chọn "Tôi cũng là người được bảo hiểm".';
+      out['insured.idNumber'] = 'Trùng CCCD Bên mua bảo hiểm — nếu là cùng một người, hãy tích ô "Bên mua bảo hiểm cũng là người được bảo hiểm".';
     }
   }
   if (!out[insuredKey] && insuredDob && insuredDob < today) {
