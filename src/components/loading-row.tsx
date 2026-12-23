@@ -12,7 +12,7 @@ export function Loader({ text = 'Đang tải…', tone = 'light' }: LoadingRowPr
         <span className="vc-loader-orbit">
           <i /><i /><i /><i /><i /><i /><i /><i />
         </span>
-        <img src="/images/logo.png" alt="" width={46} height={46} />
+        <img src="/images/logo-mark.webp" alt="" width={46} height={46} />
       </div>
       <span className="vc-loader-text">{text}</span>
     </div>

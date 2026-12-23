@@ -185,19 +185,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 .brand:hover .vc-mark-tile { transform: translateY(-1px); }
 
 /* ---- Brand lockup dựng từ LOGO CHÍNH THỨC (nguồn: src/lib/brand.ts) ----------------------
-   File logo gốc 4044×4044 nền trắng; phần MARK chiếm x 22.2%→75.8%, y 11.3%→62.7%. .vc-mark
-   cắt đúng vùng đó (khung 0.536 × 0.514) để dùng được ở kích thước nhỏ; wordmark + tagline
-   render bằng chữ nên sắc nét ở mọi kích thước. Đổi vùng crop: sửa 4 con số dưới đây. */
+   .vc-mark hiện file mark cắt sẵn (public/images/logo-mark.webp, 564×444); wordmark + tagline
+   render bằng chữ nên sắc nét ở mọi kích thước. */
 .vc-mark {
-  position: relative; display: block; flex: none; overflow: hidden;
-  aspect-ratio: 0.536 / 0.514;
+  position: relative; display: block; flex: none;
+  aspect-ratio: 564 / 444;
 }
-.vc-mark img {
-  display: block; max-width: none; height: auto;
-  width: 186.57%;        /* 100 / 0.536 */
-  margin-left: -41.42%;  /* -0.222 × 186.57% */
-  margin-top: -21.08%;   /* -0.113 × 186.57% */
-}
+.vc-mark img { display: block; width: 100%; height: auto; }
 .vc-mark-tile {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   background: #fff; border-radius: 12px; padding: 6px;
@@ -700,7 +694,7 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 .vc-loader { padding: 64px 16px; gap: 14px; align-content: center; }
 .vc-loader-mark { position: relative; width: 108px; height: 108px; display: grid; place-items: center; }
 .vc-loader-mark::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: radial-gradient(circle, rgba(246, 200, 76, .35), rgba(246, 200, 76, 0) 70%); animation: vc-glow 1.6s ease-in-out infinite; }
-.vc-loader-mark img { position: relative; width: 52px; height: 52px; border-radius: 12px; background: #fff; padding: 4px; box-shadow: 0 6px 16px rgba(17, 24, 39, .14); animation: vc-breathe 1.6s ease-in-out infinite; }
+.vc-loader-mark img { position: relative; width: 52px; height: 52px; object-fit: contain; border-radius: 12px; background: #fff; padding: 4px; box-shadow: 0 6px 16px rgba(17, 24, 39, .14); animation: vc-breathe 1.6s ease-in-out infinite; }
 .vc-loader-orbit { position: absolute; inset: 0; animation: spin 1.5s linear infinite; }
 .vc-loader-orbit i { position: absolute; left: 50%; top: 2px; width: 9px; height: 16px; margin-left: -4.5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: linear-gradient(180deg, #ffe7a3, #e2a623); transform-origin: 4.5px 52px; }
 .vc-loader-orbit i:nth-child(1) { transform: rotate(0deg); opacity: 1; background: linear-gradient(180deg, #ff5b4f, var(--brand)); }

@@ -1,13 +1,13 @@
-import { BRAND, LOGO_RATIO, LOGO_URL } from '../lib/brand.ts';
+import { BRAND, LOGO_RATIO, LOGO_URL, MARK_RATIO, MARK_URL } from '../lib/brand.ts';
 
 /**
- * Mark (kim cương vàng + lá xanh) cắt ra từ file logo chính thức.
+ * Mark (kim cương vàng + toà nhà + ruộng lúa) — file cắt sẵn từ logo chính thức.
  * `tile` bọc mark trong ô trắng bo góc để dùng được trên nền tối (header, footer).
  */
 export function BrandMark({ size = 34, tile = false }: { size?: number; tile?: boolean }) {
   const mark = (
     <span className="vc-mark" style={{ width: size }} aria-hidden="true">
-      <img src={LOGO_URL} alt="" width={LOGO_RATIO.width} height={LOGO_RATIO.height} />
+      <img src={MARK_URL} alt="" width={MARK_RATIO.width} height={MARK_RATIO.height} />
     </span>
   );
   return tile ? <span className="vc-mark-tile">{mark}</span> : mark;

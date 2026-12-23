@@ -60,7 +60,7 @@ function DealerCard({ dealer, highlight }: { dealer: Dealer; highlight: boolean 
           <img src={dealer.photo} alt={'Cửa hàng ' + dealer.name} loading="lazy" width={480} height={300} />
         ) : (
           <div className="dl-media-ph" aria-hidden="true">
-            <img src="/images/logo.png" alt="" width={96} height={96} />
+            <img src="/images/logo-mark.webp" alt="" width={96} height={76} />
           </div>
         )}
         {dealer.logo ? <img className="dl-logo" src={dealer.logo} alt={'Logo ' + dealer.name} width={56} height={56} loading="lazy" /> : null}

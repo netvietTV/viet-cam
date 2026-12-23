@@ -111,7 +111,7 @@ export default function InsurancePosterPage() {
     <div className="bp-page">
       <nav className="bp-top no-print" aria-label="Việt Cam">
         <a className="bp-home" href="/" aria-label="Về trang chủ Việt Cam">
-          <img src="/images/logo.png" alt="" width={32} height={32} />
+          <img src="/images/logo-mark.webp" alt="" width={32} height={32} />
           <b>VIỆT CAM</b>
         </a>
         <div className="bp-tools">

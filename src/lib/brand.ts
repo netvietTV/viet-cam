@@ -1,10 +1,11 @@
 // Nhận diện thương hiệu VIỆT CAM — dùng file logo CHÍNH THỨC do chủ thương hiệu cung cấp:
 // mark kim cương vàng + lá xanh, wordmark "VIET CAM", tagline Agri · Real Estate · Global Trade.
 //
-// File public/images/logo.png (1024×1024, thu từ bản gốc 4044×4044) trên nền trắng. Ở kích thước nhỏ (header, thẻ shop) chỉ
-// dùng phần MARK, cắt bằng CSS trong `.vc-mark` (styles/main.css) theo toạ độ đo trực tiếp từ
-// file gốc; wordmark render bằng chữ nên luôn sắc nét ở mọi kích thước.
-// Đổi logo: thay file public/images/logo.png (giữ bố cục vuông như bản gốc). Đổi vùng crop: sửa `.vc-mark` trong styles/main.css.
+// - public/images/logo.png: logo đầy đủ (mark + wordmark VIỆT CAM + tagline), vuông 1024×1024 nền trắng.
+// - public/images/logo-mark.webp: chỉ phần MARK (kim cương vàng, toà nhà, ruộng lúa) cắt sẵn từ logo — dùng ở
+//   kích thước nhỏ (header, footer, admin, màn hình tải). Wordmark cạnh mark render bằng chữ nên luôn sắc nét.
+// - Favicon / icon app (public/favicon*, icon-*.png, apple-touch-icon.png) dựng từ phần MARK.
+// Đổi logo: thay 2 file ảnh trên và cập nhật MARK_RATIO nếu tỉ lệ mark đổi.
 import { BRAND_DATA } from './brand-data.js';
 
 export const LOGO_URL =
@@ -12,6 +13,10 @@ export const LOGO_URL =
 
 /** Kích thước file logo gốc — khai báo cho <img> để trang không nhảy layout khi ảnh tải. */
 export const LOGO_RATIO = { width: 1024, height: 1024 } as const;
+
+/** Phần mark của logo (không chữ) — dùng ở kích thước nhỏ. */
+export const MARK_URL = '/images/logo-mark.webp';
+export const MARK_RATIO = { width: 564, height: 444 } as const;
 
 export const BRAND = BRAND_DATA as {
   readonly name: string; readonly wordmark: string; readonly tagline: string; readonly slogan: string;
