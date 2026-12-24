@@ -7,13 +7,16 @@ import { StatusChip } from '../../components/status-chip.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { useStore } from '../../hooks/use-store.ts';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
-import { fetchOrder, fetchOrders } from '../../services/orders.ts';
+import { fetchOrder, fetchOrders, saveOrderInvoice } from '../../services/orders.ts';
+import { EMPTY_BUYER, InvoiceFields, InvoiceTaxRows } from '../../components/invoice-form.tsx';
+import { validateInvoiceBuyer } from '../../lib/invoice-tax.js';
+import { errorMessage } from '../../lib/api.ts';
 import { PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { formatDate } from '../../lib/format.ts';
 import { toast } from '../../features/toast/store.ts';
 import { money } from '../../lib/money.ts';
 
-import type { Order, OrderItem, OrderPolicy, OrdersResponse, PageProps } from '../../types/index.ts';
+import type { InvoiceBuyer, Order, OrderInvoice, OrderItem, OrderPolicy, OrdersResponse, PageProps } from '../../types/index.ts';
 
 type OrdersData = { kind: 'detail'; order: Order } | { kind: 'list'; list: OrdersResponse };
 
@@ -260,6 +263,73 @@ function InsuranceCard({ order }: { order: Order }) {
   );
 }
 
+/** Hoá đơn của đơn: xem trạng thái, thêm / sửa thông tin trước khi đơn giao xong. */
+function InvoiceCard({ order }: { order: Order }) {
+  const [invoice, setInvoice] = React.useState<OrderInvoice | null>(order.invoice || null);
+  const [editing, setEditing] = React.useState(false);
+  const [buyer, setBuyer] = React.useState<InvoiceBuyer>(EMPTY_BUYER);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [saving, setSaving] = React.useState(false);
+  const open = order.status !== 'cancelled' && order.status !== 'completed' && (!invoice || invoice.status !== 'issued');
+  if (!open && (!invoice || (order.status === 'cancelled' && invoice.status !== 'issued'))) return null;
+  const start = () => {
+    setBuyer(invoice
+      ? { type: invoice.type, name: invoice.name, taxCode: invoice.taxCode, address: invoice.address, email: invoice.email }
+      : { ...EMPTY_BUYER, email: order.email || '' });
+    setErrors({});
+    setEditing(true);
+  };
+  const save = async (event: any) => {
+    event.preventDefault();
+    const checked = validateInvoiceBuyer(buyer);
+    setErrors(checked.errors);
+    if (Object.keys(checked.errors).length) return;
+    setSaving(true);
+    try {
+      const result = await saveOrderInvoice(order.code, checked.data as InvoiceBuyer);
+      setInvoice(result.invoice);
+      setEditing(false);
+      toast('Đã lưu thông tin hoá đơn', 'ok');
+    } catch (error) {
+      toast(errorMessage(error), 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section className="card pad" id="order-invoice" style={{ display: 'grid', gap: 10 }}>
+      <div className="row-between">
+        <b style={{ fontSize: 15 }}><Icon name="receipt-text" size={16} /> Hoá đơn</b>
+        {invoice ? <span className={'chip ' + (invoice.status === 'issued' ? 'chip-green' : 'chip-amber')}>{invoice.status === 'issued' ? 'Đã xuất' : 'Chờ xuất'}</span> : null}
+      </div>
+      {editing ? (
+        <form className="inv-form" onSubmit={save} noValidate>
+          <InvoiceFields value={buyer} errors={errors} onChange={(next) => { setBuyer(next); setErrors({}); }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-sm" type="submit" id="inv-submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thông tin'}</button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(false)}>Huỷ</button>
+          </div>
+        </form>
+      ) : invoice ? (
+        <>
+          <p style={{ fontSize: 13.5, margin: 0 }}><b>{invoice.name}</b>{invoice.taxCode ? ' · ' + invoice.taxCode : ''}</p>
+          <p className="tiny muted" style={{ margin: 0 }}>{invoice.address + ' · ' + invoice.email}</p>
+          <InvoiceTaxRows tax={invoice.tax} />
+          {invoice.status === 'issued' ? (
+            <p style={{ fontSize: 13.5, margin: 0 }}>{'Số hoá đơn: '}<b>{invoice.invoiceNo}</b>{invoice.lookupUrl ? <>{' · '}<a href={invoice.lookupUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--blue)' }}>Tra cứu hoá đơn</a></> : null}</p>
+          ) : null}
+          {open ? <button className="btn btn-ghost btn-sm" type="button" id="inv-edit" style={{ justifySelf: 'start' }} onClick={start}>Sửa thông tin</button> : null}
+        </>
+      ) : (
+        <>
+          <p className="tiny muted" style={{ margin: 0 }}>Cần hoá đơn có tên và mã số thuế? Gửi thông tin trước khi đơn giao xong. Không phải trả thêm.</p>
+          <button className="btn btn-ghost btn-sm" type="button" id="inv-add" style={{ justifySelf: 'start' }} onClick={start}>Yêu cầu xuất hoá đơn</button>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Link đăng ký bảo hiểm hiện sau khi thanh toán: chuyển khoản → khi tiền đã về; COD / công nợ → ngay khi đặt. */
 function registerUrlOf(order: Order): string {
   const offer = order.insuranceOffer;
@@ -331,6 +401,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
               <SummaryRows order={order} />
             </div>
           </section>
+          <InvoiceCard order={order} />
         </div>
 
         <aside style={{ display: 'grid', gap: 14 }}>

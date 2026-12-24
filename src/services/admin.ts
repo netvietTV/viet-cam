@@ -172,8 +172,15 @@ export const adjustStock = (body: {
 
 // --------------------------------------------------------------- đơn hàng
 
-export const fetchAdminOrders = (page = 1, status = '', q = '', payment = '', type = ''): Promise<AdminOrdersResponse> =>
-  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q, payment, type }));
+export const fetchAdminOrders = (page = 1, status = '', q = '', payment = '', type = '', invoice = ''): Promise<AdminOrdersResponse> =>
+  get<AdminOrdersResponse>('/admin/orders' + qs({ page, status, q, payment, type, invoice }));
+
+export const setOrderInvoice = (code: string, body: { status: 'issued' | 'requested'; invoiceNo: string; lookupUrl: string }) =>
+  patch<{ invoice: import('../types/index.ts').OrderInvoice }>('/admin/orders/' + encodeURIComponent(code) + '/invoice', body);
+
+export const fetchInvoiceSettings = () => get<{ invoice: import('../types/index.ts').InvoiceConfig }>('/admin/invoice-settings');
+export const saveInvoiceSettings = (config: import('../types/index.ts').InvoiceConfig) =>
+  put<{ ok: boolean; invoice: import('../types/index.ts').InvoiceConfig }>('/admin/invoice-settings', config);
 
 export const setOrderPayment = (code: string, status: string, ref = ''): Promise<{ ok: boolean; paymentStatus: string }> =>
   patch<{ ok: boolean; paymentStatus: string }>('/admin/orders/' + encodeURIComponent(code) + '/payment', { status, ref });

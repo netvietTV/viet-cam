@@ -1,7 +1,7 @@
 // Order API — checkout, order history, order detail and voucher validation.
 
-import { api, get, post } from '../lib/api.ts';
-import type { Order, OrdersResponse, VoucherCheckResponse } from '../types/index.ts';
+import { api, get, post, put } from '../lib/api.ts';
+import type { InvoiceBuyer, Order, OrderInvoice, OrdersResponse, VoucherCheckResponse } from '../types/index.ts';
 
 export interface CreateOrderBody {
   items: { id: string; qty: number }[];
@@ -18,6 +18,8 @@ export interface CreateOrderBody {
   voucher: string;
   refCode: string;
   idempotencyKey: string;
+  /** Có = khách cần xuất hoá đơn. */
+  invoice?: InvoiceBuyer;
   /** Người được bảo hiểm của từng suất (theo thứ tự túi); null = điền sau ở trang đơn hàng. */
   insured?: (Record<string, string> | null)[];
   insuranceConsent?: boolean;
@@ -30,6 +32,9 @@ export const fetchOrders = (page = 1): Promise<OrdersResponse> => get<OrdersResp
 
 export const fetchOrder = (code: string): Promise<{ order: Order }> =>
   api<{ order: Order }>('/orders/' + encodeURIComponent(code));
+
+export const saveOrderInvoice = (code: string, buyer: InvoiceBuyer): Promise<{ invoice: OrderInvoice }> =>
+  put<{ invoice: OrderInvoice }>('/orders/' + encodeURIComponent(code) + '/invoice', buyer);
 
 export const checkVoucher = (code: string, subtotal: number, items: { id: string }[] = []): Promise<VoucherCheckResponse> =>
   post<VoucherCheckResponse>('/vouchers/check', { code, subtotal, items: items.map((item) => ({ id: item.id })) });

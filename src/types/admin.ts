@@ -158,6 +158,8 @@ export interface AdminOrder {
   refCode?: string;
   /** retail / b2b / quote */
   orderType?: string;
+  /** Không có quyền Thanh toán thì chỉ có status. */
+  invoice?: (Partial<import('./index.ts').OrderInvoice> & { status: 'requested' | 'issued' }) | null;
 }
 
 export interface AdminOrdersResponse {

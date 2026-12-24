@@ -2986,3 +2986,16 @@ ul.gcn-p { padding-left: 18px; }
 .scam-shutter:disabled { opacity: .4; }
 .ap-serial-crop { display: block; max-width: 100%; max-height: 110px; margin: 8px auto 0; border-radius: 6px; border: 1px solid var(--line, #e7e5e4); }
 #ap-serial-photo img.ap-serial-cropped { width: auto; max-width: 100%; height: auto; max-height: 120px; object-fit: contain; }
+
+/* ---- Hoá đơn: form người mua + bảng tách thuế (thanh toán, đơn hàng, admin) ---- */
+.inv-form { display: grid; gap: 14px; }
+.inv-form .field { margin: 0; }
+.inv-tax { display: grid; gap: 7px; background: #f7f8fa; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; }
+.inv-tax > div { display: flex; justify-content: space-between; gap: 12px; }
+.inv-tax b { text-align: right; font-weight: 600; }
+.inv-tax-total { border-top: 1px solid var(--line); padding-top: 7px; }
+.inv-tax-total b { font-weight: 700; }
+.inv-info { display: grid; gap: 6px; margin: 0; font-size: 13.5px; }
+.inv-info > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+.inv-info dt { color: var(--muted); }
+.inv-info dd { margin: 0; overflow-wrap: anywhere; }

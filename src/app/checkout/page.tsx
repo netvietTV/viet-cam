@@ -1,6 +1,6 @@
 import { Icon } from '../../components/icon.tsx';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
-import type { InsuranceOffer } from '../../types/index.ts';
+import type { InsuranceOffer, InvoiceBuyer } from '../../types/index.ts';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { useStore } from '../../hooks/use-store.ts';
 import { clearCart, getCart } from '../../features/cart/store.ts';
@@ -22,11 +22,13 @@ import { useShipping, shippingFeeOf } from '../../lib/shipping.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
-import { addAddress, fetchAddresses } from '../../services/account.ts';
+import { addAddress, fetchAddresses, fetchProfile } from '../../services/account.ts';
 import { CheckoutSteps, MobileTotalBar } from '../../components/checkout-steps.tsx';
+import { EMPTY_BUYER, InvoiceFields, InvoiceTaxRows, useInvoiceConfig } from '../../components/invoice-form.tsx';
+import { invoiceBreakdown, validateInvoiceBuyer } from '../../lib/invoice-tax.js';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 
-const NOTE_CHIPS = ['Gọi trước khi giao', 'Giao giờ hành chính', 'Giao ngoài giờ hành chính', 'Cần xuất hoá đơn công ty'];
+const NOTE_CHIPS = ['Gọi trước khi giao', 'Giao giờ hành chính', 'Giao ngoài giờ hành chính'];
 import type { Address } from '../../services/account.ts';
 
 export default function CheckoutPage() {
@@ -127,6 +129,24 @@ export default function CheckoutPage() {
   const [applying, setApplying] = React.useState(false);
   const [placing, setPlacing] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  // Xuất hoá đơn: giá đã gồm thuế nên không cộng thêm tiền, chỉ thu thông tin người mua và tách thuế.
+  const invoiceConfig = useInvoiceConfig();
+  const [wantInvoice, setWantInvoice] = React.useState(false);
+  const [buyer, setBuyer] = React.useState<InvoiceBuyer>(EMPTY_BUYER);
+  const [buyerErrors, setBuyerErrors] = React.useState<Record<string, string>>({});
+  const toggleInvoice = (on: boolean) => {
+    setWantInvoice(on);
+    setBuyerErrors({});
+    if (!on || buyer.name || buyer.taxCode) return;
+    setBuyer((b) => ({ ...b, email: b.email || form.email }));
+    // Điền sẵn từ hồ sơ; ô khách đã gõ thì giữ nguyên.
+    fetchProfile().then(({ profile: p }) => setBuyer((b) => ({
+      ...b,
+      name: b.name || (b.type === 'individual' ? p.name : p.companyName) || '',
+      taxCode: b.taxCode || p.taxCode || '',
+      email: b.email || p.email || '',
+    }))).catch(() => { /* khách tự nhập */ });
+  };
   const [orderError, setOrderError] = React.useState('');
 
   if (!user) {
@@ -175,6 +195,9 @@ export default function CheckoutPage() {
   const subtotal = items.reduce((sum, item) => sum + unitOf(item.id, item.price) * item.qty, 0);
   const shippingFee = shippingFeeOf(shipInfo, shipping, subtotal);
   const total = Math.max(0, subtotal + shippingFee - (noVoucher ? 0 : discount));
+  const invoiceTax = invoiceConfig && shipInfo.loaded
+    ? invoiceBreakdown(invoiceConfig, wantInvoice ? buyer.type : 'individual', { subtotal, shippingFee, discount: noVoucher ? 0 : discount })
+    : null;
   const payOptions = credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS;
   let creditBlock = '';
   if (payment === 'credit' && credit) {
@@ -256,6 +279,10 @@ export default function CheckoutPage() {
     if (placing || creditBlock) return;
     const next = validate();
     setErrors(next);
+    const invoice = wantInvoice ? validateInvoiceBuyer(buyer) : null;
+    const invoiceErrors: Record<string, string> = invoice ? invoice.errors : {};
+    setBuyerErrors(invoiceErrors);
+    for (const key of ['taxCode', 'name', 'address', 'email']) if (invoiceErrors[key]) next['invoice.' + key] = invoiceErrors[key];
     const first = Object.keys(next)[0];
     if (first) {
       const el = document.querySelector('#checkout-form [name="' + first + '"]') as HTMLElement | null;
@@ -284,6 +311,7 @@ export default function CheckoutPage() {
         voucher: noVoucher ? '' : voucherCode,
         refCode: getRef(),
         idempotencyKey: crypto.randomUUID(),
+        ...(invoice ? { invoice: invoice.data as InvoiceBuyer } : {}),
       });
       if (!addressId && saveAddress && addresses.length < 10) {
         await addAddress({
@@ -364,7 +392,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="ck-email">Email (nhận hoá đơn)</label>
+                <label htmlFor="ck-email">Email</label>
                 <input className={inputClass('email')} id="ck-email" autoComplete="email" placeholder="email@example.com" inputMode="email" {...field('email')} />
                 {errorOf('email') || <span className="hint">Không bắt buộc — để nhận thông tin đơn hàng.</span>}
               </div>
@@ -489,6 +517,23 @@ export default function CheckoutPage() {
               ) : null}
             </section>
 
+            <section className="ck-card" id="ck-invoice">
+              <div className="ck-card-head">
+                <span className="ck-no">5</span>
+                <div><h2>Hoá đơn</h2><p>Giá đã gồm thuế GTGT. Lấy hoá đơn không phải trả thêm.</p></div>
+              </div>
+              <label className="acc-check" htmlFor="ck-want-invoice">
+                <input id="ck-want-invoice" type="checkbox" checked={wantInvoice} onChange={(event: any) => toggleInvoice(event.target.checked)} />
+                Tôi cần xuất hoá đơn có tên và mã số thuế
+              </label>
+              {wantInvoice ? (
+                <>
+                  <InvoiceFields value={buyer} errors={buyerErrors} onChange={(next) => { setBuyer(next); setBuyerErrors({}); }} />
+                  {invoiceTax ? <InvoiceTaxRows tax={invoiceTax} /> : null}
+                </>
+              ) : null}
+            </section>
+
           </div>
 
           <div className="ck-side co-side">
@@ -543,6 +588,7 @@ export default function CheckoutPage() {
                 </div>
                 <div className="summary-row ck-sum-total"><dt>Tổng thanh toán</dt><dd className="price" id="sum-total">{money(total)}</dd></div>
               </dl>
+              <p className="tiny muted ck-sum-note" id="sum-vat">{invoiceTax && invoiceTax.vat ? 'Đã gồm thuế GTGT ' + money(invoiceTax.vat) + '.' : 'Giá đã gồm thuế GTGT (nếu có).'}</p>
               {missingFree > 0 ? (
                 <p className="ck-freehint"><Icon name="truck" size={14} /> {'Mua thêm ' + money(missingFree) + ' để miễn phí giao — '}<a href="/danh-muc/all">thêm sản phẩm</a></p>
               ) : null}

@@ -105,11 +105,12 @@ export function modulesForEndpoint(rest, method) {
     case 'banners': return ['banner'];
     case 'inventory': return ['ton-kho'];
     case 'orders':
-      if (rest[2] === 'payment') return ['thanh-toan'];
+      if (rest[2] === 'payment' || rest[2] === 'invoice') return ['thanh-toan'];
       return ['don-hang'];
     case 'customers': return ['khach-hang'];
     case 'shipments': return ['van-chuyen'];
     case 'shipping-settings': return ['van-chuyen'];
+    case 'invoice-settings': return ['thanh-toan'];
     case 'campaigns':
     case 'vouchers': return ['marketing'];
     // Danh sách sản phẩm (để chọn) dùng chung /products → màn Flash Sale cần đọc được sản phẩm.

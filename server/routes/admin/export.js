@@ -6,7 +6,8 @@ import { json } from '../../lib/http.js';
 
 // Bảng hồ sơ bảo hiểm chứa thông tin cá nhân (người mua, người thụ hưởng, CCCD, ngày sinh).
 // Mặc định KHÔNG xuất; chỉ xuất khi gọi kèm ?include_sensitive=1.
-const SENSITIVE_TABLES = ['insurance_policies'];
+// order_invoices: mã số thuế / CCCD người mua trên hoá đơn.
+const SENSITIVE_TABLES = ['insurance_policies', 'order_invoices'];
 
 // Cột không bao giờ được rời khỏi DB, kể cả với quản trị viên.
 const HIDDEN_COLUMNS = { app_users: ['password_hash', 'salt'] };

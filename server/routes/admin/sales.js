@@ -5,6 +5,8 @@ import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { STATUSES, ORDER_TYPES } from '../orders.js';
 import { activeProgram, activateOrderPolicies, issueForProgram } from '../../lib/insurance.js';
 import { DAY_SECONDS } from '../../lib/credit.js';
+import { can } from '../../lib/roles.js';
+import { cleanLookupUrl, invoiceOf, invoicesFor } from '../../lib/invoice.js';
 
 const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
 
@@ -39,9 +41,34 @@ async function updatePayment(request, env, code, guard) {
   return json({ ok: true, paymentStatus: status });
 }
 
+/** Kế toán ghi nhận đã lập hoá đơn trên phần mềm hoá đơn điện tử (hoặc bỏ đánh dấu khi ghi nhầm). */
+async function updateInvoice(request, env, code, guard) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const issued = body.status === 'issued';
+  if (!issued && body.status !== 'requested') return bad('Trạng thái hoá đơn không hợp lệ');
+  const invoiceNo = cleanText(body.invoiceNo, 60);
+  if (issued && !invoiceNo) return bad('Vui lòng nhập số hoá đơn');
+  const lookupUrl = cleanLookupUrl(body.lookupUrl);
+  if (lookupUrl === null) return bad('Link tra cứu phải bắt đầu bằng https://');
+
+  const order = await env.DB.prepare('SELECT id, status FROM orders WHERE code = ?').bind(code).first();
+  if (!order) return bad('Đơn hàng không tồn tại', 404);
+  if (issued && order.status === 'cancelled') return bad('Đơn đã huỷ — không xuất hoá đơn.', 409);
+  const now = nowSeconds();
+  const result = await env.DB.prepare(
+    'UPDATE order_invoices SET status = ?, invoice_no = ?, lookup_url = ?, issued_at = ?, issued_by = ?, updated_at = ? WHERE order_id = ?',
+  ).bind(
+    body.status, issued ? invoiceNo : null, issued ? lookupUrl || null : null, issued ? now : null,
+    issued ? (guard && guard.user ? guard.user.email : 'owner') : null, now, order.id,
+  ).run();
+  if (!result.meta || !result.meta.changes) return bad('Đơn này chưa có yêu cầu xuất hoá đơn', 404);
+  return json({ invoice: await invoiceOf(env, order.id) });
+}
+
 const SHIP_STATUSES = ['pending', 'picked', 'in_transit', 'delivered', 'returned', 'cancelled'];
 
-async function listOrders(request, env, url) {
+async function listOrders(request, env, url, guard) {
   const { page, pageSize, offset } = paging(url, 20);
   const status = cleanText(url.searchParams.get('status'), 20);
   const q = searchTerm(url);
@@ -53,6 +80,13 @@ async function listOrders(request, env, url) {
   if (PAYMENT_STATUSES.includes(payment)) { clauses.push('payment_status = ?'); binds.push(payment); }
   const orderType = cleanText(url.searchParams.get('type'), 12);
   if (ORDER_TYPES.includes(orderType)) { clauses.push('order_type = ?'); binds.push(orderType); }
+  const invoice = cleanText(url.searchParams.get('invoice'), 12);
+  if (invoice === 'requested' || invoice === 'issued') {
+    clauses.push('EXISTS (SELECT 1 FROM order_invoices i WHERE i.order_id = orders.id AND i.status = ?)');
+    binds.push(invoice);
+    // Đơn huỷ không còn phải xuất hoá đơn.
+    if (invoice === 'requested') clauses.push("status <> 'cancelled'");
+  }
   if (q) { clauses.push('(code LIKE ? OR name LIKE ? OR phone LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 
@@ -70,8 +104,13 @@ async function listOrders(request, env, url) {
   ]);
 
   const total = Number((totalRow && totalRow.n) || 0);
+  const invoices = await invoicesFor(env, (rows.results || []).map((o) => o.id));
+  // Mã số thuế / CCCD, địa chỉ, email người mua: chỉ bộ phận có quyền Thanh toán xem. Vai trò khác chỉ thấy trạng thái.
+  const fullInvoice = !guard || !guard.user || can(guard.permissions, 'thanh-toan', 'r');
+  const invoiceView = (inv) => (!inv ? null : fullInvoice ? inv : { status: inv.status });
   return json({
     orders: (rows.results || []).map((o) => ({
+      invoice: invoiceView(invoices[o.id]),
       code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
       paymentMethod: o.payment_method, paymentStatus: o.payment_status || 'unpaid',
       paidAt: o.paid_at || null, paymentRef: o.payment_ref || '', paidBy: o.paid_by || '',
@@ -337,9 +376,12 @@ async function updateShipment(request, env, id) {
 
 export async function handle(request, env, segments, url, guard) {
   if (segments[0] === 'orders') {
-    if (!segments[1] && request.method === 'GET') return listOrders(request, env, url);
+    if (!segments[1] && request.method === 'GET') return listOrders(request, env, url, guard);
     if (segments[1] && segments[2] === 'payment' && request.method === 'PATCH') {
       return updatePayment(request, env, segments[1], guard);
+    }
+    if (segments[1] && segments[2] === 'invoice' && request.method === 'PATCH') {
+      return updateInvoice(request, env, segments[1], guard);
     }
     if (segments[1] && !segments[2] && request.method === 'PATCH') return updateOrderStatus(request, env, segments[1], guard);
   }

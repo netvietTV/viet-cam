@@ -184,6 +184,20 @@ export interface OrderItem {
   qty: number;
 }
 
+export interface InvoiceConfig { goodsRate: number; companyNoVat: boolean; shippingRate: number }
+export interface InvoiceBuyer { type: 'individual' | 'household' | 'company'; name: string; taxCode: string; address: string; email: string }
+/** rate = null: không phải kê khai, tính nộp thuế GTGT. */
+export interface InvoiceTaxPart { gross: number; rate: number | null; net: number; vat: number }
+export interface InvoiceTax { goods: InvoiceTaxPart; shipping: InvoiceTaxPart; net: number; vat: number; total: number }
+export interface OrderInvoice extends InvoiceBuyer {
+  tax: InvoiceTax;
+  status: 'requested' | 'issued';
+  invoiceNo: string;
+  lookupUrl: string;
+  issuedAt: number | null;
+  createdAt: number;
+}
+
 export interface Order {
   id: string;
   /** retail / b2b (giá sỉ, giá riêng) / quote (từ báo giá). */
@@ -208,6 +222,8 @@ export interface Order {
   insurance?: OrderPolicy[];
   /** Ưu đãi bảo hiểm của đơn theo chương trình đang chạy (hiện cạnh QR thanh toán). */
   insuranceOffer?: InsuranceOffer | null;
+  /** Yêu cầu xuất hoá đơn (chỉ ở trang chi tiết, chỉ chủ đơn thấy). */
+  invoice?: OrderInvoice | null;
   status: string;
   voucherCode: string;
   commission: number;

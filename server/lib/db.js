@@ -1217,6 +1217,36 @@ const EXTRA_MIGRATIONS = [
       ALTER TABLE insurance_otps ADD COLUMN IF NOT EXISTS sent_to TEXT;
       CREATE INDEX IF NOT EXISTS idx_insurance_otps_sent_to ON insurance_otps (sent_to, created_at DESC);`,
   },
+  {
+    id: 79,
+    // v79 — Yêu cầu xuất hoá đơn GTGT theo đơn: người mua trên hoá đơn + số thuế chụp lại lúc yêu cầu.
+    //  goods_rate / ship_rate NULL = không phải kê khai, tính nộp thuế (bán gạo cho doanh nghiệp, hợp tác xã).
+    sql: `CREATE TABLE IF NOT EXISTS order_invoices (
+        order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+        order_code TEXT NOT NULL,
+        buyer_type TEXT NOT NULL CHECK (buyer_type IN ('individual', 'household', 'company')),
+        buyer_name TEXT NOT NULL,
+        tax_code TEXT,
+        address TEXT NOT NULL,
+        email TEXT NOT NULL,
+        goods_gross INTEGER NOT NULL,
+        goods_rate INTEGER,
+        goods_net INTEGER NOT NULL,
+        ship_gross INTEGER NOT NULL,
+        ship_rate INTEGER,
+        ship_net INTEGER NOT NULL,
+        vat INTEGER NOT NULL,
+        total INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'issued')),
+        invoice_no TEXT,
+        lookup_url TEXT,
+        issued_at INTEGER,
+        issued_by TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_order_invoices_status ON order_invoices (status, created_at DESC);`,
+  },
 ];
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */

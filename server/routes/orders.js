@@ -8,6 +8,7 @@ import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
 import { paymentTarget, snapshotStatement, transferInfo } from '../lib/payments.js';
+import { invoiceOf, invoiceStatement, loadInvoiceConfig, readInvoiceBuyer } from '../lib/invoice.js';
 import { loadShipping, publicShipping, shippingFeeOf, shippingMethodOf } from '../lib/shipping.js';
 // 'credit' = mua hàng công nợ: chỉ tài khoản có chính sách công nợ đang áp dụng (GĐ5/GĐ6).
 const PAYMENT_METHODS = ['cod', 'bank', 'vnpay', 'credit'];
@@ -163,6 +164,14 @@ async function createOrder(request, env) {
     return json({ error: 'Vui lòng đồng ý chia sẻ thông tin người được bảo hiểm cho Bảo Minh', field: 'insuranceConsent' }, 400);
   }
 
+  // Khách cần hoá đơn: thông tin người mua phải đủ. Giá đã gồm thuế → không cộng thêm tiền.
+  let invoiceBuyer = null;
+  if (body.invoice) {
+    const checked = readInvoiceBuyer(body.invoice);
+    if (checked.error) return json({ error: checked.error, field: 'invoice.' + checked.field }, 400);
+    invoiceBuyer = checked.data;
+  }
+
   const ids = [...wanted.keys()];
   const placeholders = ids.map(() => '?').join(',');
   const { results: rows } = await env.DB.prepare(
@@ -269,6 +278,9 @@ async function createOrder(request, env) {
       shippingFee, discount, total, payment, 'pending', voucher.ok ? voucher.code : null,
       affiliateUserId ? ref : null, affiliateUserId, commission, createdAt, orderType,
     ),
+    ...(invoiceBuyer
+      ? [invoiceStatement(env, { id, code, subtotal, shippingFee, discount }, invoiceBuyer, await loadInvoiceConfig(env), createdAt)]
+      : []),
     ...lines.map((line) =>
       env.DB.prepare(
         'INSERT INTO order_items (id, order_id, product_id, name, thumb, price, qty, flash_item_id, price_source, retail_price) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -347,7 +359,7 @@ async function createOrder(request, env) {
   await notify(env, {
     type: 'order.new', module: 'don-hang', ref: code, link: '/admin/don-hang',
     title: (orderType === 'b2b' ? 'Đơn sỉ mới ' : 'Đơn hàng mới ') + code,
-    body: name + ' · ' + vnd(total) + ' · ' + ({ cod: 'Thanh toán khi nhận hàng', bank: 'Chuyển khoản', credit: 'Mua công nợ' }[payment] || payment),
+    body: name + ' · ' + vnd(total) + ' · ' + ({ cod: 'Thanh toán khi nhận hàng', bank: 'Chuyển khoản', credit: 'Mua công nợ' }[payment] || payment) + (invoiceBuyer ? ' · Cần xuất hoá đơn' : ''),
   });
 
   const order = {
@@ -398,19 +410,47 @@ async function orderDetail(request, env, code) {
     const access = await loadAccess(env, user.id);
     if (!can(access.permissions, 'don-hang', 'r')) return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
-  const [grouped, transfer, insurance, insuranceOffer] = await Promise.all([
+  const [grouped, transfer, insurance, insuranceOffer, invoice] = await Promise.all([
     itemsFor(env, [row.id]), transferInfo(env, row), orderPolicies(env, row.code).catch(() => []),
-    orderInsuranceOffer(env, row).catch(() => null),
+    orderInsuranceOffer(env, row).catch(() => null), invoiceOf(env, row.id),
   ]);
   // Đơn chuyển khoản chưa thanh toán: thông tin tài khoản + QR VietQR theo số tiền (dữ liệu từ bank_accounts).
   // insurance: suất bảo hiểm của đơn (có hiệu lực từ khi Việt Cam xác nhận đơn) — khách bổ sung CCCD tại đây.
-  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance, insuranceOffer } }, 200, { 'Cache-Control': 'private, no-store' });
+  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance, insuranceOffer, invoice: row.user_id === user.id ? invoice : null } }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+/** Khách thêm / sửa yêu cầu hoá đơn sau khi đặt — trước khi giao xong, vì hoá đơn phải lập lúc giao hàng. */
+async function saveInvoice(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (!user) return response;
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const checked = readInvoiceBuyer(body);
+  if (checked.error) return json({ error: checked.error, field: checked.field }, 400);
+
+  const row = await env.DB.prepare('SELECT * FROM orders WHERE code = ? AND user_id = ?').bind(code, user.id).first();
+  if (!row) return bad('Không tìm thấy đơn hàng', 404);
+  if (row.status === 'cancelled') return bad('Đơn hàng đã huỷ — không xuất hoá đơn.', 409);
+  if (row.status === 'completed') return bad('Đơn đã giao xong, hoá đơn được lập lúc giao hàng. Vui lòng gọi hotline để được hỗ trợ.', 409);
+
+  const existing = await invoiceOf(env, row.id);
+  const order = { id: row.id, code: row.code, subtotal: Number(row.subtotal), shippingFee: Number(row.shipping_fee), discount: Number(row.discount) };
+  const result = await invoiceStatement(env, order, checked.data, await loadInvoiceConfig(env), Math.floor(Date.now() / 1000)).run();
+  if (!result.meta || !result.meta.changes) return bad('Hoá đơn của đơn này đã xuất. Vui lòng gọi hotline nếu cần điều chỉnh.', 409);
+  if (!existing) {
+    await notify(env, {
+      type: 'order.invoice', module: 'don-hang', ref: code, link: '/admin/don-hang',
+      title: 'Đơn ' + code + ' cần xuất hoá đơn', body: row.name + ' · ' + vnd(row.total),
+    });
+  }
+  return json({ invoice: await invoiceOf(env, row.id) });
 }
 
 export async function handle(request, env, segments, url) {
   if (segments[0] === 'orders') {
     if (!segments[1] && request.method === 'POST') return createOrder(request, env);
     if (!segments[1] && request.method === 'GET') return myOrders(request, env, url);
+    if (segments[1] && segments[2] === 'invoice' && request.method === 'PUT') return saveInvoice(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return orderDetail(request, env, segments[1]);
   }
   if (segments[0] === 'vouchers' && segments[1] === 'check' && request.method === 'POST') {
@@ -431,6 +471,9 @@ export async function handle(request, env, segments, url) {
     const result = await validateVoucher(env, body.code, subtotal, userId);
     if (!result.ok) return bad(result.error || 'Mã giảm giá không hợp lệ', 422);
     return json({ code: result.code, discount: result.discount, label: result.label });
+  }
+  if (segments[0] === 'invoice-config' && request.method === 'GET') {
+    return json(await loadInvoiceConfig(env), 200, { 'Cache-Control': 'public, max-age=60' });
   }
   if (segments[0] === 'shipping' && request.method === 'GET') {
     return json(publicShipping(await loadShipping(env)), 200, { 'Cache-Control': 'public, max-age=60' });

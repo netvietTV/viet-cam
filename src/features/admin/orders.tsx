@@ -6,7 +6,7 @@ import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { fetchAdminOrders, setOrderPayment, setOrderStatus } from '../../services/admin.ts';
-import { canWrite } from '../../admin/perms.ts';
+import { canRead, canWrite } from '../../admin/perms.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
@@ -15,6 +15,8 @@ import { ORDER_STATUSES, PAYMENT_LABELS, STATUS_MAP } from '../../constants/inde
 import { compactMoney } from './format.ts';
 import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox, collectAll, confirmDialog, promptDialog } from './ui.tsx';
 import { PAYMENT_STATUS, labelOf } from './labels.ts';
+import { InvoiceCell, InvoiceModal, InvoiceSettingsModal } from './invoice.tsx';
+import { BUYER_TYPE_LABELS } from '../../lib/invoice-tax.js';
 import type { AdminOrder, AdminOrdersResponse } from '../../types/admin.ts';
 
 function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (next: string) => void }) {
@@ -178,12 +180,20 @@ const TYPE_FILTERS: [string, string][] = [
   ['b2b', 'Đơn sỉ'],
   ['quote', 'Theo báo giá'],
 ];
+const INVOICE_FILTERS: [string, string][] = [
+  ['', 'Mọi hoá đơn'],
+  ['requested', 'Cần xuất hoá đơn'],
+  ['issued', 'Đã xuất hoá đơn'],
+];
 const TYPE_LABELS: Record<string, string> = { b2b: 'Đơn sỉ', quote: 'Theo báo giá' };
 
 export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initialStatus?: string; initialQuery?: string }) {
   const [status, setStatus] = React.useState(initialStatus);
   const [payment, setPayment] = React.useState('');
   const [orderType, setOrderType] = React.useState('');
+  const [invoice, setInvoice] = React.useState('');
+  const [invoiceOrder, setInvoiceOrder] = React.useState<AdminOrder | null>(null);
+  const [taxOpen, setTaxOpen] = React.useState(false);
   const [input, setInput] = React.useState(initialQuery);
   const [applied, setApplied] = React.useState(initialQuery);
   const [page, setPage] = React.useState(1);
@@ -191,8 +201,8 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
 
-  const key = status + '|' + applied + '|' + payment + '|' + orderType;
-  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment, orderType), [key]);
+  const key = status + '|' + applied + '|' + payment + '|' + orderType + '|' + invoice;
+  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment, orderType, invoice), [key]);
 
   React.useEffect(() => {
     if (!data) return;
@@ -208,7 +218,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const result = await fetchAdminOrders(next, status, applied, payment, orderType);
+      const result = await fetchAdminOrders(next, status, applied, payment, orderType, invoice);
       setRows((current) => [...current, ...(result.orders || [])]);
       setPage(next);
       setHasMore(!!result.hasMore);
@@ -228,6 +238,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     <>
       <ModuleHead title="Đơn hàng" sub={'Tổng ' + data.total + ' đơn trong bộ lọc hiện tại.'}>
         <SearchBox id="adm-order-search" value={input} onChange={setInput} onSubmit={() => setApplied(input.trim())} placeholder="Mã đơn / tên / SĐT" />
+        {canRead('thanh-toan') ? <button className="btn btn-ghost btn-sm" type="button" id="adm-tax" onClick={() => setTaxOpen(true)}><Icon name="receipt-text" size={14} /> Thuế & hoá đơn</button> : null}
         <ExportBar
           filename="vietcam-don-hang"
           title="Danh sách đơn hàng"
@@ -243,6 +254,17 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             { key: 'paymentRef', label: 'Mã giao dịch' },
             { key: 'status', label: 'Trạng thái' },
             { key: 'createdAt', label: 'Ngày' },
+            ...(canRead('thanh-toan') ? [
+              { key: 'invStatus', label: 'Hoá đơn' },
+              { key: 'invNo', label: 'Số hoá đơn' },
+              { key: 'invType', label: 'Loại người mua' },
+              { key: 'invName', label: 'Tên trên hoá đơn' },
+              { key: 'invTax', label: 'MST / CCCD' },
+              { key: 'invAddress', label: 'Địa chỉ hoá đơn' },
+              { key: 'invEmail', label: 'Email hoá đơn' },
+              { key: 'invNet', label: 'Tiền chưa thuế', type: 'number' as const },
+              { key: 'invVat', label: 'Thuế GTGT', type: 'number' as const },
+            ] : []),
           ]}
           items={rows}
           mapRow={(order) => ({
@@ -257,8 +279,17 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             paymentRef: order.paymentRef || '',
             status: STATUS_MAP[order.status] ? STATUS_MAP[order.status].label : order.status,
             createdAt: formatDate(order.createdAt, true),
+            invStatus: order.invoice ? (order.invoice.status === 'issued' ? 'Đã xuất' : order.status === 'cancelled' ? '' : 'Cần xuất') : '',
+            invNo: order.invoice?.invoiceNo || '',
+            invType: order.invoice?.type ? (BUYER_TYPE_LABELS as Record<string, string>)[order.invoice.type] : '',
+            invName: order.invoice?.name || '',
+            invTax: order.invoice?.taxCode || '',
+            invAddress: order.invoice?.address || '',
+            invEmail: order.invoice?.email || '',
+            invNet: order.invoice?.tax ? order.invoice.tax.net : '',
+            invVat: order.invoice?.tax ? order.invoice.tax.vat : '',
           })}
-          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment, orderType), 'orders')}
+          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment, orderType, invoice), 'orders')}
         />
       </ModuleHead>
 
@@ -302,6 +333,18 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
+        <select
+          className="select"
+          id="adm-order-invoice"
+          value={invoice}
+          onChange={(event: any) => setInvoice(event.target.value)}
+          style={{ width: 'auto', padding: '6px 8px', fontSize: 12.5 }}
+          aria-label="Lọc theo hoá đơn"
+        >
+          {INVOICE_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
       </div>
 
       <section className="adm-panel adm-table-tight">
@@ -334,6 +377,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                   <td>
                     <b>{money(order.total)}</b>
                     {order.commission ? <div className="tiny" style={{ color: 'var(--green-600)' }}>{'HH ' + money(order.commission)}</div> : null}
+                    <InvoiceCell order={order} onOpen={() => setInvoiceOrder(order)} />
                   </td>
                   <td>
                     <PaymentCell order={order} onChanged={reload} />
@@ -350,6 +394,9 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
         </div>
         <Pager page={page} hasMore={hasMore} loading={loadingMore} onMore={loadMore} total={data.total} />
       </section>
+
+      {invoiceOrder ? <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} onSaved={() => { setInvoiceOrder(null); reload(); }} /> : null}
+      {taxOpen ? <InvoiceSettingsModal onClose={() => setTaxOpen(false)} /> : null}
 
       <p className="adm-note">
         <Icon name="info" size={13} /> Khi đơn chuyển sang “Đã xác nhận” hoặc “Hoàn thành”, hệ thống tự cấp suất bảo hiểm cho các túi gạo hợp lệ của đơn.

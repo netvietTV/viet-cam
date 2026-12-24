@@ -353,7 +353,7 @@ export const INFO_PAGES = {
         name: 'Đặt hàng & thanh toán',
         items: [
           ['Làm sao để đặt hàng?', 'Chọn sản phẩm → Thêm vào giỏ (hoặc Mua ngay) → Đăng nhập → Điền địa chỉ nhận hàng → Chọn phương thức vận chuyển & thanh toán → Đặt hàng. Bạn sẽ nhận mã đơn để tra cứu trong mục "Đơn hàng của tôi".'],
-          ['Tôi muốn xuất hoá đơn VAT?', 'Ghi yêu cầu vào ô "Ghi chú" khi đặt hàng, kèm tên công ty và mã số thuế. Hoá đơn điện tử được gửi qua email trong 24h sau khi đơn hoàn tất.'],
+          ['Tôi muốn xuất hoá đơn VAT?', 'Ở trang thanh toán, tích "Tôi cần xuất hoá đơn" rồi điền tên, mã số thuế, địa chỉ và email. Đã đặt đơn rồi thì mở đơn trong "Đơn hàng của tôi" và bấm "Yêu cầu xuất hoá đơn" trước khi đơn giao xong. Giá trên web đã gồm thuế GTGT nên bạn không phải trả thêm.'],
           ['Cách huỷ đơn hàng?', 'Đơn ở trạng thái "Chờ xác nhận" có thể huỷ bằng cách liên hệ Việt Cam qua hotline hoặc email. Sau khi đơn đã bàn giao cho đơn vị vận chuyển, bạn có thể từ chối nhận hàng khi shipper liên hệ.'],
         ],
       },
