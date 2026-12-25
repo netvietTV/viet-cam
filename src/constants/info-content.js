@@ -6,6 +6,7 @@
 // Chỉ ghi các cam kết đã có trong chính sách hiện hành. Thêm cam kết mới (thời gian phản hồi, hạn mức…)
 // cần chủ doanh nghiệp xác nhận trước.
 
+import { MIC_ENABLED } from '../lib/insurance-rule.js';
 import { BRAND_DATA as BRAND } from '../lib/brand-data.js';
 
 const tel = BRAND.hotline.replace(/\s/g, '');
@@ -314,20 +315,20 @@ export const INFO_PAGES = {
     title: 'Chương trình quyền lợi bảo hiểm',
     nav: 'Quyền lợi bảo hiểm',
     seoTitle: 'Mua gạo nhận quyền lợi bảo hiểm 01 tháng — Thể lệ | Việt Cam',
-    description: 'Mua từ 10kg gạo Việt Cam (gạo tím than: từ 1 túi 2kg) nhận 01 suất bảo hiểm 01 tháng, chọn Bảo Minh hoặc MIC An Tâm. Xem quyền lợi, điều kiện.',
+    description: 'Mua từ 10kg gạo Việt Cam (gạo tím than: từ 1 túi 2kg) nhận 01 suất bảo hiểm 01 tháng' + (MIC_ENABLED ? ', chọn Bảo Minh hoặc MIC An Tâm' : ' Bảo Minh') + '. Xem quyền lợi, điều kiện.',
     kicker: 'Mua gạo – nhận quyền lợi',
     lead: 'Mua gạo chất lượng — nhận thêm quyền lợi bảo vệ bản thân và gia đình. Chương trình của Việt Cam dành cho khách mua gạo đủ điều kiện.',
     image: '/images/hero-3.jpg',
     imageAlt: 'Bông lúa chín trĩu hạt',
     plans: [
       { name: 'Bảo hiểm Bảo Minh', amount: '80 triệu đồng', note: 'Số tiền bảo hiểm' },
-      { name: 'Bảo hiểm MIC An Tâm', amount: '30 triệu đồng', note: 'Số tiền bảo hiểm' },
+      ...(MIC_ENABLED ? [{ name: 'Bảo hiểm MIC An Tâm', amount: '30 triệu đồng', note: 'Số tiền bảo hiểm' }] : []),
     ],
-    planNote: 'Gạo tím than: mỗi túi 2kg = 01 suất. Các loại gạo khác: cứ đủ 10kg (2 túi 5kg) = 01 suất. Mỗi suất chọn 01 trong 02 bảo hiểm, thời hạn 01 tháng.',
+    planNote: 'Gạo tím than: mỗi túi 2kg = 01 suất. Các loại gạo khác: cứ đủ 10kg (2 túi 5kg) = 01 suất. ' + (MIC_ENABLED ? 'Mỗi suất chọn 01 trong 02 bảo hiểm, thời hạn 01 tháng.' : 'Mỗi suất có thời hạn 01 tháng.'),
     steps: [
       { title: 'Mua gạo đủ điều kiện', text: 'Từ 10kg (2 túi 5kg, trộn loại được); riêng gạo tím than mỗi túi 2kg là một suất.' },
       { title: 'Đơn hàng được xác nhận', text: 'Hệ thống ghi nhận số suất tương ứng cho đơn hàng.' },
-      { title: 'Chọn bảo hiểm và khai người được bảo hiểm', text: 'Hồ sơ có hiệu lực sau khi được đơn vị bảo hiểm chấp thuận.' },
+      { title: 'Đăng ký người được bảo hiểm', text: 'Thời hạn 01 tháng tính từ khi đăng ký xong và đơn đã được xác nhận. Hồ sơ có hiệu lực sau khi được đơn vị bảo hiểm chấp thuận.' },
     ],
     sections: [
       { h: 'Hạn mức chương trình', p: 'Tổng hạn mức dự kiến 100.000 suất. Mỗi suất dành cho một người được bảo hiểm. Chương trình kết thúc khi hết hạn mức hoặc hết thời gian công bố.' },
@@ -369,7 +370,7 @@ export const INFO_PAGES = {
         name: 'Sản phẩm & quyền lợi',
         items: [
           ['Gạo mua về bảo quản thế nào?', 'Để túi gạo nơi khô ráo, thoáng mát, tránh ánh nắng trực tiếp và đậy kín sau khi mở túi. Với gia đình dùng ít, nên chọn túi 2kg hoặc 5kg thay vì bao lớn.'],
-          ['Mua gạo có được nhận quyền lợi bảo hiểm không?', 'Có. Cứ mua đủ 10kg gạo Việt Cam (2 túi 5kg, trộn loại được) bạn được tặng 01 suất bảo hiểm trong 01 tháng; riêng gạo tím than, mỗi túi 2kg là 01 suất. Khi đăng ký, bạn chọn Bảo Minh (quyền lợi đến 80 triệu đồng) hoặc MIC An Tâm (đến 30 triệu đồng).'],
+          ['Mua gạo có được nhận quyền lợi bảo hiểm không?', 'Có. Cứ mua đủ 10kg gạo Việt Cam (2 túi 5kg, trộn loại được) bạn được tặng 01 suất bảo hiểm trong 01 tháng; riêng gạo tím than, mỗi túi 2kg là 01 suất. ' + (MIC_ENABLED ? 'Khi đăng ký, bạn chọn Bảo Minh (quyền lợi đến 80 triệu đồng) hoặc MIC An Tâm (đến 30 triệu đồng).' : 'Bảo hiểm do Bảo Minh cung cấp, quyền lợi đến 80 triệu đồng.')],
         ],
       },
     ],

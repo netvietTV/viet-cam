@@ -22,7 +22,7 @@ import type { PageProps } from '../../types/index.ts';
 import type { MyPolicy, PublicPolicy, PublicProgram } from '../../types/admin.ts';
 
 const STATUS_LABEL: Record<string, string> = {
-  issued: 'Chờ duyệt',
+  issued: 'Chờ hiệu lực',
   activated: 'Đang hiệu lực',
   expired: 'Đã hết hạn',
   cancelled: 'Đã huỷ',
@@ -170,7 +170,7 @@ function OrderSlotActivate({ code }: { code: string }) {
           <h2 style={{ fontSize: 18 }}>{program.name}</h2>
           <p className="tiny muted" style={{ marginTop: 4 }}>
             Đơn hàng <a href={'/don-hang/' + encodeURIComponent(s.orderCode)}><b>{s.orderCode}</b></a> · suất {s.seq} · mã {s.code}
-            {s.status === 'issued' ? ' · có hiệu lực khi Việt Cam xác nhận đơn' : ''}
+            {s.orderConfirmed ? '' : ' · có hiệu lực khi Việt Cam xác nhận đơn'}
           </p>
         </div>
         <BenefitList program={program} />
@@ -306,7 +306,7 @@ export default function ActivatePage({ query }: PageProps) {
           <p className="tiny muted" style={{ marginTop: 4 }}>
             {code
               ? 'Tra cứu và khai báo người được bảo hiểm cho suất của bạn.'
-              : 'Dành cho khách mua gạo Việt Cam tại cửa hàng, đại lý. Mua trên website thì bảo hiểm tự có hiệu lực khi đơn được xác nhận — xem tại trang đơn hàng.'}
+              : 'Dành cho khách mua gạo Việt Cam tại cửa hàng, đại lý. Mua trên website thì đăng ký tại trang đơn hàng.'}
           </p>
         </div>
 

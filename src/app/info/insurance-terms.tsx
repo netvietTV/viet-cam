@@ -133,8 +133,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
             <span className="tl-way-tag"><Icon name="globe" size={15} /> Mua trên {location.host.replace(/^www\./, '')}</span>
             <ol>
               <li><b>Đặt mua gạo</b> trên website, đủ số kg như trên.</li>
-              <li>Vào trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: chọn bảo hiểm và khai thông tin người được bảo hiểm.</li>
-              <li>Khi Việt Cam <b>xác nhận đơn</b>, suất bảo hiểm có hiệu lực.</li>
+              <li>Vào trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: {hasMic ? 'chọn bảo hiểm và khai' : 'khai'} thông tin người được bảo hiểm.</li>
+              <li>Thời hạn {duration} tính từ khi bạn <b>đăng ký xong</b> và Việt Cam đã <b>xác nhận đơn</b>.</li>
             </ol>
           </div>
           <div className="tl-way">

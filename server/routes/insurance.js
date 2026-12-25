@@ -4,6 +4,7 @@
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import {
+  activateOrderPolicies,
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate,
   validateInsured, certificateData, validateApplication, parseApplication, programInsurers,
@@ -429,7 +430,7 @@ async function checkApply(env, user, body) {
  */
 async function orderSlot(env, user, code) {
   const row = await env.DB.prepare(
-    `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.user_id AS order_user
+    `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.user_id AS order_user, o.status AS order_status
      FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
      LEFT JOIN orders o ON o.id = i.order_id WHERE i.code = ?`,
   ).bind(code).first();
@@ -471,7 +472,8 @@ async function orderSlotView(request, env, code) {
   const row = slot.row;
   const program = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(row.program_id).first();
   return json({
-    slot: { code: row.code, seq: Number(row.seq || 1), orderCode: row.order_code || '', status: row.status },
+    slot: { code: row.code, seq: Number(row.seq || 1), orderCode: row.order_code || '', status: row.status,
+      orderConfirmed: ['confirmed', 'shipping', 'completed'].includes(row.order_status) },
     program: program ? programView(program) : null,
     account: { name: user.name || '', phone: user.phone || '' },
   }, 200, { 'Cache-Control': 'private, no-store' });
@@ -660,8 +662,8 @@ async function confirmApply(request, env) {
 }
 
 /**
- * Xác nhận OTP cho suất theo đơn hàng: ghi Bản yêu cầu vào suất có sẵn. Trạng thái giữ nguyên — 'issued' có hiệu lực
- * khi Việt Cam xác nhận đơn (activateOrderPolicies), 'activated' thì đã có hiệu lực từ lúc xác nhận đơn.
+ * Xác nhận OTP cho suất theo đơn hàng: ghi Bản yêu cầu vào suất có sẵn. Đơn đã được xác nhận → có hiệu lực
+ * và tính thời hạn từ lúc này; chưa xác nhận → giữ 'issued', có hiệu lực khi Việt Cam xác nhận đơn (activateOrderPolicies).
  */
 async function confirmOrderApply(request, env, user, otp, ready) {
   const { order: row, application, now } = ready;
@@ -687,6 +689,7 @@ async function confirmOrderApply(request, env, user, otp, ready) {
   if (!result.meta || !result.meta.changes) {
     return json({ error: 'Suất này đã đăng ký người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', code: 'slot_done' }, 409);
   }
+  if (row.order_code) await activateOrderPolicies(env, row.order_code);
   const updated = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(row.code).first();
   await notify(env, {
     type: 'insurance.registered', module: 'bao-hiem', ref: row.code, link: '/admin/bao-hiem?q=' + row.code,
@@ -726,7 +729,7 @@ async function applicationOf(request, env, code) {
 }
 
 /**
- * Chủ đơn khai người được bảo hiểm cho một suất của đơn web (suất đã có hiệu lực từ khi xác nhận đơn).
+ * Chủ đơn khai người được bảo hiểm cho một suất của đơn web (đơn đã xác nhận thì có hiệu lực từ lúc khai).
  * Chỉ khai MỘT lần (khi suất chưa có CCCD) — sửa sau đó qua CSKH để dữ liệu gửi đơn vị bảo hiểm không bị đổi tuỳ ý.
  */
 async function declare(request, env, code) {
@@ -771,6 +774,7 @@ async function declare(request, env, code) {
   if (!result.meta || !result.meta.changes) {
     return bad('Suất này đã khai báo người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', 409);
   }
+  if (row.order_code) await activateOrderPolicies(env, row.order_code);
   const updated = await env.DB.prepare(SELECT_POLICY + ' WHERE i.code = ?').bind(row.code).first();
   return json({ ok: true, policy: mineView(updated) });
 }

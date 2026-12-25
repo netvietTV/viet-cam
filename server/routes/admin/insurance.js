@@ -4,7 +4,7 @@ import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
 import { INSURER_NAMES, MAX_MIN_ORDER_KG } from '../../../src/lib/insurance-rule.js';
-import { certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
+import { activateOrderPolicies, certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
 
 /** Trường mới (v67): kiểu quyền lợi, bảo hiểm chất lượng gạo. */
 function extraProgramFields(body, existing) {
@@ -294,7 +294,7 @@ function vnDateTime(seconds, withTime) {
   return new Intl.DateTimeFormat('vi-VN', opts).format(new Date(Number(seconds) * 1000));
 }
 
-const STATUS_TEXT = { issued: 'Chờ xác nhận đơn', activated: 'Đang hiệu lực', expired: 'Hết hạn', cancelled: 'Đã huỷ' };
+const STATUS_TEXT = { issued: 'Chờ hiệu lực', activated: 'Đang hiệu lực', expired: 'Hết hạn', cancelled: 'Đã huỷ' };
 
 function dmy(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
@@ -450,7 +450,7 @@ async function updatePolicy(request, env, code) {
     const d = insured;
     await env.DB.prepare(
       `UPDATE insurance_policies SET beneficiary_name = ?, beneficiary_id = ?, beneficiary_dob = ?, beneficiary_gender = ?,
-         beneficiary_phone = ?, beneficiary_email = ?, beneficiary_relation = ?, id_hash = ?
+         beneficiary_phone = ?, beneficiary_email = ?, beneficiary_relation = ?, id_hash = ?, insurer = COALESCE(insurer, 'baominh')
        WHERE code = ?`,
     ).bind(d.name, d.idNumber, d.dob, d.gender, d.phone, d.email || null, d.relation, await cccdHash(d.idNumber), code).run();
     // Suất đăng ký theo Bản yêu cầu: sửa luôn bản yêu cầu đã lưu cho khớp (NĐBH là BMBH → sửa cả phần Bên mua bảo hiểm).
@@ -464,6 +464,10 @@ async function updatePolicy(request, env, code) {
     }
   }
 
+  // Admin khai hộ khách cho suất của đơn đã xác nhận → có hiệu lực từ lúc này.
+  if (insured && status === 'issued' && existing.source === 'order' && existing.order_code) {
+    await activateOrderPolicies(env, existing.order_code);
+  }
   return json({ ok: true, status, premiumStatus });
 }
 

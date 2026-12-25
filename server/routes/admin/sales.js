@@ -248,7 +248,7 @@ async function updateOrderStatus(request, env, code, guard) {
   let issued = 0;
   if (status === 'confirmed' || status === 'shipping' || status === 'completed') {
     try {
-      // Suất tạo lúc đặt đơn (kèm thông tin khách đã điền) có hiệu lực từ lúc xác nhận.
+      // Suất khách đã đăng ký trước có hiệu lực từ lúc xác nhận; suất chưa đăng ký chờ khách đăng ký mới tính ngày.
       issued += await activateOrderPolicies(env, code);
       const program = await activeProgram(env);
       if (program) {

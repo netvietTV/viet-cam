@@ -3017,6 +3017,8 @@ ul.gcn-p { padding-left: 18px; }
 .inv-info dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Đăng ký bảo hiểm: chọn đơn vị bảo hiểm, 2 số seri, tóm tắt MIC */
+.ap-term { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #f0faf4; color: #17492f; font-size: 14px; line-height: 1.5; }
+.ap-term svg { flex: none; margin-top: 2px; color: var(--green); }
 .ins-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ins-card { position: relative; display: flex; flex-direction: column; border: 1.5px solid var(--line, #e3e8ef); border-radius: 16px; background: #fff; overflow: hidden; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .ins-card:hover { border-color: #c5ccd6; box-shadow: 0 4px 14px rgba(16, 24, 40, .07); }

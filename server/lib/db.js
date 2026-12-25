@@ -1272,6 +1272,28 @@ const EXTRA_MIGRATIONS = [
         WHERE id = 'hero-3' AND title = 'Mua túi gạo 2kg, 5kg — tặng bảo hiểm 1 tháng';
       ${insuranceRuleTextSql()}`,
   },
+  {
+    id: 81,
+    // v81 — (25/12/2026) Tạm ẩn MIC An Tâm (chờ MIC xác nhận; bật lại: src/lib/insurance-rule.js MIC_ENABLED + thêm lại gói).
+    //  Thời hạn bảo hiểm của suất theo đơn tính từ khi khách đăng ký xong và đơn đã xác nhận: suất đang chạy ngày mà
+    //  chưa đăng ký ai → đưa về 'issued', chưa tính ngày.
+    sql: `UPDATE insurance_programs SET benefit_mode = 'all',
+        benefits = (SELECT jsonb_agg(b ORDER BY n) FROM jsonb_array_elements(benefits::jsonb) WITH ORDINALITY AS t(b, n) WHERE b->>'title' NOT ILIKE '%MIC%')::text
+        WHERE id = 'prog-vietcam-pa30' AND benefits LIKE '[%' AND benefits ILIKE '%MIC AN TÂM%' AND benefits ILIKE '%BẢO MINH%';
+      UPDATE insurance_programs SET terms = REPLACE(REPLACE(regexp_replace(terms, ' Hoặc Bảo hiểm MIC An Tâm:.*$', ''),
+          ', khi đăng ký khách chọn 01 trong 02 bảo hiểm', ''),
+          'Thời hạn 01 tháng.', 'Thời hạn 01 tháng, tính từ khi khách đăng ký xong và đơn hàng đã được xác nhận.')
+        WHERE id = 'prog-vietcam-pa30';
+      UPDATE insurance_policies SET status = 'issued', activated_at = NULL, expires_at = NULL
+        WHERE source = 'order' AND status = 'activated' AND (beneficiary_id IS NULL OR beneficiary_id = '');
+      UPDATE posts SET body = REPLACE(REPLACE(body,
+          'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn; sau đó bạn bổ sung CCCD của người được bảo hiểm ngay trên trang đơn hàng.',
+          'Bạn đăng ký người được bảo hiểm ngay trên trang đơn hàng; bảo hiểm có thời hạn 01 tháng, tính từ khi đăng ký xong và đơn đã được xác nhận.'),
+          'các suất bảo hiểm có hiệu lực, thời hạn tính từ lúc xác nhận.',
+          'các suất đã đăng ký có hiệu lực. Đăng ký sau khi đơn đã xác nhận thì thời hạn 01 tháng tính từ lúc bạn đăng ký xong.')
+        WHERE slug IN ('huong-dan-mua-gao-viet-cam-online', 'huong-dan-nhan-bao-hiem-khi-mua-gao-viet-cam');
+      DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
+  },
 ];
 
 /** v80: thay câu "mỗi túi 2kg / 5kg = 1 suất" trong bài viết bằng quy tắc 10kg — chỉ thay đúng câu cũ, phần khác giữ nguyên. */

@@ -100,14 +100,14 @@ function applyIdFields<T extends BuyerInput | InsuredPersonInput>(person: T, f: 
   return next;
 }
 
-function Steps({ step }: { step: Step }) {
+function Steps({ step, choose }: { step: Step; choose: boolean }) {
   const at = STEPS.findIndex((s) => s.key === step);
   return (
     <ol className="ap-steps" aria-label="Các bước đăng ký">
       {STEPS.map((s, i) => (
         <li key={s.key} className={i < at || step === 'done' ? 'done' : i === at ? 'on' : ''}>
           <span className="ap-step-no">{i < at || step === 'done' ? <Icon name="check" size={13} /> : i + 1}</span>
-          <span className="ap-step-label">{s.label}</span>
+          <span className="ap-step-label">{i === 0 && !choose ? 'Chụp ảnh' : s.label}</span>
         </li>
       ))}
     </ol>
@@ -538,7 +538,7 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
     fillApplicationDocx(full, programInfo, {
       startAt: Math.floor(Date.now() / 1000),
       note: orderSlot
-        ? 'Bản xem trước · Đơn hàng ' + orderSlot.orderCode + ' · suất ' + orderSlot.seq + ' · Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng'
+        ? 'Bản xem trước · Đơn hàng ' + orderSlot.orderCode + ' · suất ' + orderSlot.seq + (orderSlot.orderConfirmed ? ' · Thời hạn bảo hiểm tính từ lúc bạn xác nhận OTP' : ' · Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng')
         : 'Bản xem trước · Số seri bao bì: ' + serials.join(' + ') + ' · Thời hạn bảo hiểm tính từ lúc bạn xác nhận OTP',
     })
       .then(setDocBlob)
@@ -641,7 +641,7 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
 
   return (
     <div className="card pad ap-wizard" id="ap-wizard" ref={topRef}>
-      {step !== 'done' ? <Steps step={step} /> : null}
+      {step !== 'done' ? <Steps step={step} choose={options.length > 1} /> : null}
 
       {step === 'id' ? (
         <section className="ap-body" id="ap-step-id">
@@ -650,6 +650,10 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
             {forOrder
               ? <>Suất này đã gắn với đơn hàng <b>{orderSlot!.orderCode}</b> nên không cần chụp số seri.</>
               : 'Hệ thống tự đọc ảnh CCCD, số seri và điền sẵn — bạn kiểm tra lại ở bước sau.'}
+          </p>
+          <p className="ap-term" id="ap-term">
+            <Icon name="calendar-days" size={17} />
+            <span>Thời hạn bảo hiểm <b>{program.durationDays === 30 ? '1 tháng (30 ngày)' : (program.durationDays || 30) + ' ngày'}</b>, tính từ {forOrder && !orderSlot!.orderConfirmed ? 'khi Việt Cam xác nhận đơn hàng' : 'lúc bạn đăng ký xong'}.</span>
           </p>
 
           {options.length > 1 ? (
@@ -855,7 +859,7 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
       {step === 'otp' ? (
         <form className="ap-body" id="ap-step-otp" onSubmit={submitOtp} noValidate>
           <h2 className="ap-title">Bước 4 · Xác nhận bằng mã OTP</h2>
-          <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới ' + (otp && otp.channel === 'email' ? 'email ' : 'số ') + (otp ? otp.to : '') + '. ' + (isMic ? 'Xác nhận xong là hoàn tất đăng ký.' : forOrder && orderSlot!.status === 'issued' ? 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng.' : 'Xác nhận xong, bảo hiểm có hiệu lực ngay.')}</p>
+          <p className="ap-lead">{'Nhập mã 6 số vừa gửi tới ' + (otp && otp.channel === 'email' ? 'email ' : 'số ') + (otp ? otp.to : '') + '. ' + (isMic ? 'Xác nhận xong là hoàn tất đăng ký.' : forOrder && !orderSlot!.orderConfirmed ? 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng.' : 'Xác nhận xong, bảo hiểm có hiệu lực ngay.')}</p>
           {otp && otp.channel === 'email' ? <p className="tiny muted">Không thấy thư? Xem cả mục Spam / Quảng cáo, hoặc bấm Gửi lại mã sau 1 phút.</p> : null}
           {otp && otp.devCode ? <div className="notice tiny">{'Chế độ chạy thử — mã OTP: ' + otp.devCode}</div> : null}
           <input className="input ap-otp" id="ap-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode}

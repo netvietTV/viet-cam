@@ -83,4 +83,10 @@ export function insurerOptions(program) {
   return [{ key: 'baominh', title: bm ? bm.title : 'BẢO MINH', amount: bm ? Number(bm.amount) || 0 : 0, note: (bm && bm.note) || '', logo: (bm && bm.logo) || '' }];
 }
 
+/**
+ * MIC An Tâm đang tạm ẩn (25/12/2026) chờ MIC xác nhận: chương trình bỏ gói MIC (migration v81), trang tĩnh và admin không nhắc MIC.
+ * Bật lại: đổi thành true và thêm lại gói "MIC AN TÂM" + chế độ 'choose' cho chương trình.
+ */
+export const MIC_ENABLED = false;
+
 export const INSURER_NAMES = { baominh: 'Bảo Minh', mic: 'MIC An Tâm' };

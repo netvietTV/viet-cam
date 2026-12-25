@@ -244,10 +244,10 @@ export default function InsurancePosterPage() {
               <span className="bp-way-tag"><Icon name="globe" size={16} /> Mua trên website</span>
               <ol className="bp-steps">
                 <li><span>1</span><div>Đặt mua gạo tại <b>{location.host}</b></div></li>
-                <li><span>2</span><div>Bảo hiểm <b>tự có hiệu lực</b> khi Việt Cam xác nhận đơn</div></li>
+                <li><span>2</span><div>Việt Cam <b>xác nhận đơn</b> hàng của bạn</div></li>
                 {program.registerUrl
                   ? <li><span>3</span><div>Thanh toán xong, <b>quét mã QR</b> hiện ở trang đơn hàng để đăng ký bảo hiểm</div></li>
-                  : <li><span>3</span><div>Ở trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: chọn gói và khai <b>CCCD</b></div></li>}
+                  : <li><span>3</span><div>Ở trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b> và khai <b>CCCD</b>; thời hạn tính từ khi đăng ký xong</div></li>}
               </ol>
               <a className="bp-cta no-print" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
             </div>

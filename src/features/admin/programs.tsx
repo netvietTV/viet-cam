@@ -270,7 +270,7 @@ function ProgramForm({
           <option value="all">Mỗi suất hưởng TẤT CẢ quyền lợi bên dưới (bảo hiểm kép)</option>
           <option value="choose">Khách chọn 1 trong các gói bên dưới</option>
         </select>
-        <div className="tiny muted">Chọn 1: khi đăng ký khách chọn Bảo Minh hoặc MIC An Tâm. Muốn tạm ngưng một bên, xoá gói đó ở danh sách dưới.</div>
+        <div className="tiny muted">Chọn 1: khi đăng ký khách chọn một trong các gói. Muốn tạm ngưng một bên, xoá gói đó ở danh sách dưới.</div>
       </div>
       <BenefitsEditor rows={benefits} onChange={setBenefits} />
       <div className="field">

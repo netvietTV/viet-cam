@@ -96,7 +96,7 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
         <ol className="hm-ins-steps">
           <li><b>1</b>Đặt mua gạo trên web, vào trang đơn hàng bấm Đăng ký bảo hiểm</li>
           <li><b>2</b>Việt Cam xác nhận đơn (mua tại đại lý: kích hoạt tại {location.host.replace(/^www\./, '')}/bao-hiem)</li>
-          <li><b>3</b>Bảo hiểm có hiệu lực, nhận Giấy chứng nhận điện tử</li>
+          <li><b>3</b>Bảo hiểm có hiệu lực 01 tháng từ khi đăng ký, nhận Giấy chứng nhận điện tử</li>
         </ol>
         <div className="hm-ins-cta">
           <a className="btn btn-gold" href="/bao-hiem">

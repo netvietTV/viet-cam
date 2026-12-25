@@ -3,7 +3,7 @@
 // Ở đây admin xem đủ các ô của Giấy chứng nhận Bảo Minh, sửa khi khách báo nhầm, tải Giấy chứng nhận (Word)
 // từng người và xuất danh sách (CSV mở bằng Excel) để gửi Bảo Minh.
 
-import { INSURER_NAMES } from '../../lib/insurance-rule.js';
+import { INSURER_NAMES, MIC_ENABLED } from '../../lib/insurance-rule.js';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -24,7 +24,7 @@ import type { InsurancePolicy, PoliciesResponse, StoredApplication } from '../..
 const STATUS_TABS: [string, string][] = [
   ['', 'Tất cả'],
   ['review', 'Chờ duyệt (QR bao bì)'],
-  ['issued', 'Chờ xác nhận đơn'],
+  ['issued', 'Chờ hiệu lực'],
   ['activated', 'Đang hiệu lực'],
   ['expired', 'Hết hạn'],
   ['cancelled', 'Đã huỷ'],
@@ -41,7 +41,7 @@ function statusOf(p: InsurancePolicy): { label: string; tone: string } {
   if (p.status === 'activated' && p.expiresAt && p.expiresAt * 1000 <= Date.now()) return { label: 'Hết hạn', tone: 'grey' };
   if (p.status === 'activated') return { label: 'Đang hiệu lực', tone: 'green' };
   if (p.status === 'issued' && p.source === 'packaging') return { label: 'Chờ duyệt', tone: 'amber' };
-  if (p.status === 'issued') return { label: 'Chờ xác nhận đơn', tone: 'blue' };
+  if (p.status === 'issued') return p.hasInfo ? { label: 'Chờ xác nhận đơn', tone: 'blue' } : { label: 'Chưa đăng ký', tone: 'amber' };
   if (p.status === 'expired') return { label: 'Hết hạn', tone: 'grey' };
   if (p.status === 'cancelled' && p.reviewNote) return { label: 'Không duyệt', tone: 'red' };
   if (p.status === 'cancelled') return { label: 'Đã huỷ', tone: 'red' };
@@ -111,7 +111,7 @@ function CertificateViewer({ code, onClose }: { code: string; onClose: () => voi
         {error ? <section className="card pad">{error}</section> : null}
         {!cert && !error ? <LoadingRow text="Đang tải giấy chứng nhận…" /> : null}
         {cert && cert.status === 'expired' ? <p className="gcn-flag no-print">{'Suất này đã hết thời hạn bảo hiểm (' + formatDate(cert.endAt) + ').'}</p> : null}
-        {cert && cert.status === 'issued' ? <p className="gcn-flag no-print">Đơn hàng chưa được xác nhận — thời hạn bảo hiểm sẽ tính từ lúc xác nhận đơn.</p> : null}
+        {cert && cert.status === 'issued' ? <p className="gcn-flag no-print">Suất chưa có hiệu lực — thời hạn tính từ khi khách đăng ký xong và đơn đã được xác nhận.</p> : null}
         {cert ? <CertificateDocument cert={cert} /> : null}
       </div>
     </div>,
@@ -511,7 +511,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
     <>
       <ModuleHead
         title="Đăng ký bảo hiểm"
-        sub="Người đăng ký bảo hiểm Bảo Minh hoặc MIC An Tâm. Lọc theo bảo hiểm rồi xuất danh sách gửi từng đơn vị; Giấy chứng nhận (Word) chỉ có với Bảo Minh."
+        sub={MIC_ENABLED ? 'Người đăng ký bảo hiểm Bảo Minh hoặc MIC An Tâm. Lọc theo bảo hiểm rồi xuất danh sách gửi từng đơn vị; Giấy chứng nhận (Word) chỉ có với Bảo Minh.' : 'Người đăng ký bảo hiểm Bảo Minh: xem hồ sơ, tải Giấy chứng nhận (Word), xuất danh sách.'}
       >
         <SearchBox
           id="adm-ins-search"
@@ -528,7 +528,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
       <div className="adm-kpi">
         <Kpi label="Đã đăng ký" value={s.registered} sub={s.last7 + ' suất mới trong 7 ngày'} tone="accent" icon="users" />
         <Kpi label="Đang hiệu lực" value={s.active} sub={s.expired + ' đã hết hạn'} tone="green" icon="badge-check" />
-        <Kpi label="Chờ duyệt (QR bao bì)" value={s.review || 0} sub={s.pending + ' suất chờ xác nhận đơn'} tone="blue" icon="clock" />
+        <Kpi label="Chờ duyệt (QR bao bì)" value={s.review || 0} sub={s.pending + ' suất theo đơn chờ hiệu lực'} tone="blue" icon="clock" />
         <Kpi label="Chưa điền thông tin" value={s.missing} sub={s.cancelled + ' suất đã huỷ'} tone="dark" icon="alert-triangle" />
       </div>
 
@@ -547,11 +547,11 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
         ))}
       </div>
 
-      <div className="adm-tabs" id="adm-insreg-insurers">
+      {MIC_ENABLED ? <div className="adm-tabs" id="adm-insreg-insurers">
         {([['', 'Cả hai bảo hiểm'], ['baominh', 'Bảo Minh'], ['mic', 'MIC An Tâm']] as const).map(([value, label]) => (
           <button key={value || 'all-insurer'} className={insurer === value ? 'active' : ''} type="button" onClick={() => setInsurer(value)}>{label}</button>
         ))}
-      </div>
+      </div> : null}
 
       <section className="adm-panel adm-table-tight">
         <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>

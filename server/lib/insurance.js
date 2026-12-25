@@ -91,8 +91,8 @@ export async function programStats(env, programId) {
 
 /**
  * Cấp đủ số suất còn thiếu cho các đơn đủ điều kiện (đã xác nhận / đang giao / hoàn thành).
- * Suất của đơn web CÓ HIỆU LỰC NGAY khi cấp (= khi Việt Cam xác nhận đơn), người được bảo hiểm mặc định là
- * người mua; khách bổ sung CCCD hoặc chuyển suất cho người thân tại trang đơn hàng (declareOrderPolicy).
+ * Suất cấp ra ở trạng thái 'issued', CHƯA tính ngày: thời hạn chạy từ khi khách đăng ký xong người được bảo hiểm
+ * (activateOrderPolicies), để khách đăng ký muộn không bị mất ngày.
  * Trả về số suất vừa tạo + hạn mức và ngân sách còn lại để UI báo ngay.
  */
 export async function issueForProgram(env, programId) {
@@ -133,7 +133,6 @@ export async function issueForProgram(env, programId) {
   const premiumFee = Number(program.premium_fee || 0);
   const benefit = Number(program.benefit_amount || 0);
   const minBags = Math.max(1, Number(program.min_bags || 1));
-  const expiresAt = now + Math.max(1, Number(program.duration_days || 30)) * 86400;
 
   let quotaLeft = quotaTotal - used;
   let budgetLeft = budgetTotal - premiumTotal;
@@ -161,14 +160,14 @@ export async function issueForProgram(env, programId) {
         env.DB.prepare(
           `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
              customer_name, customer_phone, customer_email, status, premium_fee, premium_status,
-             benefit_amount, qr_token, agent_code, issued_at, activated_at, expires_at,
+             benefit_amount, qr_token, agent_code, issued_at,
              source, user_id, beneficiary_name, beneficiary_relation)
-           VALUES (?,?,?,?,?,?,?,?,?,?,'activated',?,'pending',?,?,?,?,?,?,'order',?,?,'self')`,
+           VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,?,?,'order',?,?,'self')`,
         ).bind(
           crypto.randomUUID(), newPolicyCode(now) + '-' + seq, program.id, order.order_code, order.order_id,
           seq, order.product_name || '', order.name, order.phone || '', order.email || '',
           premiumFee, benefit, newToken(),
-          agentCodes.has(order.ref_code) ? order.ref_code : null, now, now, expiresAt,
+          agentCodes.has(order.ref_code) ? order.ref_code : null, now,
           order.user_id || null, order.name || '',
         ),
       );
@@ -494,7 +493,7 @@ async function eligibleBags(env, program, orderId) {
 /**
  * Tạo suất ngay khi khách đặt đơn (trạng thái 'issued' = chờ Việt Cam xác nhận đơn), kèm thông tin người được
  * bảo hiểm khách đã điền ở trang thanh toán (insured[k] cho suất k+1; thiếu → khách điền sau ở trang đơn hàng).
- * Có hiệu lực khi đơn được xác nhận (activateOrderPolicies); huỷ đơn → huỷ suất (admin/sales.js).
+ * Có hiệu lực khi đơn được xác nhận VÀ đã đăng ký (activateOrderPolicies); huỷ đơn → huỷ suất (admin/sales.js).
  * Lỗi ở đây không được làm hỏng đơn hàng — nơi gọi tự bắt lỗi.
  */
 export async function issueForOrder(env, order, insured, consent) {
@@ -532,13 +531,18 @@ export async function issueForOrder(env, order, insured, consent) {
   return { created: statements.length };
 }
 
-/** Đơn được xác nhận → các suất 'issued' của đơn có hiệu lực từ lúc này, thời hạn theo chương trình. */
+/**
+ * Suất của đơn có hiệu lực khi ĐỦ hai điều kiện: đơn đã được xác nhận và khách đã đăng ký người được bảo hiểm.
+ * Gọi ở cả hai phía (xác nhận đơn, đăng ký xong) — việc nào xong sau thì thời hạn tính từ lúc đó.
+ */
 export async function activateOrderPolicies(env, orderCode) {
   const now = Math.floor(Date.now() / 1000);
   const result = await env.DB.prepare(
     `UPDATE insurance_policies SET status = 'activated', activated_at = ?,
        expires_at = ? + COALESCE((SELECT p.duration_days FROM insurance_programs p WHERE p.id = insurance_policies.program_id), 30) * 86400
-     WHERE order_code = ? AND status = 'issued' AND source = 'order'`,
+     WHERE order_code = ? AND status = 'issued' AND source = 'order'
+       AND beneficiary_id IS NOT NULL AND beneficiary_id <> ''
+       AND EXISTS (SELECT 1 FROM orders o WHERE o.code = insurance_policies.order_code AND o.status IN ('confirmed','shipping','completed'))`,
   ).bind(now, now, orderCode).run();
   return Number((result.meta && result.meta.changes) || 0);
 }
