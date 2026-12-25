@@ -254,7 +254,7 @@ function SignupForm({ next, onSwitch }: { next: string; onSwitch: () => void }) 
 
 const PERKS: { icon: string; title: string; sub: string }[] = [
   { icon: 'package-search', title: 'Theo dõi đơn hàng', sub: 'Xem trạng thái, lịch sử mua và hoá đơn mọi lúc.' },
-  { icon: 'shield-check', title: 'Nhận suất bảo hiểm', sub: 'Mỗi túi gạo đủ điều kiện kèm quyền lợi bảo hiểm.' },
+  { icon: 'shield-check', title: 'Nhận suất bảo hiểm', sub: 'Mua từ 10kg gạo (gạo tím than: từ 1 túi) được tặng bảo hiểm.' },
   { icon: 'map-pin', title: 'Lưu sổ địa chỉ', sub: 'Đặt lại nhanh, không phải nhập lại thông tin.' },
 ];
 

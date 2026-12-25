@@ -11,6 +11,8 @@ import {
 import { useLoad } from '../../hooks/use-load.ts';
 import { get } from '../../lib/api.ts';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
+import { MIC_BENEFITS, MIC_ELIGIBILITY, MIC_NAME, MIC_TREATMENT_NOTE } from '../../constants/mic-an-tam.ts';
+import { insurerOf, ruleText } from '../../lib/insurance-rule.js';
 import type { PublicProgram } from '../../types/admin.ts';
 
 type AnyPage = Record<string, any>;
@@ -35,7 +37,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
   const bm = program && program.benefits.find((b) => /b[ảa]o\s*minh/i.test(b.title + ' ' + (b.note || '')));
   const total = (bm && bm.amount) || 80000000;
   const duration = durationText(program ? program.durationDays : 30);
-  const bag = program && program.minBagKg ? 'túi từ ' + String(program.minBagKg).replace('.', ',') + 'kg' : 'túi 2kg hoặc 5kg';
+  const rule = ruleText(program ? program.minOrderKg : 10, program ? program.minBagKg : 0);
+  const hasMic = !!program && program.benefitMode === 'choose' && program.benefits.some((b) => insurerOf(b) === 'mic');
   const activateHref = (program && program.registerUrl) || '/kich-hoat';
 
   return (
@@ -44,7 +47,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
       <section className="tl-over">
         <div className="tl-over-main">
           <span className="tl-kicker"><Icon name="gift" size={15} /> Quà tặng khi mua gạo Việt Cam</span>
-          <h2>Mua 01 {bag} — nhận 01 suất <em>Bảo hiểm Sức khỏe toàn diện</em> của Bảo Minh</h2>
+          <h2>Mua gạo Việt Cam — nhận suất <em>bảo hiểm</em> miễn phí</h2>
+          <p id="tl-rule"><b>{rule}</b>{hasMic ? ' Mỗi suất chọn 1 trong 2: Bảo Minh hoặc MIC An Tâm.' : ''}</p>
           <div className="tl-total">
             <small>Tổng quyền lợi lên đến</small>
             <strong>{vnd(total)}<span>đ</span></strong>
@@ -73,7 +77,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
       {/* 2. Quyền lợi A/B/C */}
       <section className="tl-sec">
         <header className="tl-head">
-          <h2>Quyền lợi bảo hiểm</h2>
+          <h2>{hasMic ? 'Lựa chọn 1: Bảo Minh' : 'Quyền lợi bảo hiểm'}</h2>
           <p>Mỗi suất gồm 3 quyền lợi, tổng cộng {vnd(total)} đồng.</p>
         </header>
         <div className="tl-benefits">
@@ -94,6 +98,30 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
         <p className="tl-fine">{BM_RULE_DECISION}</p>
       </section>
 
+      {hasMic ? (
+        <section className="tl-sec" id="tl-mic">
+          <header className="tl-head">
+            <h2>Lựa chọn 2: MIC An Tâm</h2>
+            <p>{MIC_NAME}, hiệu lực {duration}. MIC gửi Giấy chứng nhận qua email.</p>
+          </header>
+          <div className="tl-two">
+            <div className="tl-card">
+              <h2><Icon name="shield-plus" size={19} /> Quyền lợi</h2>
+              <ul className="tl-wait">
+                {MIC_BENEFITS.map((b) => <li key={b.key}><span>{b.title}</span><b>{b.amount}</b></li>)}
+              </ul>
+            </div>
+            <div className="tl-card">
+              <h2><Icon name="user-check" size={19} /> Ai được tham gia?</h2>
+              <ul className="tl-check">
+                {MIC_ELIGIBILITY.map((x) => <li key={x}><Icon name="check" size={15} /> <span>{x}</span></li>)}
+              </ul>
+              <p className="tl-muted">{MIC_TREATMENT_NOTE}</p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* 3. Cách nhận */}
       <section className="tl-sec">
         <header className="tl-head">
@@ -104,8 +132,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
           <div className="tl-way">
             <span className="tl-way-tag"><Icon name="globe" size={15} /> Mua trên {location.host.replace(/^www\./, '')}</span>
             <ol>
-              <li><b>Đặt mua gạo</b> {bag} trên website.</li>
-              <li>Điền <b>thông tin người được bảo hiểm</b> ngay ở bước thanh toán (hoặc sau, ở trang đơn hàng).</li>
+              <li><b>Đặt mua gạo</b> trên website, đủ số kg như trên.</li>
+              <li>Vào trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: chọn bảo hiểm và khai thông tin người được bảo hiểm.</li>
               <li>Khi Việt Cam <b>xác nhận đơn</b>, suất bảo hiểm có hiệu lực.</li>
             </ol>
           </div>
@@ -114,8 +142,8 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
             <ol>
               <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>{location.host.replace(/^www\./, '')}</b>.</li>
               <li>Bấm <b>Kích hoạt bảo hiểm</b>, đăng nhập tài khoản.</li>
-              <li>Chụp <b>CCCD / VNeID</b> để tự điền Bản yêu cầu bảo hiểm, chụp <b>số seri</b> trên bao bì (mỗi seri đăng ký 01 lần).</li>
-              <li>Xem trước Bản yêu cầu, xác nhận bằng <b>mã OTP</b> gửi về số điện thoại → bảo hiểm có hiệu lực ngay.</li>
+              <li>Chụp <b>CCCD / VNeID</b> để tự điền thông tin, chụp <b>số seri</b> trên bao bì (gạo tím than 1 túi; loại khác 2 túi 5kg). Mỗi seri đăng ký 01 lần.</li>
+              <li>Kiểm tra lại thông tin, xác nhận bằng <b>mã OTP</b> là hoàn tất.</li>
             </ol>
           </div>
           <div className="tl-way tl-way-cert">
@@ -125,7 +153,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
               <b>GIẤY CHỨNG NHẬN BẢO HIỂM</b>
               <i /><i /><i className="s" /><i /><i className="s" />
             </div>
-            <p>Kích hoạt xong, bạn nhận <b>Giấy chứng nhận bảo hiểm</b> do Bảo Minh Bến Nghé cấp. Xem và lưu PDF bất cứ lúc nào tại <b>Tài khoản → Bảo hiểm của tôi</b>.</p>
+            <p>{hasMic ? 'Với Bảo Minh: kích' : 'Kích'} hoạt xong, bạn nhận <b>Giấy chứng nhận bảo hiểm</b> do Bảo Minh Bến Nghé cấp. Xem và lưu PDF bất cứ lúc nào tại <b>Tài khoản → Bảo hiểm của tôi</b>.</p>
             <a className="tl-link" href="/tai-khoan?muc=bao-hiem">Bảo hiểm của tôi <Icon name="arrow-right" size={14} /></a>
           </div>
         </div>
@@ -134,7 +162,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
       {/* 4. Thời gian chờ + điều kiện */}
       <section className="tl-two">
         <div className="tl-card">
-          <h2><Icon name="hourglass" size={19} /> Thời gian chờ</h2>
+          <h2><Icon name="hourglass" size={19} /> Thời gian chờ{hasMic ? ' (Bảo Minh)' : ''}</h2>
           <p className="tl-muted">{BM_WAITING_NOTE}</p>
           <ul className="tl-wait">
             {BM_WAITING.map(([risk, wait]) => (
@@ -146,7 +174,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
           </ul>
         </div>
         <div className="tl-card">
-          <h2><Icon name="user-check" size={19} /> Ai được tham gia?</h2>
+          <h2><Icon name="user-check" size={19} /> Ai được tham gia{hasMic ? ' Bảo Minh' : ''}?</h2>
           <p className="tl-muted">{BM_ELIGIBILITY.intro}</p>
           <ul className="tl-check">
             {BM_ELIGIBILITY.list.map((x) => <li key={x}><Icon name="check" size={15} /> <span>{x}</span></li>)}

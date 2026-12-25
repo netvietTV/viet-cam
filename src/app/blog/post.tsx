@@ -202,7 +202,7 @@ export default function BlogPostPage({ params }: PageProps) {
               <Icon name="shield-check" size={28} />
               <div>
                 <b>Mua gạo Việt Cam — nhận quyền lợi bảo hiểm 01 tháng</b>
-                <span>Mỗi túi gạo 2kg hoặc 5kg kèm một suất quyền lợi bảo hiểm.</span>
+                <span>Cứ đủ 10kg gạo (riêng gạo tím than: mỗi túi 2kg) được tặng một suất bảo hiểm.</span>
               </div>
               <a className="btn btn-sm" href="/bao-hiem">Tìm hiểu</a>
             </aside>

@@ -1,3 +1,4 @@
+import { ruleText } from '../lib/insurance-rule.js';
 import { Icon } from './icon.tsx';
 import { money } from '../lib/money.ts';
 import { loadQrLib, qrSvg } from '../lib/qr-code.ts';
@@ -34,7 +35,7 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
             <p>
               {'Đơn được tặng '}<b>{offer.bags + ' suất bảo hiểm' + (double ? ' kép' : '')}</b>
               {' · thời hạn '}<b>{durationText(offer.durationDays)}</b>
-              {' · mỗi túi gạo' + (offer.minBagKg > 0 ? ' từ ' + offer.minBagKg + 'kg' : '') + ' = 01 suất'}
+              {'. ' + ruleText(offer.minOrderKg, offer.minBagKg)}
             </p>
           </div>
         </div>

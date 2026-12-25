@@ -388,6 +388,8 @@ export interface OrderPolicy {
   needsInfo: boolean;
   /** Có Giấy chứng nhận bảo hiểm (Bảo Minh) — xem tại /bao-hiem/giay-chung-nhan/:code. */
   hasCertificate?: boolean;
+  /** 'baominh' | 'mic' — bảo hiểm khách đã chọn; '' = chưa đăng ký. */
+  insurer?: string;
   /** Đã ký Bản yêu cầu bảo hiểm (IE_1) qua OTP — xem tại /bao-hiem/ban-yeu-cau/:code. */
   hasApplication?: boolean;
   activatedAt: number;
@@ -398,6 +400,10 @@ export interface InsuranceOffer {
   name: string;
   bags: number;
   minBagKg: number;
+  /** Số kg (gạo khác tím than) cho 1 suất; 0 = mỗi túi 1 suất. */
+  minOrderKg?: number;
+  /** > 0 khi giỏ hàng chưa đủ kg để có suất đầu tiên (bags = 0). */
+  missingKg?: number;
   durationDays: number;
   benefitMode: 'all' | 'choose';
   benefits: { title: string; note: string; amount: number; logo?: string }[];

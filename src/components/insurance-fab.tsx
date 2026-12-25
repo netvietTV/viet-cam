@@ -2,6 +2,7 @@
 // Bấm → thẻ nhỏ: tóm tắt các gói quyền lợi, mã QR (khách trên máy tính quét để mở bằng điện thoại)
 // và nút xem poster đầy đủ /bao-hiem. Dữ liệu chỉ tải khi mở thẻ lần đầu; ẩn khi chương trình tạm dừng.
 
+import { ruleText } from '../lib/insurance-rule.js';
 import { Icon } from './icon.tsx';
 import { get } from '../lib/api.ts';
 import { navigate } from '../lib/router.ts';
@@ -15,6 +16,7 @@ interface FabBenefit {
 interface FabProgram {
   durationDays: number;
   minBagKg: number;
+  minOrderKg?: number;
   benefitMode?: 'all' | 'choose';
   benefits: FabBenefit[];
 }
@@ -76,7 +78,6 @@ export function InsuranceFab({ path }: { path: string }) {
 
   if (!program || HIDDEN_ON.includes(path)) return null;
 
-  const bags = [2, 5].filter((kg) => kg >= (program.minBagKg || 0)).map((kg) => kg + 'kg').join(' hoặc ');
   const goPoster = (event: any) => {
     event.preventDefault();
     setOpen(false);
@@ -92,10 +93,10 @@ export function InsuranceFab({ path }: { path: string }) {
           </button>
           <div className="ins-fab-head">
             <span className="ins-fab-kicker">
-              <Icon name="gift" size={13} /> Quà tặng kèm túi gạo
+              <Icon name="gift" size={13} /> Quà tặng khi mua gạo
             </span>
             <b>Mua gạo – nhận quyền lợi bảo hiểm {durationLabel(program.durationDays)}</b>
-            <span>Áp dụng cho mỗi túi gạo Việt Cam {bags}.</span>
+            <span>{ruleText(program.minOrderKg, program.minBagKg)}</span>
           </div>
           <ul className="ins-fab-list">
             {program.benefits.map((benefit, index) => (

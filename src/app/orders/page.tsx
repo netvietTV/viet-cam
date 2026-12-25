@@ -1,3 +1,4 @@
+import { INSURER_NAMES } from '../../lib/insurance-rule.js';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
 import { Icon } from '../../components/icon.tsx';
@@ -219,7 +220,7 @@ function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
 
 const POLICY_STATUS: Record<string, string> = { activated: 'Đang hiệu lực', expired: 'Đã hết hạn', cancelled: 'Đã huỷ', issued: 'Chờ xác nhận đơn' };
 
-/** Bảo hiểm của đơn: mỗi túi hợp lệ = 1 suất, có hiệu lực từ khi Việt Cam xác nhận đơn. */
+/** Bảo hiểm của đơn (số suất theo src/lib/insurance-rule.js), có hiệu lực từ khi Việt Cam xác nhận đơn. */
 function InsuranceCard({ order }: { order: Order }) {
   const list = order.insurance || [];
   if (!list.length) return null;
@@ -233,7 +234,7 @@ function InsuranceCard({ order }: { order: Order }) {
         {list[0].activatedAt
           ? 'Có hiệu lực từ ' + formatDate(list[0].activatedAt, true) + ' đến ' + formatDate(list[0].expiresAt) + '. '
           : 'Bảo hiểm có hiệu lực khi Việt Cam xác nhận đơn hàng. '}
-        {missing ? 'Còn ' + missing + ' suất chưa đăng ký — bấm "Đăng ký bảo hiểm" để khai Bản yêu cầu bảo hiểm và xác nhận bằng mã OTP.' : ''}
+        {missing ? 'Còn ' + missing + ' suất chưa đăng ký — bấm "Đăng ký bảo hiểm" để chọn bảo hiểm, khai thông tin và xác nhận bằng mã OTP.' : ''}
       </p>
       <ul>
         {list.map((p) => (
@@ -241,7 +242,7 @@ function InsuranceCard({ order }: { order: Order }) {
             <div className="od-ins-row">
               <div>
                 <b>{'Suất ' + p.seq + ': ' + (p.beneficiaryName || 'Người mua')}</b>
-                <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ' · ' + p.code}</span>
+                <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ((INSURER_NAMES as Record<string, string>)[p.insurer || ''] ? ' · ' + (INSURER_NAMES as Record<string, string>)[p.insurer || ''] : '') + ' · ' + p.code}</span>
               </div>
               <div className="od-ins-right">
                 {p.needsInfo && !external ? <span className="chip chip-amber">Chưa đăng ký</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}

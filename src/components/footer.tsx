@@ -16,7 +16,7 @@ import { money } from '../lib/money.ts';
 const PROMISES = [
   { icon: 'truck', title: 'Giao hàng toàn quốc', text: 'shipping' },
   { icon: 'package-check', title: 'Kiểm tra khi nhận', text: 'Xem túi gạo rồi mới thanh toán' },
-  { icon: 'shield-check', title: 'Mua gạo tặng bảo hiểm', text: 'Túi 2kg hoặc 5kg · hiệu lực 01 tháng', href: '/bao-hiem' },
+  { icon: 'shield-check', title: 'Mua gạo tặng bảo hiểm', text: 'Mua từ 10kg · hiệu lực 01 tháng', href: '/bao-hiem' },
   { icon: 'phone', title: BRAND.hotline, text: BRAND.workHours, href: HOTLINE_HREF },
 ];
 

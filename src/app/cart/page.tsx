@@ -1,3 +1,4 @@
+import { CartInsuranceLine } from '../../components/insurance-cart-line.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { CheckoutSteps, MobileTotalBar } from '../../components/checkout-steps.tsx';
@@ -127,7 +128,7 @@ export default function CartPage() {
           <div className="ck-empty">
             <span className="ck-empty-icon"><Icon name="shopping-bag" size={30} /></span>
             <h2>Giỏ hàng đang trống</h2>
-            <p className="muted">Khám phá các loại gạo của Việt Cam — mỗi túi đều kèm quyền lợi bảo hiểm.</p>
+            <p className="muted">Khám phá các loại gạo của Việt Cam — mua từ 10kg được tặng bảo hiểm.</p>
             <div className="ck-empty-actions">
               <a className="btn btn-lg" href="/danh-muc/all">Mua sắm ngay</a>
               <a className="btn btn-outline btn-lg" href="/don-hang">Đơn hàng đã đặt</a>
@@ -239,7 +240,7 @@ export default function CartPage() {
                 <Icon name="file-text" size={15} /> Yêu cầu báo giá cho giỏ hàng này
               </a>
               <ul className="ck-trust">
-                <li><Icon name="shield-check" size={15} /> Mỗi túi gạo kèm quyền lợi bảo hiểm</li>
+                <li id="cart-insurance"><Icon name="shield-check" size={15} /> <CartInsuranceLine items={items} /></li>
                 <li><Icon name="hand-coins" size={15} /> Thanh toán khi nhận hàng hoặc chuyển khoản</li>
                 <li><Icon name="package-check" size={15} /> Kiểm tra túi gạo trước khi trả tiền</li>
               </ul>

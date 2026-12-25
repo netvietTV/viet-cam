@@ -1,6 +1,7 @@
 // Các khối nội dung của trang chủ. Mọi số liệu lấy từ API (sản phẩm, chương trình bảo hiểm, bài viết)
 // hoặc từ giấy tờ thật đã đăng ở trang Chứng nhận (INFO_PAGES['chung-nhan']) — không tự đặt số liệu.
 
+import { ruleText } from '../lib/insurance-rule.js';
 import { Icon } from '../components/icon.tsx';
 import { RiceIcon } from '../components/rice-icons.tsx';
 import { ProductGrid } from '../components/product-card.tsx';
@@ -13,6 +14,7 @@ export interface HomeProgram {
   name: string;
   durationDays: number;
   minBagKg: number;
+  minOrderKg?: number;
   benefitMode: string;
   benefits: { title: string; note: string; amount: number; logo?: string }[];
 }
@@ -41,7 +43,7 @@ export function ProductShowcase({ products, categories }: { products: Product[];
         <div>
           <span className="hm-kicker">Gạo Việt Cam</span>
           <h2>Chọn gạo cho bữa cơm nhà bạn</h2>
-          <p className="hm-sub">Mỗi túi gạo kèm quyền lợi bảo hiểm · giao tận nhà · thanh toán khi nhận hàng</p>
+          <p className="hm-sub">Mua từ 10kg tặng bảo hiểm · giao tận nhà · thanh toán khi nhận hàng</p>
         </div>
         <a className="link" href="/danh-muc/all">
           Tất cả sản phẩm <Icon name="chevron-right" size={14} />
@@ -85,16 +87,16 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
   return (
     <section className="hm-ins" id="home-insurance">
       <div className="hm-ins-text">
-        <span className="hm-kicker light">Quyền lợi đi kèm mỗi túi gạo</span>
+        <span className="hm-kicker light">Quà tặng khi mua gạo</span>
         <h2>{all ? 'Mua gạo tặng bảo hiểm kép' : 'Mua gạo tặng bảo hiểm'}</h2>
         <p>
-          {'Mỗi túi gạo Việt Cam từ ' + program.minBagKg + 'kg = 01 suất bảo hiểm, hiệu lực ' + months(program.durationDays) + '. '}
+          {ruleText(program.minOrderKg, program.minBagKg) + ' Hiệu lực ' + months(program.durationDays) + '. '}
           {all ? 'Mỗi suất hưởng đồng thời ' + program.benefits.length + ' quyền lợi: ' + program.benefits.map((b) => (b.note || b.title) + ' đến ' + shortVnd(Number(b.amount) || 0)).join(' và ') + '.' : program.benefits.length >= 2 ? 'Chọn một trong các gói quyền lợi.' : 'Quyền lợi: ' + (program.benefits[0].note || program.benefits[0].title) + ' đến ' + shortVnd(Number(program.benefits[0].amount) || 0) + '.'}
         </p>
         <ol className="hm-ins-steps">
-          <li><b>1</b>Mua túi gạo trên web, điền thông tin người được bảo hiểm khi đặt hàng</li>
+          <li><b>1</b>Đặt mua gạo trên web, vào trang đơn hàng bấm Đăng ký bảo hiểm</li>
           <li><b>2</b>Việt Cam xác nhận đơn (mua tại đại lý: kích hoạt tại {location.host.replace(/^www\./, '')}/bao-hiem)</li>
-          <li><b>3</b>Bảo hiểm có hiệu lực, tải Giấy chứng nhận tại trang đơn hàng</li>
+          <li><b>3</b>Bảo hiểm có hiệu lực, nhận Giấy chứng nhận điện tử</li>
         </ol>
         <div className="hm-ins-cta">
           <a className="btn btn-gold" href="/bao-hiem">

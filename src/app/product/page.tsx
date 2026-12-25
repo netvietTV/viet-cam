@@ -1,3 +1,4 @@
+import { isPerBag } from '../../lib/insurance-rule.js';
 import { Icon } from '../../components/icon.tsx';
 import { ProductGrid, kgLabel } from '../../components/product-card.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -374,7 +375,7 @@ export default function ProductPage({ params }: PageProps) {
             <div>
               <Icon name="shield-check" size={19} />
               <b>Tặng bảo hiểm</b>
-              <a href="/bao-hiem">Xem quyền lợi</a>
+              <a href="/bao-hiem">{isPerBag(product.id) ? 'Mỗi túi 1 suất' : 'Khi mua từ 10kg'}</a>
             </div>
           </div>
 

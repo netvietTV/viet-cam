@@ -17,7 +17,7 @@ export interface SeoInput {
 export const DEFAULT_SEO: SeoInput = {
   title: 'Việt Cam — Gạo Việt, gửi trọn an tâm trong từng túi gạo',
   description:
-    'Việt Cam — cửa hàng gạo trực tuyến: gạo đặc sản ST25, gạo thơm hàng ngày, gạo lứt, gạo nếp, combo tiết kiệm và quà tặng. Mua túi gạo 2kg hoặc 5kg nhận quyền lợi bảo hiểm 01 tháng.',
+    'Việt Cam — cửa hàng gạo trực tuyến: gạo đặc sản ST25, gạo thơm hàng ngày, gạo lứt, gạo nếp, combo tiết kiệm và quà tặng. Mua từ 10kg gạo (riêng gạo tím than: từ 1 túi 2kg) nhận quyền lợi bảo hiểm 01 tháng.',
   image: '/images/hero-1.jpg',
 };
 

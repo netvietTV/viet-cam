@@ -125,6 +125,7 @@ function ProgramForm({
     durationDays: program ? String(program.durationDays) : '30',
     minBags: program ? String(program.minBags) : '1',
     minBagKg: program ? String(program.minBagKg || 0) : '0',
+    minOrderKg: program ? String(program.minOrderKg || 0) : '10',
     terms: program ? program.terms : '',
     benefitMode: program ? program.benefitMode || 'all' : 'all',
     qualityTitle: program ? program.qualityTitle || '' : 'Bảo hiểm chất lượng gạo',
@@ -157,6 +158,7 @@ function ProgramForm({
       durationDays: Number(form.durationDays),
       minBags: Number(form.minBags),
       minBagKg: Number(form.minBagKg) || 0,
+      minOrderKg: Number(form.minOrderKg) || 0,
       terms: form.terms.trim(),
       benefitMode: form.benefitMode,
       qualityTitle: form.qualityTitle.trim(),
@@ -248,10 +250,17 @@ function ProgramForm({
         </div>
       </div>
       <div className="field">
+        <label htmlFor="pg-orderkg">Mua đủ bao nhiêu kg được 1 suất (0–10)</label>
+        <input className="input" id="pg-orderkg" type="number" min={0} max={10} step="0.5" {...field('minOrderKg')} />
+        <div className="tiny muted">
+          Ví dụ 10 → cứ đủ 10kg trong đơn (2 túi 5kg, trộn loại được) = 1 suất. Riêng gạo tím than luôn tính mỗi túi 1 suất. 0 = mọi túi đều 1 suất.
+        </div>
+      </div>
+      <div className="field">
         <label htmlFor="pg-minkg">Khối lượng tối thiểu mỗi túi (kg)</label>
         <input className="input" id="pg-minkg" type="number" min={0} step="0.5" {...field('minBagKg')} />
         <div className="tiny muted">
-          0 = túi nào cũng được tính một suất. Ví dụ nhập 5 → chỉ túi từ 5kg trở lên được cấp suất; sản phẩm
+          Túi nhẹ hơn mức này không được tính. 0 = túi nào cũng tính; sản phẩm
           chưa khai báo khối lượng sẽ không được tính.
         </div>
       </div>
@@ -261,6 +270,7 @@ function ProgramForm({
           <option value="all">Mỗi suất hưởng TẤT CẢ quyền lợi bên dưới (bảo hiểm kép)</option>
           <option value="choose">Khách chọn 1 trong các gói bên dưới</option>
         </select>
+        <div className="tiny muted">Chọn 1: khi đăng ký khách chọn Bảo Minh hoặc MIC An Tâm. Muốn tạm ngưng một bên, xoá gói đó ở danh sách dưới.</div>
       </div>
       <BenefitsEditor rows={benefits} onChange={setBenefits} />
       <div className="field">
@@ -365,7 +375,7 @@ export function ProgramsModule() {
 
   return (
     <>
-      <ModuleHead title="Chương trình bảo hiểm" sub="Mỗi túi gạo hợp lệ tương ứng một suất bảo hiểm. Hạn mức và ngân sách luôn suy ra từ số suất đã cấp.">
+      <ModuleHead title="Chương trình bảo hiểm" sub="Gạo tím than: mỗi túi một suất; loại khác: tính theo số kg của đơn. Hạn mức và ngân sách luôn suy ra từ số suất đã cấp.">
         <ExportBar
           filename="vietcam-chuong-trinh"
           title="Chương trình bảo hiểm"

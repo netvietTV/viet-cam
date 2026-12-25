@@ -228,7 +228,7 @@ export default function BlogListPage({ params, query }: PageProps) {
         <section className="blog-cta card">
           <div>
             <h2>Mua gạo Việt Cam — nhận quyền lợi bảo hiểm 01 tháng</h2>
-            <p>Mỗi túi gạo 2kg hoặc 5kg đi kèm một suất quyền lợi bảo hiểm cho gia đình bạn.</p>
+            <p>Cứ đủ 10kg gạo (riêng gạo tím than: mỗi túi 2kg) được tặng một suất bảo hiểm cho gia đình bạn.</p>
           </div>
           <div className="blog-cta-actions">
             <a className="btn" href="/danh-muc/gao-dac-san">Xem sản phẩm</a>

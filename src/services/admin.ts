@@ -338,6 +338,7 @@ export interface ProgramPayload {
   durationDays: number;
   minBags: number;
   minBagKg?: number;
+  minOrderKg?: number;
   benefits?: ProgramBenefit[];
   endsAt?: number;
   terms: string;
@@ -355,7 +356,7 @@ export const issuePolicies = (id: string): Promise<IssueResult> =>
 // ------------------------------------------------------------- suất / QR
 
 export const fetchPolicies = (
-  params: { page?: number; status?: string; premium?: string; program?: string; q?: string; info?: string; source?: string } = {},
+  params: { page?: number; status?: string; premium?: string; program?: string; q?: string; info?: string; source?: string; insurer?: string } = {},
 ): Promise<PoliciesResponse> =>
   get<PoliciesResponse>('/admin/policies' + qs({
     page: params.page || 1,
@@ -365,6 +366,7 @@ export const fetchPolicies = (
     q: params.q,
     info: params.info,
     source: params.source,
+    insurer: params.insurer,
   }));
 
 /** Dữ liệu điền Giấy chứng nhận Bảo Minh (Word) của một suất — có số CCCD đầy đủ. */
@@ -376,15 +378,15 @@ export const reviewPolicy = (code: string, action: 'approve' | 'reject', note: s
   post<{ ok: boolean; status: string }>('/admin/policies/' + encodeURIComponent(code) + '/review', { action, note });
 
 /** Ảnh mua hàng của suất bao bì → object URL để hiện trong thẻ <img> (API cần token nên không dùng src trực tiếp). */
-export async function fetchPolicyProof(code: string): Promise<string> {
-  const response = await authFetch('/admin/policies/' + encodeURIComponent(code) + '/proof');
+export async function fetchPolicyProof(code: string, second = false): Promise<string> {
+  const response = await authFetch('/admin/policies/' + encodeURIComponent(code) + '/proof' + (second ? '?n=2' : ''));
   if (!response.ok) throw new ApiError('Không tải được ảnh', response.status);
   return URL.createObjectURL(await response.blob());
 }
 
 /** Tải file CSV (mở bằng Excel) danh sách người đăng ký bảo hiểm theo bộ lọc. */
-export async function downloadPoliciesCsv(params: { status?: string; q?: string; info?: string; source?: string }): Promise<void> {
-  const response = await authFetch('/admin/policies/export' + qs({ status: params.status, q: params.q, info: params.info, source: params.source }));
+export async function downloadPoliciesCsv(params: { status?: string; q?: string; info?: string; source?: string; insurer?: string }): Promise<void> {
+  const response = await authFetch('/admin/policies/export' + qs({ status: params.status, q: params.q, info: params.info, source: params.source, insurer: params.insurer }));
   if (!response.ok) {
     let message = 'Không xuất được danh sách';
     try { message = ((await response.json()) as any).error || message; } catch (_) { /* ignore */ }
@@ -521,11 +523,11 @@ export const fetchApplyChannel = (): Promise<{ channel: 'sms' | 'email' }> => ge
 
 /** Gửi mã OTP về số điện thoại Bên mua bảo hiểm (sau khi khách xem trước và đồng ý). */
 // policyCode: đăng ký cho suất của đơn hàng web (không cần ảnh seri); không có → suất theo seri bao bì.
-export const requestApplyOtp = (body: { application: unknown; serialPhoto?: string; policyCode?: string }) =>
+export const requestApplyOtp = (body: { application: unknown; serialPhoto?: string; serialPhoto2?: string; policyCode?: string }) =>
   post<ApplyOtpResponse>('/insurance/apply/otp', body);
 
 /** Xác nhận OTP → tạo suất có hiệu lực ngay (seri) hoặc ghi vào suất của đơn hàng (policyCode). */
-export const confirmApply = (body: { otpId: string; code: string; application: unknown; serialPhoto?: string; policyCode?: string }) =>
+export const confirmApply = (body: { otpId: string; code: string; application: unknown; serialPhoto?: string; serialPhoto2?: string; policyCode?: string }) =>
   post<{ ok: boolean; policy: MyPolicy & { orderCode?: string } }>('/insurance/apply/confirm', body);
 
 /** Suất theo đơn hàng sắp đăng ký (trang /kich-hoat?suat=…). */

@@ -2999,3 +2999,21 @@ ul.gcn-p { padding-left: 18px; }
 .inv-info > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
 .inv-info dt { color: var(--muted); }
 .inv-info dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Đăng ký bảo hiểm: chọn đơn vị bảo hiểm, 2 số seri, tóm tắt MIC */
+.ap-insurer-option img { height: 30px; width: auto; max-width: 120px; object-fit: contain; }
+.ap-insurer-option em { font-style: normal; font-weight: 600; font-size: 13px; }
+.ap-insurer-option ul { list-style: disc; margin: 2px 0 0; padding-left: 16px; display: grid; gap: 3px; font-size: 12.5px; line-height: 1.45; color: var(--muted, #667085); }
+.ap-serial-slot { display: grid; gap: 8px; }
+.ap-serial-slot + .ap-serial-slot { border-top: 1px solid var(--line, #e3e8ef); padding-top: 12px; margin-top: 4px; }
+.ap-serial-title { font-size: 14px; }
+#tl-mic .tl-wait li b { white-space: normal; text-align: right; max-width: 50%; }
+#tl-mic .tl-card { min-width: 0; }
+.ap-eligible { border: 1px solid var(--line, #e3e8ef); border-radius: 12px; padding: 12px 14px; background: #fafbfc; font-size: 13.5px; }
+.ap-eligible ul, .ap-summary ul { list-style: disc; margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; line-height: 1.5; }
+.ap-summary { border: 1px solid var(--line, #e3e8ef); border-radius: 12px; padding: 14px; font-size: 14px; }
+.ap-summary dl { margin: 0 0 12px; display: grid; gap: 8px; }
+.ap-summary dl > div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; }
+.ap-summary dt { color: var(--muted, #667085); }
+.ap-summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .ap-summary dl > div { grid-template-columns: 1fr; gap: 1px; } }

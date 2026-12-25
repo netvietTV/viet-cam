@@ -475,6 +475,8 @@ export interface InsuranceProgram {
   durationDays: number;
   minBags: number;
   minBagKg: number;
+  /** Số kg (gạo khác tím than) cho 1 suất; 0 = mỗi túi 1 suất. */
+  minOrderKg?: number;
   /** Các gói/quyền lợi hiển thị trên poster /bao-hiem. */
   benefits: ProgramBenefit[];
   /** 'all' = mỗi suất hưởng tất cả quyền lợi (bảo hiểm kép); 'choose' = chọn 1. */
@@ -569,6 +571,11 @@ export interface InsurancePolicy {
   userPackaging30d?: number;
   /** Đăng ký theo Bản yêu cầu (mẫu IE_1): số seri bao bì, bản yêu cầu đầy đủ, lúc xác nhận OTP. */
   serial?: string;
+  serial2?: string;
+  hasProof2?: boolean;
+  riceType?: string;
+  /** 'baominh' | 'mic' | '' (chưa chọn). */
+  insurer?: string;
   application?: StoredApplication | null;
   phoneVerifiedAt?: number;
 }
@@ -582,6 +589,10 @@ export interface StoredApplication {
   beneficiary: { mode: 'law' | 'designated'; name: string; idNumber: string; relation: string };
   serial: string;
   serialRead: string;
+  serial2?: string;
+  serialRead2?: string;
+  riceType?: string;
+  insurer?: string;
   otpPhone: string;
   otpChannel?: 'sms' | 'email';
   otpEmail?: string;
@@ -740,6 +751,8 @@ export interface PublicProgram {
   partner: string;
   durationDays: number;
   minBagKg: number;
+  /** Số kg (gạo khác tím than) cho 1 suất; 0 = mỗi túi 1 suất. */
+  minOrderKg?: number;
   benefitAmount: number;
   benefitMode: 'all' | 'choose';
   benefits: InsuranceBenefit[];
@@ -760,6 +773,7 @@ export interface PublicPolicyResponse {
 export interface MyPolicy {
   code: string;
   hasCertificate?: boolean;
+  insurer?: string;
   programName: string;
   source: 'order' | 'packaging';
   status: string;

@@ -11,6 +11,7 @@
 // Nguyên tắc an toàn: mọi lỗi (database, thiếu dữ liệu) → trả index.html gốc, trang vẫn chạy bình
 // thường; không bao giờ để SEO làm hỏng trang bán hàng.
 
+import { ruleText } from '../src/lib/insurance-rule.js';
 import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
 import { PRODUCTS_WITH_FLASH } from './lib/flash.js';
@@ -850,16 +851,14 @@ async function insurancePosterPage(env, origin, template) {
     }), 200, 300);
   }
   const vnd = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN');
-  const sizes = [...new Set((program.bags || []).map((b) => b.kg))];
-  const bagText = sizes.length ? sizes.map((kg) => kg + 'kg').join(', ') : 'từ ' + program.minBagKg + 'kg';
   const duration = program.durationDays ? insuranceDuration(program.durationDays) : '';
-  const description = truncate('Mua 01 túi gạo Việt Cam ' + bagText + ' nhận quyền lợi bảo hiểm' + (duration ? ' trong ' + duration : '') + '. '
+  const description = truncate((program.minOrderKg ? 'Mua từ ' + program.minOrderKg + 'kg gạo Việt Cam (tím than: 1 túi 2kg)' : 'Mua gạo Việt Cam') + ' nhận quyền lợi bảo hiểm' + (duration ? ' trong ' + duration : '') + '. '
     + program.benefits.map((b) => (b.note || b.title) + ' lên đến ' + vnd(b.amount) + ' đồng').join('; ') + '. Kích hoạt trực tuyến bằng CCCD.', 160);
   const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: title, path: '/bao-hiem' }];
   const body =
     crumbsHtml(crumbs) +
     '<h1>' + esc(title) + '</h1>' +
-    '<p>' + esc(program.name) + '</p>' +
+    '<p>' + esc(program.name) + '. ' + esc(ruleText(program.minOrderKg, program.minBagKg)) + '</p>' +
     '<section><h2>Quyền lợi bảo hiểm</h2><ul>' + program.benefits.map((b) =>
       '<li><strong>' + esc(b.title) + '</strong>' + (b.note ? ' – ' + esc(b.note) : '') + ': lên đến ' + vnd(b.amount) + ' đồng</li>').join('') + '</ul></section>' +
     (program.qualityItems.length ? '<section><h2>' + esc(program.qualityTitle || 'Bảo hiểm chất lượng gạo') + '</h2><ul>'

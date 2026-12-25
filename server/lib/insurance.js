@@ -1,13 +1,36 @@
-// Cấp suất bảo hiểm — một túi gạo hợp lệ = một suất = một người được bảo hiểm.
+// Cấp suất bảo hiểm — số suất của đơn tính theo src/lib/insurance-rule.js (gạo tím than: mỗi túi; loại khác: mỗi 10kg).
+// Mỗi suất = một người được bảo hiểm.
 //
 // Quy tắc idempotent: (order_code, seq) là UNIQUE, nên bấm "cấp suất" nhiều lần chỉ bù đúng
 // số suất còn thiếu cho mỗi đơn, không bao giờ sinh trùng. Hạn mức (quota_total) và ngân sách
 // (budget_total) được kiểm tra trước khi ghi, và cả hai đều suy ra từ chính bảng policies —
 // không có cột đếm nào có thể lệch khỏi dữ liệu thật.
 
+import { PER_BAG_SLUG, insurerOf, insurerOptions, missingKg, slotsFromTotals, totalsOf } from '../../src/lib/insurance-rule.js';
+
 const MAX_ORDERS_PER_RUN = 200;
 const MAX_POLICIES_PER_RUN = 500;
 const MAX_BAGS_PER_ORDER = 100;
+
+// Cột tổng túi đủ điều kiện của một đơn (i = order_items, p = products) — cùng nghĩa với totalsOf() ở insurance-rule.js.
+// Sản phẩm chưa khai khối lượng KHÔNG được tính khi chương trình có điều kiện kg — thà thiếu suất còn hơn cấp sai.
+// Bind: 6 lần min_bag_kg (totalsBinds).
+const ELIGIBLE = '(? <= 0 OR COALESCE(p.weight_kg, 0) >= ?)';
+const TOTALS_SQL = `
+  COALESCE(SUM(CASE WHEN ${ELIGIBLE} AND i.product_id LIKE '%${PER_BAG_SLUG}%' THEN i.qty ELSE 0 END),0) AS per_bag_bags,
+  COALESCE(SUM(CASE WHEN ${ELIGIBLE} AND i.product_id NOT LIKE '%${PER_BAG_SLUG}%' THEN i.qty ELSE 0 END),0) AS other_bags,
+  COALESCE(SUM(CASE WHEN ${ELIGIBLE} AND i.product_id NOT LIKE '%${PER_BAG_SLUG}%' THEN i.qty * COALESCE(p.weight_kg, 0) ELSE 0 END),0) AS other_kg`;
+const totalsBinds = (program) => Array(6).fill(Number(program.min_bag_kg || 0));
+const totalsFromRow = (row) => ({
+  perBagBags: Number((row && row.per_bag_bags) || 0),
+  otherBags: Number((row && row.other_bags) || 0),
+  otherKg: Number((row && row.other_kg) || 0),
+});
+
+/** Số suất của đơn / giỏ theo chương trình. */
+function slotsOf(program, totals) {
+  return Math.min(slotsFromTotals(totals, program.min_order_kg), MAX_BAGS_PER_ORDER);
+}
 
 function pad(value) {
   return String(value).padStart(2, '0');
@@ -84,15 +107,12 @@ export async function issueForProgram(env, programId) {
     return { ok: true, created: 0, skipped: 0, note: 'Chương trình đã hết thời gian.' };
   }
 
-  const minBagKg = Number(program.min_bag_kg || 0);
   const [usedRow, budgetRow, orderRes, existingRes, agentRes] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS n FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
     env.DB.prepare('SELECT COALESCE(SUM(premium_fee),0) AS s FROM insurance_policies WHERE program_id = ?').bind(program.id).first(),
     env.DB.prepare(
-      // Chỉ đếm túi đạt khối lượng tối thiểu của chương trình (min_bag_kg). Sản phẩm chưa khai báo
-      // khối lượng KHÔNG được tính khi chương trình có điều kiện kg — thà thiếu suất còn hơn cấp sai.
       `SELECT o.code AS order_code, o.id AS order_id, o.user_id, o.name, o.phone, o.email, o.ref_code,
-              COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags,
+              ${TOTALS_SQL},
               MIN(i.name) AS product_name
        FROM orders o JOIN order_items i ON i.order_id = o.id
        LEFT JOIN products p ON p.id = i.product_id
@@ -100,7 +120,7 @@ export async function issueForProgram(env, programId) {
        GROUP BY o.id
        ORDER BY o.created_at DESC
        LIMIT ?`,
-    ).bind(minBagKg, minBagKg, MAX_ORDERS_PER_RUN).all(),
+    ).bind(...totalsBinds(program), MAX_ORDERS_PER_RUN).all(),
     env.DB.prepare('SELECT order_code, COUNT(*) AS n FROM insurance_policies WHERE program_id = ? GROUP BY order_code')
       .bind(program.id).all(),
     env.DB.prepare('SELECT code FROM agents').all(),
@@ -127,7 +147,7 @@ export async function issueForProgram(env, programId) {
   let truncated = false;
 
   for (const order of orderRes.results || []) {
-    const bags = Math.min(Number(order.bags) || 0, MAX_BAGS_PER_ORDER);
+    const bags = slotsOf(program, totalsFromRow(order));
     const already = issuedPerOrder.get(order.order_code) || 0;
     if (bags < minBags) { skipped += 1; continue; }
     let need = bags - already;
@@ -203,12 +223,20 @@ export async function cccdHash(digits) {
 /** 012345678901 → 0123****8901 (hiện cho khách xem lại, không lộ đủ số). */
 /** Chương trình có quyền lợi Bảo hiểm Bảo Minh (giấy chứng nhận theo mẫu Bảo Minh Bến Nghé). */
 export function isBaoMinhProgram(benefitsRaw) {
-  return parseBenefits(benefitsRaw).some((b) => /b[ảa]o\s*minh/i.test(b.title + ' ' + b.note));
+  return parseBenefits(benefitsRaw).some((b) => insurerOf(b) === 'baominh');
+}
+
+/** Các bảo hiểm khách được chọn trong một chương trình (dòng DB): [{ key, title, amount, … }]. */
+export function programInsurers(program) {
+  return insurerOptions({
+    benefitMode: program && program.benefit_mode === 'choose' ? 'choose' : 'all',
+    benefits: parseBenefits(program && program.benefits),
+  });
 }
 
 /** Suất có Giấy chứng nhận khi: đã/đang có hiệu lực, đã khai CCCD người được bảo hiểm, thuộc chương trình Bảo Minh. */
 export function hasCertificate(row, status) {
-  return (status === 'activated' || status === 'expired') && !!row.beneficiary_id && isBaoMinhProgram(row.program_benefits);
+  return row.insurer !== 'mic' && (status === 'activated' || status === 'expired') && !!row.beneficiary_id && isBaoMinhProgram(row.program_benefits);
 }
 
 /**
@@ -332,7 +360,7 @@ export function validateInsured(input, fallback = {}) {
 //  - Thời hạn, quyền lợi A/B/C, phí: hệ thống điền theo chương trình.
 // Trình duyệt kiểm tra y hệt (src/lib/bao-minh-application.ts → checkApplication).
 
-const APPLICATION_VERSION = 'ie1-2026-12';
+const APPLICATION_VERSIONS = { baominh: 'ie1-2026-12', mic: 'mic-an-tam-2026-12' };
 
 function ageOn(dob, onIso) {
   const [y, m, d] = dob.split('-').map(Number);
@@ -383,14 +411,21 @@ function cleanPerson(raw, prefix, { needAddress = false, needRelation = false } 
  * Kiểm tra & làm sạch bản yêu cầu bảo hiểm. Trả { data } hoặc { error, field } (field dạng 'buyer.dob', 'insured.name',
  * 'beneficiary.idNumber', 'serial', 'consent').
  */
-export function validateApplication(input) {
+export function validateApplication(input, insurers = ['baominh']) {
   const body = input || {};
+  // Khách phải tự chọn khi chương trình có từ 2 bảo hiểm; chỉ có 1 thì mặc định là bảo hiểm đó.
+  const insurer = insurers.length === 1 ? insurers[0] : String(body.insurer || '');
+  if (!insurers.includes(insurer) || (body.insurer && body.insurer !== insurer)) {
+    return { error: 'Vui lòng chọn 1 trong ' + insurers.length + ' bảo hiểm', field: 'insurer' };
+  }
   const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   const buyer = cleanPerson(body.buyer, 'buyer', { needAddress: true });
   if (buyer.error) return buyer;
   if (ageOn(buyer.data.dob, todayVn) < 18) {
     return { error: 'Bên mua bảo hiểm phải đủ 18 tuổi. Người dưới 18 tuổi vui lòng nhờ bố/mẹ đứng tên Bên mua bảo hiểm.', field: 'buyer.dob' };
   }
+  // MIC gửi Giấy chứng nhận qua email.
+  if (insurer === 'mic' && !buyer.data.email) return { error: 'Vui lòng nhập email — MIC gửi Giấy chứng nhận qua email này', field: 'buyer.email' };
   const sameAsBuyer = body.insuredSameAsBuyer !== false;
   let insured;
   if (sameAsBuyer) {
@@ -407,13 +442,13 @@ export function validateApplication(input) {
   }
   // Điều kiện tham gia (Tóm tắt quy tắc): NĐBH từ đủ 15 ngày tuổi đến 65 tuổi khi bắt đầu hiệu lực.
   const insuredField = sameAsBuyer ? 'buyer.dob' : 'insured.dob';
-  if (ageOn(insured.dob, todayVn) > 65) return { error: 'Người được bảo hiểm phải từ 65 tuổi trở xuống (theo quy tắc của Bảo Minh)', field: insuredField };
+  if (ageOn(insured.dob, todayVn) > 65) return { error: 'Người được bảo hiểm phải từ 65 tuổi trở xuống (theo điều kiện tham gia)', field: insuredField };
   if ((Date.parse(todayVn) - Date.parse(insured.dob)) / 86400000 < 15) {
     return { error: 'Người được bảo hiểm phải đủ 15 ngày tuổi', field: insuredField };
   }
   const b = body.beneficiary || {};
   let beneficiary = { mode: 'law', name: '', idNumber: '', relation: '' };
-  if (b.mode === 'designated') {
+  if (insurer === 'baominh' && b.mode === 'designated') {
     const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (name.length < 2) return { error: 'Vui lòng nhập họ tên người thụ hưởng', field: 'beneficiary.name' };
     const idNumber = normalizeIdDoc(b.idNumber);
@@ -425,7 +460,8 @@ export function validateApplication(input) {
   if (body.consent !== true) return { error: 'Vui lòng đồng ý Điều khoản bảo vệ dữ liệu cá nhân và Cam kết', field: 'consent' };
   return {
     data: {
-      version: APPLICATION_VERSION,
+      version: APPLICATION_VERSIONS[insurer],
+      insurer,
       buyer: buyer.data,
       insuredSameAsBuyer: sameAsBuyer,
       insured,
@@ -445,15 +481,14 @@ export function parseApplication(raw) {
   }
 }
 
-/** Số túi đủ điều kiện bảo hiểm của một đơn (theo khối lượng tối thiểu của chương trình). */
+/** Số suất bảo hiểm của một đơn theo quy tắc của chương trình. */
 async function eligibleBags(env, program, orderId) {
-  const minBagKg = Number(program.min_bag_kg || 0);
   const row = await env.DB.prepare(
-    `SELECT COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags,
-            MIN(i.name) AS product_name
+    `SELECT ${TOTALS_SQL}, MIN(i.name) AS product_name
      FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
-  ).bind(minBagKg, minBagKg, orderId).first();
-  return { bags: Math.min(Number((row && row.bags) || 0), MAX_BAGS_PER_ORDER), productName: (row && row.product_name) || '' };
+  ).bind(...totalsBinds(program), orderId).first();
+  const totals = totalsFromRow(row);
+  return { bags: slotsOf(program, totals), totals, productName: (row && row.product_name) || '' };
 }
 
 /**
@@ -479,8 +514,8 @@ export async function issueForOrder(env, order, insured, consent) {
       `INSERT INTO insurance_policies (id, code, program_id, order_code, order_id, seq, product_name,
          customer_name, customer_phone, customer_email, status, premium_fee, premium_status, benefit_amount, qr_token,
          agent_code, issued_at, source, user_id, beneficiary_name, beneficiary_relation, beneficiary_id, beneficiary_dob,
-         beneficiary_gender, beneficiary_phone, beneficiary_email, id_hash, consent_at, consent_version, consent_ip, consent_ua)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,NULL,?,'order',?,?,?,?,?,?,?,?,?,?,?,?,?)
+         beneficiary_gender, beneficiary_phone, beneficiary_email, id_hash, consent_at, consent_version, consent_ip, consent_ua, insurer)
+       VALUES (?,?,?,?,?,?,?,?,?,?,'issued',?,'pending',?,?,NULL,?,'order',?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT DO NOTHING`,
     ).bind(
       crypto.randomUUID(), newPolicyCode(now) + '-' + seq, program.id, order.code, order.id, seq, productName,
@@ -490,6 +525,7 @@ export async function issueForOrder(env, order, insured, consent) {
       info ? info.gender : null, info ? info.phone : null, info ? info.email || null : null,
       info ? await cccdHash(info.idNumber) : null,
       info ? now : null, info ? CONSENT_VERSION : null, info ? consent.ip : null, info ? consent.ua : null,
+      info ? 'baominh' : null,
     ));
   }
   if (statements.length) await env.DB.batch(statements);
@@ -519,12 +555,12 @@ export async function orderInsuranceOffer(env, orderRow) {
   if (!orderRow || orderRow.status === 'cancelled') return null;
   const program = await activeProgram(env);
   if (!program) return null;
-  const minBagKg = Number(program.min_bag_kg || 0);
-  const row = await env.DB.prepare(
-    `SELECT COALESCE(SUM(CASE WHEN ? <= 0 OR COALESCE(p.weight_kg, 0) >= ? THEN i.qty ELSE 0 END),0) AS bags
-     FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
-  ).bind(minBagKg, minBagKg, orderRow.id).first();
-  return offerFromBags(program, Number((row && row.bags) || 0));
+  // Đơn đã có suất (kể cả đặt trước khi đổi quy tắc) → nói đúng số suất đã cấp, không tính lại.
+  const issued = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM insurance_policies WHERE order_id = ? AND status <> 'cancelled'",
+  ).bind(orderRow.id).first();
+  const count = Number((issued && issued.n) || 0) || (await eligibleBags(env, program, orderRow.id)).bags;
+  return offerFromBags(program, count);
 }
 
 /** Ưu đãi bảo hiểm cho giỏ hàng ở trang thanh toán: items = [{ id, qty }] (tối đa 50 dòng). */
@@ -535,22 +571,24 @@ export async function cartInsuranceOffer(env, items) {
     .map((item) => ({ id: String((item && item.id) || '').slice(0, 80), qty: Math.max(0, Math.min(9999, Math.floor(Number(item && item.qty) || 0))) }))
     .filter((item) => item.id && item.qty > 0);
   if (!list.length) return null;
-  const minBagKg = Number(program.min_bag_kg || 0);
   const { results } = await env.DB.prepare(
     'SELECT id, weight_kg FROM products WHERE id IN (' + list.map(() => '?').join(',') + ')',
   ).bind(...list.map((item) => item.id)).all();
   const weight = new Map((results || []).map((row) => [row.id, Number(row.weight_kg || 0)]));
-  const bags = list.reduce((sum, item) => sum + (minBagKg <= 0 || (weight.get(item.id) || 0) >= minBagKg ? item.qty : 0), 0);
-  return offerFromBags(program, bags);
+  const totals = totalsOf(list.map((item) => ({ ...item, weightKg: weight.get(item.id) || 0 })), program.min_bag_kg);
+  // Chưa đủ kg → vẫn trả ưu đãi với bags = 0 và số kg còn thiếu, để giỏ hàng nhắc khách mua thêm.
+  return offerFromBags(program, slotsOf(program, totals), missingKg(totals, program.min_order_kg));
 }
 
-function offerFromBags(program, bags) {
-  if (bags < Math.max(1, Number(program.min_bags || 1))) return null;
+function offerFromBags(program, bags, missing = 0) {
+  if (bags < Math.max(1, Number(program.min_bags || 1)) && !(missing > 0)) return null;
   const minBagKg = Number(program.min_bag_kg || 0);
   return {
     name: program.name,
     bags,
     minBagKg,
+    minOrderKg: Number(program.min_order_kg || 0),
+    missingKg: missing,
     durationDays: Number(program.duration_days || 30),
     benefitMode: program.benefit_mode === 'choose' ? 'choose' : 'all',
     benefits: parseBenefits(program.benefits).map((b) => ({ title: b.title, note: b.note, amount: b.amount, logo: b.logo })),
@@ -583,7 +621,8 @@ export async function orderPolicies(env, orderCode) {
       beneficiaryId: maskCccd(row.beneficiary_id),
       needsInfo: (status === 'activated' || status === 'issued') && !row.beneficiary_id,
       hasCertificate: hasCertificate(row, status),
-      hasApplication: Boolean(row.application),
+      insurer: row.insurer || '',
+      hasApplication: Boolean(row.application) && row.insurer !== 'mic',
       activatedAt: Number(row.activated_at || 0),
       expiresAt: Number(row.expires_at || 0),
     };

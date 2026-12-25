@@ -1247,7 +1247,70 @@ const EXTRA_MIGRATIONS = [
       );
       CREATE INDEX IF NOT EXISTS idx_order_invoices_status ON order_invoices (status, created_at DESC);`,
   },
+  {
+    id: 80,
+    // v80 — (25/12/2026) Gạo tím than: mỗi túi 2kg = 1 suất; các loại gạo khác: cứ đủ min_order_kg (10kg) = 1 suất.
+    //  Khách chọn 1 trong 2 bảo hiểm khi đăng ký: Bảo Minh hoặc MIC An Tâm (insurance_policies.insurer; NULL = chưa chọn).
+    //  Đăng ký từ bao bì túi 5kg cần 2 số seri → serial2 + ảnh thứ hai. Sửa câu chữ quy tắc cũ ở chương trình, banner, bài viết.
+    sql: `ALTER TABLE insurance_programs ADD COLUMN IF NOT EXISTS min_order_kg REAL NOT NULL DEFAULT 0;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS insurer TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS rice_type TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS serial2 TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS proof_key2 TEXT;
+      ALTER TABLE insurance_policies ADD COLUMN IF NOT EXISTS proof_sha256_2 TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_serial2 ON insurance_policies (serial2)
+        WHERE serial2 IS NOT NULL AND status <> 'cancelled';
+      UPDATE insurance_policies SET insurer = 'baominh' WHERE insurer IS NULL AND beneficiary_id IS NOT NULL AND beneficiary_id <> '';
+      UPDATE insurance_programs SET min_order_kg = 10,
+        terms = 'Gạo tím than: mỗi túi 2kg được tặng 01 suất bảo hiểm. Các loại gạo Việt Cam khác: cứ mua đủ 10kg (2 túi 5kg, trộn loại được) được tặng 01 suất bảo hiểm. Thời hạn 01 tháng. Mỗi suất dành cho một người, khi đăng ký khách chọn 01 trong 02 bảo hiểm. Bảo hiểm Sức khỏe toàn diện Bảo Minh, tổng quyền lợi đến 80.000.000 đồng: (A) tử vong do ốm đau, bệnh tật, thai sản 20.000.000 đồng; (B) tử vong, thương tật thân thể do tai nạn 50.000.000 đồng; (C) nằm viện, phẫu thuật do ốm đau, bệnh tật, thai sản 10.000.000 đồng. Hoặc Bảo hiểm MIC An Tâm: tử vong, thương tật toàn bộ vĩnh viễn do tai nạn 30.000.000 đồng; thương tật bộ phận vĩnh viễn do tai nạn trả theo tỷ lệ thương tật; thương tật toàn bộ vĩnh viễn không do tai nạn 30.000.000 đồng.'
+        WHERE id = 'prog-vietcam-pa30';
+      UPDATE insurance_programs SET benefit_mode = 'choose',
+        benefits = (benefits::jsonb || '[{"icon":"shield-plus","title":"MIC AN TÂM","amount":30000000,"note":"Bảo hiểm tai nạn, thương tật","logo":"/images/doi-tac/mic.png"}]'::jsonb)::text
+        WHERE id = 'prog-vietcam-pa30' AND benefits IS NOT NULL AND benefits LIKE '[%' AND benefits ILIKE '%BẢO MINH%' AND benefits NOT ILIKE '%MIC AN TÂM%';
+      UPDATE banners SET title = 'Mua từ 10kg gạo — tặng bảo hiểm 1 tháng',
+        sub = 'Mua đủ 10kg gạo Việt Cam (riêng gạo tím than chỉ cần 1 túi 2kg) được tặng 01 suất bảo hiểm trong 01 tháng.'
+        WHERE id = 'hero-3' AND title = 'Mua túi gạo 2kg, 5kg — tặng bảo hiểm 1 tháng';
+      ${insuranceRuleTextSql()}`,
+  },
 ];
+
+/** v80: thay câu "mỗi túi 2kg / 5kg = 1 suất" trong bài viết bằng quy tắc 10kg — chỉ thay đúng câu cũ, phần khác giữ nguyên. */
+function insuranceRuleTextSql() {
+  const pairs = [
+    ['khi mua 01 túi gạo Việt Cam 2kg hoặc 5kg, khách hàng được hưởng', 'khi mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg), khách hàng được hưởng'],
+    ['Đơn có túi gạo Việt Cam 2kg hoặc 5kg được tặng suất bảo hiểm', 'Đơn từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được tặng suất bảo hiểm'],
+    ['Túi 5kg thuộc chương trình <a href="/bao-hiem">mua gạo tặng bảo hiểm</a>', 'Mua từ 10kg (2 túi 5kg) được tham gia chương trình <a href="/bao-hiem">mua gạo tặng bảo hiểm</a>'],
+    ['Khách mua túi gạo Việt Cam 2kg hoặc 5kg được nhận', 'Khách mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được nhận'],
+    ['Mỗi túi gạo tương ứng một suất.', 'Cứ đủ 10kg tương ứng một suất; riêng gạo tím than mỗi túi 2kg là một suất.'],
+    ['Mỗi túi đều kèm quyền lợi bảo hiểm, xem', 'Mua từ 10kg (2 túi 5kg) được tặng quyền lợi bảo hiểm, xem'],
+    ['Mỗi túi gạo Việt Cam đủ điều kiện kèm 01 suất Bảo hiểm', 'Mua từ 10kg gạo Việt Cam (riêng gạo tím than: mỗi túi 2kg) được tặng 01 suất Bảo hiểm'],
+    ['mỗi túi gạo đủ điều kiện được kèm <strong>01 suất', 'cứ đủ 10kg (2 túi 5kg; riêng gạo tím than là mỗi túi 2kg) bạn được tặng <strong>01 suất'],
+    ['Mỗi túi = 01 suất bảo hiểm.</li>', 'Cứ đủ 10kg (2 túi 5kg) = 01 suất bảo hiểm; riêng gạo tím than mỗi túi 2kg = 01 suất.</li>'],
+    ['<h2>Cả hai cỡ túi đều có quyền lợi bảo hiểm</h2>', '<h2>Mua bao nhiêu thì được tặng bảo hiểm?</h2>'],
+    ['<strong>mỗi túi gạo Việt Cam từ 2kg</strong> được tặng 01 suất bảo hiểm Bảo Minh', '<strong>mỗi túi gạo tím than 2kg, hoặc cứ đủ 10kg (2 túi 5kg) các loại gạo khác</strong>, được tặng 01 suất bảo hiểm Bảo Minh'],
+    ['Mỗi túi gạo Việt Cam từ 2kg được tặng <strong>', 'Mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được tặng <strong>'],
+    ['Mỗi túi được tặng 01 suất bảo hiểm Bảo Minh', 'Mua từ 10kg (2 túi 5kg) được tặng 01 suất bảo hiểm Bảo Minh'],
+    ['mỗi túi gạo Việt Cam 2kg hoặc 5kg đủ điều kiện được hưởng', 'khách mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được hưởng'],
+    ['Mỗi túi gạo Việt Cam đủ điều kiện (túi 5kg, riêng gạo tím than túi 2kg) được tặng', 'Mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được tặng'],
+    ['mỗi túi tương ứng một suất <strong>', 'cứ đủ 10kg (riêng gạo tím than: mỗi túi 2kg) tương ứng một suất <strong>'],
+    ['mỗi túi đủ điều kiện là một suất, mỗi suất là một người', 'cứ đủ 10kg (riêng gạo tím than: mỗi túi 2kg) là một suất, mỗi suất là một người'],
+    ['Ví dụ: mua 3 túi 5kg, bạn có thể điền 1 suất cho mình và 2 suất cho bố mẹ.', 'Ví dụ: mua 4 túi 5kg (20kg) được 2 suất, bạn có thể đăng ký 1 suất cho mình và 1 suất cho mẹ.'],
+    ['giúp Việt Cam xác nhận mỗi túi chỉ được dùng cho 01 suất bảo hiểm', 'giúp Việt Cam xác nhận mỗi túi chỉ được dùng để đăng ký 01 lần'],
+    ['Khi giỏ hàng có túi gạo đủ điều kiện', 'Khi giỏ hàng đủ điều kiện (từ 10kg, hoặc có gạo tím than)'],
+    ['Mỗi túi tương ứng một suất, mỗi suất là một người', 'Cứ đủ 10kg (riêng gạo tím than: mỗi túi 2kg) tương ứng một suất, mỗi suất là một người'],
+    ['Cả hai loại đều đóng túi 5kg, mỗi túi được tặng 01 suất bảo hiểm Bảo Minh.', 'Cả hai loại đều đóng túi 5kg, mua từ 10kg (2 túi, trộn loại được) được tặng 01 suất bảo hiểm Bảo Minh.'],
+    ['mỗi túi đủ điều kiện được tặng 01 suất bảo hiểm Bảo Minh.', 'mua từ 10kg (riêng gạo tím than: từ 01 túi 2kg) được tặng 01 suất bảo hiểm Bảo Minh.'],
+    ['Mỗi túi gạo Việt Cam còn kèm <a href="/bao-hiem">', 'Mua từ 10kg gạo Việt Cam còn được tặng <a href="/bao-hiem">'],
+    ['mỗi túi gạo Việt Cam kèm một suất <a', 'mua từ 10kg gạo Việt Cam được tặng một suất <a'],
+    ['Mỗi túi gạo Việt Cam đủ điều kiện (túi 5kg, riêng gạo tím than là túi 2kg) được tặng', 'Mua từ 10kg gạo Việt Cam (2 túi 5kg; riêng gạo tím than chỉ cần 01 túi 2kg) được tặng'],
+  ];
+  return pairs.map(([from, to]) => {
+    const f = sqlText(from);
+    const t = sqlText(to);
+    return `UPDATE posts SET excerpt = REPLACE(excerpt, ${f}, ${t}), body = REPLACE(body, ${f}, ${t})
+        WHERE POSITION(${f} IN COALESCE(body, '')) > 0 OR POSITION(${f} IN COALESCE(excerpt, '')) > 0;`;
+  }).join('\n      ') + "\n      DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');";
+}
 
 /** Nạp quyền mặc định của MỘT phân hệ mới cho các vai trò hệ thống đã có (không đụng vai trò tự tạo). */
 function newModuleSeedSql(moduleKey) {

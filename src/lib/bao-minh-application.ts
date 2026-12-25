@@ -40,13 +40,19 @@ export interface BeneficiaryInput {
   relation: string; // mối quan hệ với người được bảo hiểm
 }
 
+export type Insurer = 'baominh' | 'mic';
+
 export interface ApplicationInput {
+  insurer: '' | Insurer; // bảo hiểm khách chọn
+  riceType: '' | 'tim-than' | 'other'; // chỉ khi đăng ký từ bao bì
   buyer: BuyerInput;
   insuredSameAsBuyer: boolean;
   insured: InsuredPersonInput;
   beneficiary: BeneficiaryInput;
   serial: string;
   serialRead: string; // seri hệ thống đọc từ ảnh (để đối chiếu nếu khách sửa)
+  serial2: string; // túi 5kg thứ hai
+  serialRead2: string;
   consent: boolean;
 }
 
@@ -64,12 +70,16 @@ const emptyPerson = (): PersonInput => ({ name: '', dob: '', idNumber: '', gende
 
 export function emptyApplication(account?: { name?: string; phone?: string; email?: string }): ApplicationInput {
   return {
+    insurer: '',
+    riceType: '',
     buyer: { ...emptyPerson(), name: (account && account.name) || '', phone: (account && account.phone) || '', email: (account && account.email) || '', taxCode: '', address: '' },
     insuredSameAsBuyer: false, // mặc định KHÔNG tích; khách tự tích khi Bên mua cũng là người được bảo hiểm
     insured: { ...emptyPerson(), relation: '' },
     beneficiary: { mode: 'law', name: '', idNumber: '', relation: '' },
     serial: '',
     serialRead: '',
+    serial2: '',
+    serialRead2: '',
     consent: false,
   };
 }
@@ -103,6 +113,7 @@ export function checkApplicationInfo(a: ApplicationInput): ApplicationErrors {
   const out: ApplicationErrors = {};
   const today = todayIso();
   checkPerson(a.buyer, 'buyer', out);
+  if (a.insurer === 'mic' && !a.buyer.email.trim()) out['buyer.email'] = 'Nhập email để MIC gửi Giấy chứng nhận.';
   if (a.buyer.address.trim().length < 5) out['buyer.address'] = 'Nhập địa chỉ.';
   const tax = a.buyer.taxCode.replace(/[\s.]/g, '');
   if (tax && !/^[0-9]{10}(-?[0-9]{3})?$|^[0-9]{12}$/.test(tax)) out['buyer.taxCode'] = 'Mã số thuế gồm 10, 12 hoặc 13 số (để trống nếu không có).';
@@ -119,10 +130,10 @@ export function checkApplicationInfo(a: ApplicationInput): ApplicationErrors {
     }
   }
   if (!out[insuredKey] && insuredDob && insuredDob < today) {
-    if (ageOn(insuredDob, today) > 65) out[insuredKey] = 'Người được bảo hiểm phải từ 65 tuổi trở xuống (quy tắc của Bảo Minh).';
+    if (ageOn(insuredDob, today) > 65) out[insuredKey] = 'Người được bảo hiểm phải từ 65 tuổi trở xuống.';
     else if ((Date.parse(today) - Date.parse(insuredDob)) / 86400000 < 15) out[insuredKey] = 'Người được bảo hiểm phải đủ 15 ngày tuổi.';
   }
-  if (a.beneficiary.mode === 'designated') {
+  if (a.insurer !== 'mic' && a.beneficiary.mode === 'designated') {
     if (a.beneficiary.name.trim().length < 2) out['beneficiary.name'] = 'Nhập họ tên người thụ hưởng.';
     const bid = cleanId(a.beneficiary.idNumber);
     if (!/^[0-9]{12}$/.test(bid) && !/^[A-Z][0-9]{7,8}$/.test(bid)) out['beneficiary.idNumber'] = 'CCCD gồm 12 số (hoặc số hộ chiếu).';
@@ -142,14 +153,18 @@ export function applicationPayload(a: ApplicationInput) {
     email: p.email.trim(),
   });
   return {
+    insurer: a.insurer,
+    riceType: a.riceType,
     buyer: { ...person(a.buyer), taxCode: a.buyer.taxCode.replace(/[\s.]/g, ''), address: a.buyer.address.replace(/\s+/g, ' ').trim() },
     insuredSameAsBuyer: a.insuredSameAsBuyer,
     insured: a.insuredSameAsBuyer ? undefined : { ...person(a.insured), relation: a.insured.relation.trim() },
-    beneficiary: a.beneficiary.mode === 'designated'
+    beneficiary: a.insurer !== 'mic' && a.beneficiary.mode === 'designated'
       ? { mode: 'designated', name: a.beneficiary.name.trim(), idNumber: cleanId(a.beneficiary.idNumber), relation: a.beneficiary.relation.trim() }
       : { mode: 'law' },
     serial: normalizeSerial(a.serial),
     serialRead: a.serialRead,
+    serial2: normalizeSerial(a.serial2),
+    serialRead2: a.serialRead2,
     consent: a.consent,
   };
 }
@@ -397,17 +412,22 @@ export interface StoredApplicationLike {
   beneficiary: { mode: 'law' | 'designated'; name?: string; idNumber?: string; relation?: string };
   serial: string;
   serialRead?: string;
+  serial2?: string;
 }
 
 export function storedToApplicationInput(app: StoredApplicationLike): ApplicationInput {
   const g = (v: string) => (v === 'Nam' || v === 'Nữ' ? v : '') as '' | 'Nam' | 'Nữ';
   return {
+    insurer: 'baominh',
+    riceType: '',
     buyer: { ...app.buyer, gender: g(app.buyer.gender), taxCode: app.buyer.taxCode || '', email: app.buyer.email || '' },
     insuredSameAsBuyer: app.insuredSameAsBuyer,
     insured: { ...app.insured, gender: g(app.insured.gender), email: app.insured.email || '' },
     beneficiary: { mode: app.beneficiary.mode, name: app.beneficiary.name || '', idNumber: app.beneficiary.idNumber || '', relation: app.beneficiary.relation || '' },
     serial: app.serial,
     serialRead: app.serialRead || '',
+    serial2: app.serial2 || '',
+    serialRead2: '',
     consent: true,
   };
 }
@@ -420,7 +440,7 @@ export function fillStoredApplicationDocx(
   return fillApplicationDocx(storedToApplicationInput(app), programBenefitAmounts(meta.durationDays || 30), {
     startAt: meta.startAt,
     signedAt: meta.signedAt || meta.startAt,
-    note: 'Mã suất: ' + meta.code + ' · Số seri bao bì: ' + app.serial,
+    note: 'Mã suất: ' + meta.code + (app.serial ? ' · Số seri bao bì: ' + [app.serial, app.serial2].filter(Boolean).join(' + ') : ''),
   });
 }
 

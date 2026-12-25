@@ -3,6 +3,7 @@
 // Ở đây admin xem đủ các ô của Giấy chứng nhận Bảo Minh, sửa khi khách báo nhầm, tải Giấy chứng nhận (Word)
 // từng người và xuất danh sách (CSV mở bằng Excel) để gửi Bảo Minh.
 
+import { INSURER_NAMES } from '../../lib/insurance-rule.js';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -131,6 +132,24 @@ function Info({ label, value }: { label: string; value?: any }) {
  * Suất từ QR bao bì: ảnh túi gạo / hoá đơn khách gửi + nơi mua + dấu hiệu nghi vấn; duyệt hoặc từ chối.
  * Bao bì dùng chung một mã QR nên đây là chốt chặn một túi gạo đăng ký cho nhiều người.
  */
+const insurerName = (p: InsurancePolicy) => (INSURER_NAMES as Record<string, string>)[p.insurer || ''] || 'Chưa chọn bảo hiểm';
+
+function PolicyPhoto({ code, second }: { code: string; second?: boolean }) {
+  const [src, setSrc] = React.useState('');
+  const [failed, setFailed] = React.useState('');
+  React.useEffect(() => {
+    let alive = true;
+    let url = '';
+    fetchPolicyProof(code, second)
+      .then((u) => { url = u; if (alive) setSrc(u); else URL.revokeObjectURL(u); })
+      .catch((e) => { if (alive) setFailed(errorMessage(e)); });
+    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
+  }, [code, second]);
+  return src ? (
+    <a href={src} target="_blank" rel="noopener" title="Mở ảnh cỡ lớn"><img src={src} alt={'Ảnh số seri ' + (second ? 'túi 2 ' : '') + 'suất ' + code} /></a>
+  ) : <span className="adm-insreg-noimg">{failed || 'Đang tải ảnh…'}</span>;
+}
+
 function dmyText(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
   return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
@@ -140,21 +159,11 @@ function dmyText(iso: string): string {
 /** Suất đăng ký theo Bản yêu cầu (QR bao bì): seri + ảnh seri, Bên mua bảo hiểm, người thụ hưởng, OTP, tải Bản yêu cầu. */
 function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
   const app = policy.application as StoredApplication;
-  const [src, setSrc] = React.useState('');
-  const [failed, setFailed] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
-    if (!policy.hasProof) return undefined;
-    let alive = true;
-    let url = '';
-    fetchPolicyProof(policy.code)
-      .then((u) => { url = u; if (alive) setSrc(u); else URL.revokeObjectURL(u); })
-      .catch((e) => { if (alive) setFailed(errorMessage(e)); });
-    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
-  }, [policy.code]);
+  const isMic = policy.insurer === 'mic';
   const b = app.buyer;
   const ben = app.beneficiary;
-  const edited = app.serialRead && app.serialRead !== app.serial;
+  const edited = [[app.serialRead, app.serial], [app.serialRead2, app.serial2]].filter(([read, typed]) => read && read !== typed).map(([read]) => read);
   const download = async () => {
     setBusy(true);
     try {
@@ -175,21 +184,19 @@ function ApplicationBlock({ policy }: { policy: InsurancePolicy }) {
     <>
       <h4 className="adm-insreg-h">Số seri bao bì &amp; xác nhận</h4>
       <div className="adm-insreg-proof">
-        {src ? (
-          <a href={src} target="_blank" rel="noopener" title="Mở ảnh cỡ lớn"><img src={src} alt={'Ảnh số seri suất ' + policy.code} /></a>
-        ) : (
-          <span className="adm-insreg-noimg">{policy.hasProof ? failed || 'Đang tải ảnh…' : 'Không có ảnh seri'}</span>
-        )}
+        {policy.hasProof ? <PolicyPhoto code={policy.code} /> : <span className="adm-insreg-noimg">{policy.source === 'packaging' ? 'Không có ảnh seri' : 'Suất theo đơn hàng, không cần ảnh seri'}</span>}
+        {policy.hasProof2 ? <PolicyPhoto code={policy.code} second /> : null}
         <div style={{ display: 'grid', gap: 8, alignContent: 'start', minWidth: 0 }}>
-          <Info label="Số seri" value={app.serial} />
-          {edited ? <span className="chip chip-amber">{'Khách đã sửa seri — ảnh đọc ra: ' + app.serialRead}</span> : null}
-          {!app.serialRead ? <span className="chip chip-grey">Khách tự nhập seri (hệ thống không đọc được ảnh)</span> : null}
+          {policy.riceType ? <Info label="Loại gạo khách khai" value={policy.riceType === 'tim-than' ? 'Gạo tím than (1 túi 2kg)' : policy.serial2 ? 'Loại khác (2 túi 5kg)' : 'Loại khác'} /> : null}
+          <Info label="Số seri" value={[policy.serial, policy.serial2].filter(Boolean).join(' + ')} />
+          {edited.length ? <span className="chip chip-amber">{'Khách đã sửa seri — ảnh đọc ra: ' + edited.join(', ')}</span> : null}
+          {policy.source === 'packaging' && (!app.serialRead || (app.serial2 && !app.serialRead2)) ? <span className="chip chip-grey">Khách tự nhập seri (hệ thống không đọc được ảnh)</span> : null}
           <Info label="Xác nhận OTP" value={app.otpChannel === 'email' && app.confirmedAt
             ? formatDate(app.confirmedAt, true) + ' · qua email ' + (app.otpEmail || '')
             : policy.phoneVerifiedAt ? formatDate(policy.phoneVerifiedAt, true) + ' · SĐT ' + (app.otpPhone || '') : ''} />
-          <button className="btn btn-outline btn-sm" type="button" id="adm-insreg-app-word" disabled={busy} onClick={download}>
+          {isMic ? null : <button className="btn btn-outline btn-sm" type="button" id="adm-insreg-app-word" disabled={busy} onClick={download}>
             <Icon name="file-down" size={14} /> {busy ? 'Đang tạo…' : 'Tải Bản yêu cầu bảo hiểm (Word)'}
-          </button>
+          </button>}
         </div>
       </div>
       <h4 className="adm-insreg-h">Bên mua bảo hiểm</h4>
@@ -377,12 +384,12 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
               {policy.status !== 'cancelled' ? (
                 <button className="btn btn-ghost" type="button" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Sửa</button>
               ) : null}
-              {policy.hasInfo && policy.status !== 'cancelled' && !policy.awaitingReview ? (
+              {policy.hasInfo && policy.insurer !== 'mic' && policy.status !== 'cancelled' && !policy.awaitingReview ? (
                 <button className="btn btn-ghost" type="button" onClick={onView}><Icon name="eye" size={14} /> Xem giấy chứng nhận</button>
               ) : null}
-              <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled' || !!policy.awaitingReview} onClick={word}>
+              {policy.insurer === 'mic' ? null : <button className="btn" type="button" disabled={wordBusy || !policy.hasInfo || policy.status === 'cancelled' || !!policy.awaitingReview} onClick={word}>
                 <Icon name="file-down" size={14} /> {wordBusy ? 'Đang tạo…' : 'Tải Giấy chứng nhận (Word)'}
-              </button>
+              </button>}
             </>
           )}
         </>
@@ -390,7 +397,8 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
     >
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Chip tone={st.tone}>{st.label}</Chip>
-        <span className="chip chip-grey">{policy.application ? 'Bản yêu cầu · seri ' + policy.serial : policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
+        <span className="chip chip-blue" id="adm-insreg-insurer">{insurerName(policy)}</span>
+        <span className="chip chip-grey">{policy.application ? (policy.source === 'packaging' ? 'QR bao bì · seri ' + [policy.serial, policy.serial2].filter(Boolean).join(' + ') : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq) : policy.source === 'packaging' ? 'Kích hoạt từ QR bao bì' : 'Đơn ' + (policy.orderCode || '—') + ' · suất ' + policy.seq}</span>
         {policy.orderStatus ? <span className="chip chip-grey">{'Đơn: ' + orderLabel(policy.orderStatus)}</span> : null}
       </div>
 
@@ -437,6 +445,7 @@ function RegistrationPanel({ policy, onClose, onSaved, onView }: { policy: Insur
 export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQuery?: string }) {
   const [status, setStatus] = React.useState('');
   const [info, setInfo] = React.useState('');
+  const [insurer, setInsurer] = React.useState('');
   const [input, setInput] = React.useState(initialQuery);
   const [applied, setApplied] = React.useState(initialQuery);
   const [page, setPage] = React.useState(1);
@@ -448,10 +457,10 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
   const [wordCode, setWordCode] = React.useState('');
   const [viewCode, setViewCode] = React.useState('');
 
-  const filters = { status, info, q: applied };
+  const filters = { status, info, insurer, q: applied };
   const { data, error, loading, reload } = useLoad<PoliciesResponse>(
     () => fetchPolicies({ page: 1, ...filters }),
-    [status + '|' + info + '|' + applied],
+    [status + '|' + info + '|' + insurer + '|' + applied],
   );
 
   React.useEffect(() => {
@@ -502,7 +511,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
     <>
       <ModuleHead
         title="Đăng ký bảo hiểm"
-        sub="Người được bảo hiểm Bảo hiểm Chăm sóc sức khỏe Bảo Minh — khách điền khi đặt hàng. Tải Giấy chứng nhận (Word) từng người hoặc xuất danh sách gửi Bảo Minh."
+        sub="Người đăng ký bảo hiểm Bảo Minh hoặc MIC An Tâm. Lọc theo bảo hiểm rồi xuất danh sách gửi từng đơn vị; Giấy chứng nhận (Word) chỉ có với Bảo Minh."
       >
         <SearchBox
           id="adm-ins-search"
@@ -538,6 +547,12 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
         ))}
       </div>
 
+      <div className="adm-tabs" id="adm-insreg-insurers">
+        {([['', 'Cả hai bảo hiểm'], ['baominh', 'Bảo Minh'], ['mic', 'MIC An Tâm']] as const).map(([value, label]) => (
+          <button key={value || 'all-insurer'} className={insurer === value ? 'active' : ''} type="button" onClick={() => setInsurer(value)}>{label}</button>
+        ))}
+      </div>
+
       <section className="adm-panel adm-table-tight">
         <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
           <table className="tbl adm-insreg-tbl">
@@ -562,6 +577,7 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
                       {p.hasInfo ? <b>{p.beneficiaryName}</b> : <span className="chip chip-amber">Chưa điền thông tin</span>}
                       {p.awaitingReview && p.proofDuplicates ? <span className="chip chip-red" style={{ marginLeft: 6 }}>Ảnh trùng</span> : null}
                       <div className="tiny muted adm-code">{p.code}</div>
+                      {p.hasInfo ? <div className="tiny">{insurerName(p)}</div> : null}
                     </td>
                     <td className="adm-nowrap">
                       {dobText(p.beneficiaryDob) || '—'}
@@ -589,12 +605,12 @@ export function InsuranceRegistrationsModule({ initialQuery = '' }: { initialQue
                       <button className="btn btn-ghost btn-sm" type="button" data-ins-open={p.code} onClick={() => setSelected(p)}>
                         {p.awaitingReview ? 'Xem ảnh & duyệt' : p.hasInfo ? 'Chi tiết' : 'Điền'}
                       </button>
-                      {p.hasInfo && p.status !== 'cancelled' && !p.awaitingReview ? (
+                      {p.hasInfo && p.insurer !== 'mic' && p.status !== 'cancelled' && !p.awaitingReview ? (
                         <button className="btn btn-ghost btn-sm" type="button" title="Xem Giấy chứng nhận" data-ins-view={p.code} onClick={() => setViewCode(p.code)}>
                           <Icon name="eye" size={14} /> Xem
                         </button>
                       ) : null}
-                      {p.hasInfo && p.status !== 'cancelled' && !p.awaitingReview ? (
+                      {p.hasInfo && p.insurer !== 'mic' && p.status !== 'cancelled' && !p.awaitingReview ? (
                         <button className="btn btn-ghost btn-sm" type="button" title="Tải Giấy chứng nhận (Word)" data-ins-word={p.code} disabled={wordCode === p.code} onClick={() => word(p.code)}>
                           <Icon name="file-down" size={14} /> Word
                         </button>

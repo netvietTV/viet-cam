@@ -2,6 +2,7 @@
 // Chỉ đọc dữ liệu từ API sẵn có (/orders, /quotations, /insurance/mine, /affiliate/me) — không có dữ liệu giả.
 // Trang chi tiết (đơn, báo giá, kích hoạt bảo hiểm, dashboard KOC) vẫn ở đường dẫn riêng.
 
+import { INSURER_NAMES } from '../../lib/insurance-rule.js';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -192,7 +193,7 @@ export function InsuranceSection() {
         action={<a className="btn btn-sm" href="/kich-hoat">Kích hoạt / điền thông tin</a>}
       />
       {!list.length ? (
-        <EmptyState icon="shield-check" title="Chưa có suất bảo hiểm" sub="Mỗi túi gạo đủ điều kiện kèm 01 suất bảo hiểm. Suất sẽ hiện ở đây sau khi đơn được xác nhận." action={<a className="btn" href="/bao-hiem">Xem chương trình</a>} />
+        <EmptyState icon="shield-check" title="Chưa có suất bảo hiểm" sub="Mua đủ 10kg gạo (riêng gạo tím than: mỗi túi 2kg) được tặng 01 suất bảo hiểm. Suất sẽ hiện ở đây sau khi đơn được xác nhận." action={<a className="btn" href="/bao-hiem">Xem chương trình</a>} />
       ) : (
         <ul className="acc-list">
           {list.map((p) => (
@@ -205,6 +206,7 @@ export function InsuranceSection() {
                     <span className={'chip ' + (p.status === 'issued' ? 'chip-amber' : POLICY_TONE[p.status] || 'chip-grey')}>{label(p)}</span>
                   </div>
                   <span className="acc-row-sub">
+                    {(INSURER_NAMES as Record<string, string>)[p.insurer || ''] ? <b>{(INSURER_NAMES as Record<string, string>)[p.insurer || ''] + ' · '}</b> : null}
                     {p.programName +
                       (p.beneficiaryName ? ' · ' + p.beneficiaryName : '') +
                       (p.activatedAt ? ' · hiệu lực ' + formatDate(p.activatedAt) + (p.expiresAt ? ' – ' + formatDate(p.expiresAt) : '') : '')}
@@ -230,7 +232,7 @@ export function InsuranceSection() {
                       ) : null}
                     </span>
                   ) : (
-                    <span>{p.source === 'packaging' ? 'Từ mã trên bao bì' : 'Từ đơn hàng'}</span>
+                    <span>{p.insurer === 'mic' ? 'MIC gửi Giấy chứng nhận qua email' : p.source === 'packaging' ? 'Từ mã trên bao bì' : 'Từ đơn hàng'}</span>
                   )}
                 </div>
               </div>

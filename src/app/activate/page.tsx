@@ -1,11 +1,12 @@
 // /kich-hoat — kích hoạt quyền lợi bảo hiểm.
 //
 //  - Không có ?code (khách mua ngoài, quét QR trên bao bì): bắt buộc đăng nhập; đăng ký theo Bản yêu cầu bảo hiểm
-//    của Bảo Minh — ảnh CCCD → form → ảnh seri → xem trước → OTP (application-wizard.tsx). Mỗi seri 1 suất.
+//    — chọn bảo hiểm, ảnh CCCD + số seri → form → xem trước → OTP (application-wizard.tsx). Mỗi seri dùng 1 lần.
 //  - ?code=<mã suất riêng> (QR cũ in theo đơn hàng web): tra cứu / khai báo suất đó như trước.
 //  - ?suat=<mã suất của đơn hàng web> (nút "Đăng ký bảo hiểm" ở trang đơn hàng / Bảo hiểm của tôi): cùng Bản yêu cầu
 //    như trên nhưng bỏ bước chụp seri — Bản yêu cầu được ghi vào suất có sẵn của đơn.
 
+import { ruleText } from '../../lib/insurance-rule.js';
 import { ApplicationWizard } from './application-wizard.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -45,7 +46,7 @@ function BenefitList({ program }: { program: PublicProgram }) {
           </li>
         ))}
       </ul>
-      <p className="tiny muted">{'Hiệu lực ' + program.durationDays + ' ngày kể từ khi kích hoạt.'}</p>
+      <p className="tiny muted">{ruleText(program.minOrderKg, program.minBagKg) + ' Hiệu lực ' + program.durationDays + ' ngày.'}</p>
     </div>
   );
 }
@@ -117,7 +118,7 @@ function PackagingActivate({ program }: { program: PublicProgram }) {
           <h2>Đăng nhập để đăng ký</h2>
           <p>
             Suất bảo hiểm được gắn với tài khoản Việt Cam: bạn xem lại Giấy chứng nhận và các suất đã đăng ký bất cứ lúc nào.
-            Mỗi túi gạo (mỗi số seri) đăng ký được 01 suất; mua nhiều túi thì đăng ký nhiều suất.
+            {ruleText(program.minOrderKg, program.minBagKg)} Mỗi số seri trên bao bì chỉ dùng được 01 lần.
           </p>
           <div className="dl-actions">
             <a className="btn" href={'/dang-nhap?next=' + encodeURIComponent(next)}>Đăng nhập</a>

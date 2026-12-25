@@ -6,6 +6,8 @@
 // điều kiện kg) đọc từ chương trình đang chạy — sửa ở /admin/chuong-trinh. Kích hoạt: /kich-hoat
 // (đăng nhập + CCCD). Mã QR (chỉ hiện khi in) trỏ về trang này. In được khổ A4 để dán tại cửa hàng / đại lý.
 
+import { insurerOf } from '../../lib/insurance-rule.js';
+import { MIC_BENEFITS, MIC_NAME } from '../../constants/mic-an-tam.ts';
 import { Icon } from '../../components/icon.tsx';
 import { Loader } from '../../components/loading-row.tsx';
 import { PageError } from '../../components/page-error.tsx';
@@ -187,7 +189,7 @@ export default function InsurancePosterPage() {
           </div>
           {baoMinh ? (
             <div className="bp-scope" id="bp-scope">
-              <h3>Phạm vi bảo hiểm · <span>{BM_PRODUCT_NAME}</span></h3>
+              <h3>Phạm vi bảo hiểm Bảo Minh · <span>{BM_PRODUCT_NAME}</span></h3>
               <ol>
                 {BM_BENEFITS.map((b) => (
                   <li key={b.key}>
@@ -203,10 +205,24 @@ export default function InsurancePosterPage() {
               </p>
             </div>
           ) : null}
+          {program.benefits.some((b) => insurerOf(b) === 'mic') ? (
+            <div className="bp-scope" id="bp-scope-mic">
+              <h3>Phạm vi bảo hiểm · <span>{MIC_NAME}</span></h3>
+              <ol>
+                {MIC_BENEFITS.map((b) => (
+                  <li key={b.key}>
+                    <span className="bp-scope-key">{b.key}</span>
+                    <span className="bp-scope-title">{b.title}</span>
+                    <strong>{/^30/.test(b.amount) ? <>30 <em>triệu</em></> : <em>theo tỷ lệ</em>}</strong>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
           <div className="bp-equation">
             <div className="bp-eq-item">
               <Icon name="shopping-bag" size={26} />
-              <span>Mua <b>01</b> túi gạo<br /><b>{bagText}</b></span>
+              {program.minOrderKg ? <span>Mua <b>{program.minOrderKg}kg</b> gạo<br />(tím than: <b>1 túi 2kg</b>)</span> : <span>Mua <b>01</b> túi gạo<br /><b>{bagText}</b></span>}
             </div>
             <span className="bp-eq-sign" aria-hidden="true">=</span>
             <div className="bp-eq-item">
@@ -231,7 +247,7 @@ export default function InsurancePosterPage() {
                 <li><span>2</span><div>Bảo hiểm <b>tự có hiệu lực</b> khi Việt Cam xác nhận đơn</div></li>
                 {program.registerUrl
                   ? <li><span>3</span><div>Thanh toán xong, <b>quét mã QR</b> hiện ở trang đơn hàng để đăng ký bảo hiểm</div></li>
-                  : <li><span>3</span><div>Bổ sung <b>CCCD</b> người được bảo hiểm tại trang đơn hàng</div></li>}
+                  : <li><span>3</span><div>Ở trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: chọn gói và khai <b>CCCD</b></div></li>}
               </ol>
               <a className="bp-cta no-print" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
             </div>
@@ -247,7 +263,7 @@ export default function InsurancePosterPage() {
                 ) : (
                   <>
                     <li><span>2</span><div>Bấm <b>Kích hoạt</b>, đăng nhập, chụp <b>CCCD</b> để tự điền thông tin và chụp <b>số seri</b> trên bao bì</div></li>
-                    <li><span>3</span><div>Xem trước Bản yêu cầu, nhập <b>mã OTP</b> — bảo hiểm có hiệu lực ngay</div></li>
+                    <li><span>3</span><div>Chọn gói bảo hiểm, kiểm tra lại thông tin và nhập <b>mã OTP</b> để hoàn tất</div></li>
                   </>
                 )}
               </ol>
@@ -267,7 +283,7 @@ export default function InsurancePosterPage() {
         </footer>
         <p className="bp-legal">
           Quyền lợi theo quy tắc bảo hiểm của đơn vị bảo hiểm và thể lệ chương trình {program.code}. Chương trình có thể kết
-          thúc sớm khi hết hạn mức. Mỗi số seri trên bao bì đăng ký được 01 suất bảo hiểm.
+          thúc sớm khi hết hạn mức. Mỗi số seri trên bao bì chỉ dùng để đăng ký 01 lần.
           <br />*Theo điều kiện, điều khoản bảo hiểm chi tiết.
         </p>
       </article>

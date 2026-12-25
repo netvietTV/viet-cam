@@ -76,7 +76,7 @@ export default function HomePage() {
   const insTile: Banner = {
     id: 'home-insurance-tile', placement: 'side', eyebrow: '', tone: 'blue', icon: 'shield-check', image: '',
     title: program && program.benefitMode === 'all' && program.benefits.length >= 2 ? 'Mua gạo tặng bảo hiểm kép' : 'Mua gạo tặng bảo hiểm',
-    sub: program && program.benefits.length ? program.benefits.map((b) => b.title + ' ' + shortVnd(Number(b.amount) || 0)).join(' + ') : 'Túi 2kg, 5kg · hiệu lực 01 tháng',
+    sub: program && program.benefits.length ? program.benefits.map((b) => b.title + ' ' + shortVnd(Number(b.amount) || 0)).join(program.benefitMode === 'choose' ? ' hoặc ' : ' + ') : 'Mua từ 10kg · hiệu lực 01 tháng',
     cta: [{ label: 'Xem quyền lợi', href: '/bao-hiem' }],
   } as Banner;
   const sideRaw = home.banners ? home.banners.side : FALLBACK_SIDE;

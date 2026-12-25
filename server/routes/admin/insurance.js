@@ -3,6 +3,7 @@
 import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
+import { INSURER_NAMES, MAX_MIN_ORDER_KG } from '../../../src/lib/insurance-rule.js';
 import { certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
 
 /** Trường mới (v67): kiểu quyền lợi, bảo hiểm chất lượng gạo. */
@@ -12,7 +13,15 @@ function extraProgramFields(body, existing) {
     qualityTitle: existing ? existing.quality_title || null : null,
     qualityItems: existing ? existing.quality_items || null : null,
     registerUrl: existing ? existing.register_url || null : null,
+    minOrderKg: existing ? Number(existing.min_order_kg || 0) : 0,
   };
+  if (body.minOrderKg !== undefined) {
+    const kg = Number(body.minOrderKg);
+    if (!Number.isFinite(kg) || kg < 0 || kg > MAX_MIN_ORDER_KG) {
+      return { error: 'Số kg tối thiểu để được tặng 1 suất phải từ 0 đến ' + MAX_MIN_ORDER_KG };
+    }
+    out.minOrderKg = Math.round(kg * 100) / 100;
+  }
   if (body.benefitMode !== undefined) out.benefitMode = body.benefitMode === 'choose' ? 'choose' : 'all';
   if (body.qualityTitle !== undefined) out.qualityTitle = cleanText(body.qualityTitle, 120) || null;
   if (body.qualityItems !== undefined) {
@@ -33,8 +42,8 @@ function safeHttpsUrl(value) {
 
 async function saveExtraFields(env, id, d) {
   await env.DB.prepare(
-    'UPDATE insurance_programs SET benefit_mode = ?, quality_title = ?, quality_items = ?, register_url = ? WHERE id = ?',
-  ).bind(d.benefitMode, d.qualityTitle, d.qualityItems, d.registerUrl, id).run();
+    'UPDATE insurance_programs SET benefit_mode = ?, quality_title = ?, quality_items = ?, register_url = ?, min_order_kg = ? WHERE id = ?',
+  ).bind(d.benefitMode, d.qualityTitle, d.qualityItems, d.registerUrl, d.minOrderKg, id).run();
 }
 
 const POLICY_STATUSES = ['issued', 'activated', 'expired', 'cancelled'];
@@ -74,7 +83,7 @@ async function listPrograms(request, env) {
         id: p.id, code: p.code, name: p.name, partner: p.partner || '', status: p.status,
         quotaTotal, budgetTotal, premiumFee: Number(p.premium_fee || 0),
         benefitAmount: Number(p.benefit_amount || 0), durationDays: Number(p.duration_days || 0),
-        minBags: Number(p.min_bags || 1), minBagKg: Number(p.min_bag_kg || 0), benefits: parseBenefits(p.benefits), startsAt: p.starts_at, endsAt: p.ends_at || 0,
+        minBags: Number(p.min_bags || 1), minBagKg: Number(p.min_bag_kg || 0), minOrderKg: Number(p.min_order_kg || 0), benefits: parseBenefits(p.benefits), startsAt: p.starts_at, endsAt: p.ends_at || 0,
         terms: p.terms || '', createdAt: p.created_at,
         benefitMode: p.benefit_mode === 'choose' ? 'choose' : 'all',
         qualityTitle: p.quality_title || '', qualityItems: parseQualityItems(p.quality_items),
@@ -201,6 +210,10 @@ function policyRow(row) {
     userPackaging30d: Number(row.user_pkg_30d || 0),
     // Đăng ký theo Bản yêu cầu (QR bao bì): seri + ảnh seri (hasProof), bản yêu cầu đầy đủ, lúc xác nhận OTP.
     serial: row.serial || '',
+    serial2: row.serial2 || '',
+    hasProof2: !!row.proof_key2,
+    riceType: row.rice_type || '',
+    insurer: row.insurer || '',
     application: parseApplication(row.application),
     phoneVerifiedAt: Number(row.phone_verified_at || 0),
   };
@@ -213,6 +226,7 @@ function policyFilter(url) {
   const premium = cleanText(url.searchParams.get('premium'), 20);
   const info = cleanText(url.searchParams.get('info'), 20);
   const source = cleanText(url.searchParams.get('source'), 20);
+  const insurer = cleanText(url.searchParams.get('insurer'), 20);
   const q = searchTerm(url);
   const clauses = [];
   const binds = [];
@@ -226,14 +240,15 @@ function policyFilter(url) {
   if (PREMIUM_STATUSES.includes(premium)) { clauses.push('i.premium_status = ?'); binds.push(premium); }
   if (program) { clauses.push('i.program_id = ?'); binds.push(program); }
   if (source === 'order' || source === 'packaging') { clauses.push('i.source = ?'); binds.push(source); }
+  if (INSURER_NAMES[insurer]) { clauses.push('i.insurer = ?'); binds.push(insurer); }
   if (status === 'review') clauses.push("i.source = 'packaging' AND i.status = 'issued'");
   if (status === 'issued') clauses.push("i.source <> 'packaging'");
   if (info === 'done') clauses.push("(i.beneficiary_id IS NOT NULL AND i.beneficiary_id <> '')");
   if (info === 'missing') clauses.push("(i.beneficiary_id IS NULL OR i.beneficiary_id = '') AND i.status IN ('issued', 'activated')");
   if (q) {
     clauses.push(`(i.code LIKE ? OR i.order_code LIKE ? OR i.customer_phone LIKE ? OR i.customer_name LIKE ? OR i.beneficiary_name LIKE ?
-      OR i.beneficiary_id LIKE ? OR i.beneficiary_phone LIKE ? OR i.beneficiary_email LIKE ? OR i.serial LIKE ?)`);
-    for (let k = 0; k < 9; k++) binds.push('%' + q + '%');
+      OR i.beneficiary_id LIKE ? OR i.beneficiary_phone LIKE ? OR i.beneficiary_email LIKE ? OR i.serial LIKE ? OR i.serial2 LIKE ?)`);
+    for (let k = 0; k < 10; k++) binds.push('%' + q + '%');
   }
   return { where: clauses.length ? clauses.join(' AND ') : '1 = 1', binds };
 }
@@ -293,7 +308,7 @@ function applicationCells(row) {
   const b = app.buyer || {};
   const ben = app.beneficiary || {};
   return [
-    row.serial || '', b.name || '', dmy(b.dob), b.idNumber || '', b.gender || '', b.taxCode || '', b.phone || '', b.email || '',
+    [row.serial, row.serial2].filter(Boolean).join(' + '), b.name || '', dmy(b.dob), b.idNumber || '', b.gender || '', b.taxCode || '', b.phone || '', b.email || '',
     b.address || '', ben.mode === 'designated' ? ben.name + ' · CCCD ' + ben.idNumber + ' · ' + ben.relation : 'Theo luật định',
     vnDateTime(row.phone_verified_at, true),
   ];
@@ -304,7 +319,7 @@ async function exportPolicies(request, env, url) {
   const { where, binds } = policyFilter(url);
   const { results } = await env.DB.prepare(POLICY_SELECT + ` WHERE ${where} ORDER BY i.issued_at DESC LIMIT 10000`).bind(...binds).all();
   const now = nowSeconds();
-  const head = ['Mã suất', 'Trạng thái', 'Họ và tên NĐBH', 'Ngày sinh', 'Số CCCD/Hộ chiếu', 'Giới tính', 'Mối quan hệ với BMBH',
+  const head = ['Mã suất', 'Bảo hiểm', 'Trạng thái', 'Họ và tên NĐBH', 'Ngày sinh', 'Số CCCD/Hộ chiếu', 'Giới tính', 'Mối quan hệ với BMBH',
     'Số điện thoại', 'Email', 'Hiệu lực từ', 'Hiệu lực đến', 'Ngày cấp', 'Mã đơn', 'Người mua', 'SĐT người mua', 'Email người mua',
     'Sản phẩm', 'Nguồn', 'Ngày đăng ký', 'Đồng ý chia sẻ lúc', 'Nơi mua (QR bao bì)', 'Ghi chú duyệt',
     'Số seri', 'BMBH: Họ tên', 'BMBH: Ngày sinh', 'BMBH: CCCD', 'BMBH: Giới tính', 'BMBH: Mã số thuế', 'BMBH: Điện thoại',
@@ -315,7 +330,7 @@ async function exportPolicies(request, env, url) {
     const c = certificateData(row, status);
     const dob = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.insured.dob || '');
     lines.push([
-      row.code, row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
+      row.code, INSURER_NAMES[row.insurer] || 'Chưa chọn', row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
       c.insured.idNumber, row.beneficiary_id ? c.insured.gender : '',
       row.beneficiary_id ? c.insured.relationText || (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
       row.beneficiary_id ? c.insured.phone : '', row.beneficiary_id ? c.insured.email : '',
@@ -342,6 +357,7 @@ async function exportPolicies(request, env, url) {
 async function policyCertificate(request, env, code) {
   const row = await env.DB.prepare(POLICY_SELECT + ' WHERE i.code = ?').bind(code).first();
   if (!row) return bad('Không tìm thấy suất bảo hiểm', 404);
+  if (row.insurer === 'mic') return bad('Suất MIC An Tâm: Giấy chứng nhận do MIC cấp', 409);
   if (!row.beneficiary_id) return bad('Suất này chưa có thông tin người được bảo hiểm', 409);
   const now = nowSeconds();
   const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
@@ -452,8 +468,8 @@ async function updatePolicy(request, env, code) {
 }
 
 /** GET /admin/policies/:code/proof — ảnh túi gạo / hoá đơn khách gửi khi kích hoạt từ QR bao bì. */
-async function policyProof(env, code) {
-  const row = await env.DB.prepare('SELECT proof_key FROM insurance_policies WHERE code = ?').bind(code).first();
+async function policyProof(env, code, second) {
+  const row = await env.DB.prepare('SELECT ' + (second ? 'proof_key2' : 'proof_key') + ' AS proof_key FROM insurance_policies WHERE code = ?').bind(code).first();
   if (!row || !row.proof_key || !env.PRIVATE_STORAGE) return bad('Không có ảnh', 404);
   const object = await env.PRIVATE_STORAGE.get(row.proof_key);
   if (!object) return bad('Không tìm thấy ảnh', 404);
@@ -760,7 +776,7 @@ export async function handle(request, env, segments, url) {
     if (!segments[1] && request.method === 'GET') return listPolicies(request, env, url);
     if (segments[1] === 'export' && request.method === 'GET') return exportPolicies(request, env, url);
     if (segments[1] && segments[2] === 'certificate' && request.method === 'GET') return policyCertificate(request, env, segments[1]);
-    if (segments[1] && segments[2] === 'proof' && request.method === 'GET') return policyProof(env, segments[1]);
+    if (segments[1] && segments[2] === 'proof' && request.method === 'GET') return policyProof(env, segments[1], url.searchParams.get('n') === '2');
     if (segments[1] && segments[2] === 'review' && request.method === 'POST') return reviewPolicy(request, env, segments[1]);
     if (segments[1] && segments[2] === 'qr' && request.method === 'POST') return regenerateQr(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return getPolicy(request, env, segments[1]);
