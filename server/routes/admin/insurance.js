@@ -4,7 +4,7 @@ import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http
 import { PROVINCES_34 } from '../../../src/constants/provinces-34.js';
 import { paging, searchTerm, nowSeconds, shortCode } from '../../lib/admin.js';
 import { INSURER_NAMES, MAX_MIN_ORDER_KG } from '../../../src/lib/insurance-rule.js';
-import { activateOrderPolicies, certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
+import { activateOrderPolicies, registration, certificateData, cccdHash, cccdInfo, issueForProgram, parseApplication, validateInsured, newToken, parseBenefits, parseQualityItems } from '../../lib/insurance.js';
 
 /** Trường mới (v67): kiểu quyền lợi, bảo hiểm chất lượng gạo. */
 function extraProgramFields(body, existing) {
@@ -199,6 +199,7 @@ function policyRow(row) {
     beneficiaryEmail: row.beneficiary_email || '',
     orderStatus: row.order_status || '',
     consentIp: row.consent_ip || '',
+    ...registration(row),
     hasInfo: !!row.beneficiary_id,
     // Suất từ QR bao bì: ảnh mua hàng + nơi mua; 'issued' = chờ duyệt.
     awaitingReview: row.source === 'packaging' && row.status === 'issued',
@@ -253,7 +254,7 @@ function policyFilter(url) {
   return { where: clauses.length ? clauses.join(' AND ') : '1 = 1', binds };
 }
 
-const POLICY_SELECT = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.status AS order_status,
+const POLICY_SELECT = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.status AS order_status, o.created_at AS order_created,
     (SELECT COUNT(*) FROM insurance_policies d WHERE i.proof_sha256 IS NOT NULL AND d.proof_sha256 = i.proof_sha256 AND d.id <> i.id) AS proof_dups,
     (SELECT COUNT(*) FROM insurance_policies u WHERE i.source = 'packaging' AND u.user_id = i.user_id AND u.source = 'packaging'
        AND u.id <> i.id AND u.issued_at > i.issued_at - 30 * 86400 AND u.issued_at < i.issued_at + 30 * 86400) AS user_pkg_30d
@@ -330,7 +331,7 @@ async function exportPolicies(request, env, url) {
     const c = certificateData(row, status);
     const dob = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.insured.dob || '');
     lines.push([
-      row.code, INSURER_NAMES[row.insurer] || 'Chưa chọn', row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
+      row.code, INSURER_NAMES[row.insurer] || 'Chưa chọn', row.source === 'packaging' && status === 'issued' ? 'Chờ duyệt' : registration(row, now).lapsed ? 'Quá hạn đăng ký' : STATUS_TEXT[status] || status, c.insured.name.toUpperCase(), dob ? dob[3] + '/' + dob[2] + '/' + dob[1] : '',
       c.insured.idNumber, row.beneficiary_id ? c.insured.gender : '',
       row.beneficiary_id ? c.insured.relationText || (c.insured.relation === 'relative' ? 'Người thân của khách hàng mua gạo Việt Cam' : 'Khách hàng mua gạo Việt Cam') : '',
       row.beneficiary_id ? c.insured.phone : '', row.beneficiary_id ? c.insured.email : '',

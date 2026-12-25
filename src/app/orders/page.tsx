@@ -226,13 +226,16 @@ function InsuranceCard({ order }: { order: Order }) {
   if (!list.length) return null;
   // Có link đăng ký của đơn vị bảo hiểm → khách đăng ký ở đó (thẻ QR phía trên), không khai CCCD trên web.
   const external = !!(order.insuranceOffer && order.insuranceOffer.registerUrl);
-  const missing = external ? 0 : list.filter((p) => p.needsInfo).length;
+  const waiting = external ? [] : list.filter((p) => p.needsInfo);
+  const missing = waiting.length;
+  const registerBy = missing ? waiting[0].registerBy : 0;
   return (
     <section className="card pad od-ins" id="order-insurance">
       <b style={{ fontSize: 15 }}><Icon name="shield-check" size={16} /> {'Bảo hiểm của đơn (' + list.length + ' suất)'}</b>
       <p className="tiny muted" style={{ margin: 0 }}>
         Thời hạn tính từ khi bạn đăng ký xong và Việt Cam đã xác nhận đơn.{' '}
         {missing ? 'Còn ' + missing + ' suất chưa đăng ký — bấm "Đăng ký bảo hiểm" để khai thông tin và xác nhận bằng mã OTP.' : ''}
+        {registerBy ? <> Đăng ký trước hết ngày <b>{formatDate(registerBy)}</b>, quá hạn suất không còn giá trị.</> : null}
       </p>
       <ul>
         {list.map((p) => (
@@ -243,7 +246,7 @@ function InsuranceCard({ order }: { order: Order }) {
                 <span className="tiny muted">{(p.relation === 'relative' ? 'Người thân' : 'Bản thân') + (p.beneficiaryId ? ' · CCCD ' + p.beneficiaryId : '') + ((INSURER_NAMES as Record<string, string>)[p.insurer || ''] ? ' · ' + (INSURER_NAMES as Record<string, string>)[p.insurer || ''] : '') + ' · ' + p.code + (p.activatedAt && p.expiresAt ? ' · hiệu lực ' + formatDate(p.activatedAt) + ' – ' + formatDate(p.expiresAt) : '')}</span>
               </div>
               <div className="od-ins-right">
-                {p.needsInfo && !external ? <span className="chip chip-amber">Chưa đăng ký</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{POLICY_STATUS[p.status] || p.status}</span>}
+                {p.needsInfo && !external ? <span className="chip chip-amber">Chưa đăng ký</span> : <span className={'chip ' + (p.status === 'activated' ? 'chip-green' : '')}>{p.lapsed ? 'Quá hạn đăng ký' : POLICY_STATUS[p.status] || p.status}</span>}
                 {p.hasCertificate ? (
                   <a className="btn btn-ghost btn-sm" href={'/bao-hiem/giay-chung-nhan/' + encodeURIComponent(p.code)} data-cert={p.code}>Giấy chứng nhận</a>
                 ) : null}

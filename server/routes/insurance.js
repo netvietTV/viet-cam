@@ -4,12 +4,12 @@
 import { json, bad, cleanText, checkRateLimit, clientIp } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import {
-  activateOrderPolicies,
+  activateOrderPolicies, registration,
   maskName, activeProgram, parseBenefits, parseQualityItems, normalizeCccd, cccdHash,
   maskCccd, newPolicyCode, newToken, CONSENT_VERSION, cartInsuranceOffer, hasCertificate,
   validateInsured, certificateData, validateApplication, parseApplication, programInsurers,
 } from '../lib/insurance.js';
-import { INSURER_NAMES, serialsNeeded } from '../../src/lib/insurance-rule.js';
+import { INSURER_NAMES, REGISTER_DAYS, REGISTER_RULE, serialsNeeded } from '../../src/lib/insurance-rule.js';
 import { requireUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
@@ -18,8 +18,8 @@ import { normalizeVnPhone, resolveSms, sendOtpSms, smsMode } from '../lib/sms.js
 import { isEmail, mailReady, maskEmail, otpChannel, resolveMail, sendOtpEmail } from '../lib/mail.js';
 
 const SELECT_POLICY = `SELECT i.*, p.name AS program_name, p.duration_days, p.benefit_amount AS program_benefit,
-  p.benefits AS program_benefits
-  FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id`;
+  p.benefits AS program_benefits, o.created_at AS order_created
+  FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id LEFT JOIN orders o ON o.id = i.order_id`;
 
 // Khách có thể nhập token trong QR hoặc mã suất in trên túi — tra cùng một câu SQL
 // (qr_token khớp token, code khớp mã suất) nên không phụ thuộc phía client gửi tham số nào.
@@ -123,7 +123,7 @@ function programView(program) {
       : [{ icon: 'shield-plus', title: 'Quyền lợi bảo hiểm', amount: Number(program.benefit_amount || 0), note: '' }],
     qualityTitle: program.quality_title || '',
     qualityItems: parseQualityItems(program.quality_items),
-    terms: program.terms || '',
+    terms: program.terms ? program.terms + ' ' + REGISTER_RULE : '',
     registerUrl: program.register_url || '',
     endsAt: program.ends_at ? Number(program.ends_at) : null,
   };
@@ -184,10 +184,14 @@ async function publicProgram(env) {
   return json({ program: await loadPublicProgram(env) });
 }
 
+const LAPSED_MESSAGE = 'Suất này đã quá hạn đăng ký (' + REGISTER_DAYS + ' ngày kể từ khi mua). Cần hỗ trợ, vui lòng liên hệ Việt Cam.';
+
 function mineView(row) {
   const now = Math.floor(Date.now() / 1000);
   const status = row.status === 'activated' && row.expires_at && Number(row.expires_at) <= now ? 'expired' : row.status;
+  const reg = registration(row, now);
   return {
+    ...reg,
     hasCertificate: hasCertificate(row, status),
     insurer: row.insurer || '',
     code: row.code,
@@ -207,7 +211,7 @@ function mineView(row) {
     // MIC An Tâm chưa có mẫu Bản yêu cầu nên không có file để xem.
     hasApplication: Boolean(row.application) && row.insurer !== 'mic',
     // Suất theo đơn hàng chưa đăng ký người được bảo hiểm → nút "Đăng ký bảo hiểm" (/kich-hoat?suat=…).
-    needsInfo: (row.source || 'order') === 'order' && (status === 'issued' || status === 'activated') && !row.beneficiary_id,
+    needsInfo: (row.source || 'order') === 'order' && (status === 'issued' || status === 'activated') && !row.beneficiary_id && !reg.lapsed,
   };
 }
 
@@ -430,7 +434,7 @@ async function checkApply(env, user, body) {
  */
 async function orderSlot(env, user, code) {
   const row = await env.DB.prepare(
-    `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.user_id AS order_user, o.status AS order_status
+    `SELECT i.*, p.name AS program_name, p.duration_days, p.benefits AS program_benefits, o.user_id AS order_user, o.status AS order_status, o.created_at AS order_created
      FROM insurance_policies i LEFT JOIN insurance_programs p ON p.id = i.program_id
      LEFT JOIN orders o ON o.id = i.order_id WHERE i.code = ?`,
   ).bind(code).first();
@@ -443,6 +447,9 @@ async function orderSlot(env, user, code) {
   }
   if (row.beneficiary_id) {
     return { response: json({ error: 'Suất này đã đăng ký người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', code: 'slot_done' }, 409) };
+  }
+  if (registration(row).lapsed) {
+    return { response: json({ error: LAPSED_MESSAGE, code: 'slot_lapsed' }, 409) };
   }
   return { row };
 }
@@ -473,7 +480,7 @@ async function orderSlotView(request, env, code) {
   const program = await env.DB.prepare('SELECT * FROM insurance_programs WHERE id = ?').bind(row.program_id).first();
   return json({
     slot: { code: row.code, seq: Number(row.seq || 1), orderCode: row.order_code || '', status: row.status,
-      orderConfirmed: ['confirmed', 'shipping', 'completed'].includes(row.order_status) },
+      orderConfirmed: ['confirmed', 'shipping', 'completed'].includes(row.order_status), registerBy: registration(row).registerBy },
     program: program ? programView(program) : null,
     account: { name: user.name || '', phone: user.phone || '' },
   }, 200, { 'Cache-Control': 'private, no-store' });
@@ -741,7 +748,7 @@ async function declare(request, env, code) {
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
   const row = await env.DB.prepare(
-    `SELECT i.*, o.user_id AS order_user FROM insurance_policies i
+    `SELECT i.*, o.user_id AS order_user, o.created_at AS order_created FROM insurance_policies i
      LEFT JOIN orders o ON o.id = i.order_id WHERE i.code = ?`,
   ).bind(cleanText(code, 40).toUpperCase()).first();
   // Không phải chủ đơn → trả 404 như không tồn tại (không lộ mã suất của người khác).
@@ -755,6 +762,9 @@ async function declare(request, env, code) {
   }
   if (row.beneficiary_id) {
     return bad('Suất này đã khai báo người được bảo hiểm. Cần sửa thông tin, vui lòng liên hệ Việt Cam.', 409);
+  }
+  if (registration(row).lapsed) {
+    return json({ error: LAPSED_MESSAGE, code: 'slot_lapsed' }, 409);
   }
   const checked = validateInsured(body, { name: row.customer_name || user.name, phone: row.customer_phone || user.phone, email: row.customer_email || user.email });
   if (checked.error) return json({ error: checked.error, field: checked.field }, 400);

@@ -523,6 +523,9 @@ export interface IssueResult {
 // ------------------------------------------------------------- suất / QR
 
 export interface InsurancePolicy {
+  /** Suất theo đơn chưa khai người được bảo hiểm: hạn đăng ký (giây) và đã quá hạn chưa. */
+  registerBy?: number;
+  lapsed?: boolean;
   id: string;
   code: string;
   programId: string;
@@ -791,6 +794,9 @@ export interface MyPolicy {
   hasApplication?: boolean;
   /** Suất theo đơn hàng chưa đăng ký người được bảo hiểm → nút "Đăng ký bảo hiểm". */
   needsInfo?: boolean;
+  /** Hạn đăng ký của suất theo đơn chưa khai (giây); lapsed = đã quá hạn. */
+  registerBy?: number;
+  lapsed?: boolean;
 }
 
 export interface MyPoliciesResponse {

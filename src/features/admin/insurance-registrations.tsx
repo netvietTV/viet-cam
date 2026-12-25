@@ -38,6 +38,7 @@ const INFO_TABS: [string, string][] = [
 
 /** Trạng thái hiển thị: suất 'activated' đã quá hạn tính là hết hạn. */
 function statusOf(p: InsurancePolicy): { label: string; tone: string } {
+  if (p.lapsed) return { label: 'Quá hạn đăng ký', tone: 'grey' };
   if (p.status === 'activated' && p.expiresAt && p.expiresAt * 1000 <= Date.now()) return { label: 'Hết hạn', tone: 'grey' };
   if (p.status === 'activated') return { label: 'Đang hiệu lực', tone: 'green' };
   if (p.status === 'issued' && p.source === 'packaging') return { label: 'Chờ duyệt', tone: 'amber' };

@@ -34,7 +34,7 @@ export function InsuranceOfferNote({ offer, context = 'order' }: { offer: Insura
       <p className="bt-ins-foot">
         {short ? <a href="/danh-muc/all">Chọn thêm gạo</a> : offer.registerUrl
           ? (context === 'cart' ? 'Thanh toán xong, bạn quét mã QR ở trang đơn hàng để đăng ký nhận bảo hiểm.' : 'Thanh toán xong, mã QR đăng ký nhận bảo hiểm sẽ hiện ngay tại trang này.')
-          : context === 'cart' ? 'Đặt hàng xong, bạn bấm "Đăng ký bảo hiểm" ở trang đơn hàng để khai thông tin; thời hạn tính từ khi đăng ký xong và đơn đã được xác nhận.' : 'Bấm "Đăng ký bảo hiểm" ngay tại trang này; thời hạn tính từ khi đăng ký xong và đơn đã được xác nhận.'} <a href="/bao-hiem" target="_blank" rel="noopener">Xem thể lệ</a>
+          : context === 'cart' ? 'Đặt hàng xong, bạn bấm "Đăng ký bảo hiểm" ở trang đơn hàng để khai thông tin; thời hạn tính từ khi đăng ký xong và đơn đã được xác nhận. Đăng ký trong 30 ngày kể từ khi mua.' : 'Bấm "Đăng ký bảo hiểm" ngay tại trang này; thời hạn tính từ khi đăng ký xong và đơn đã được xác nhận. Đăng ký trong 30 ngày kể từ khi mua.'} <a href="/bao-hiem" target="_blank" rel="noopener">Xem thể lệ</a>
       </p>
     </aside>
   );

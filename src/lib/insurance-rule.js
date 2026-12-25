@@ -62,6 +62,18 @@ export function ruleText(minOrderKg, minBagKg) {
     + (Number.isInteger(bags) ? ' (' + bags + ' túi 5kg)' : '') + ' = 01 suất.';
 }
 
+/** Khách phải đăng ký người được bảo hiểm trong ngần này ngày kể từ khi mua (đặt đơn). */
+export const REGISTER_DAYS = 30;
+export const REGISTER_RULE = 'Đăng ký trong ' + REGISTER_DAYS + ' ngày kể từ khi mua, quá hạn suất không còn giá trị.';
+
+/** Hạn đăng ký của suất theo đơn: hết ngày thứ REGISTER_DAYS (giờ Việt Nam) sau ngày đặt. 0 = không rõ ngày mua. */
+export function registerDeadline(boughtAt) {
+  const t = Number(boughtAt) || 0;
+  if (!t) return 0;
+  const vn = 7 * 3600;
+  return (Math.floor((t + vn) / 86400) + REGISTER_DAYS + 1) * 86400 - vn - 1;
+}
+
 // ------------------------------------------------------------ đơn vị bảo hiểm khách chọn
 
 /** Gói quyền lợi của chương trình → 'baominh' | 'mic' | ''. */

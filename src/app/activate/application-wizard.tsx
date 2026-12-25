@@ -21,7 +21,7 @@ import {
 import type { ApplicationErrors, ApplicationInput, BuyerInput, InsuredPersonInput, Insurer } from '../../lib/bao-minh-application.ts';
 import { MIC_BENEFITS, MIC_COMMITMENTS, MIC_ELIGIBILITY, MIC_NAME, MIC_TREATMENT_NOTE } from '../../constants/mic-an-tam.ts';
 import { BM_BENEFITS } from '../../constants/bao-minh-certificate.ts';
-import { insurerOptions, serialsNeeded } from '../../lib/insurance-rule.js';
+import { REGISTER_DAYS, insurerOptions, serialsNeeded } from '../../lib/insurance-rule.js';
 import { money } from '../../lib/money.ts';
 import { readCccdQr } from '../../lib/cccd-qr.ts';
 import type { IdCardFields } from '../../lib/cccd-qr.ts';
@@ -653,7 +653,7 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
           </p>
           <p className="ap-term" id="ap-term">
             <Icon name="calendar-days" size={17} />
-            <span>Thời hạn bảo hiểm <b>{program.durationDays === 30 ? '1 tháng (30 ngày)' : (program.durationDays || 30) + ' ngày'}</b>, tính từ {forOrder && !orderSlot!.orderConfirmed ? 'khi Việt Cam xác nhận đơn hàng' : 'lúc bạn đăng ký xong'}.</span>
+            <span>Thời hạn bảo hiểm <b>{program.durationDays === 30 ? '1 tháng (30 ngày)' : (program.durationDays || 30) + ' ngày'}</b>, tính từ {forOrder && !orderSlot!.orderConfirmed ? 'khi Việt Cam xác nhận đơn hàng' : 'lúc bạn đăng ký xong'}. {orderSlot && orderSlot.registerBy ? <>Đăng ký trước hết ngày <b>{new Date(orderSlot.registerBy * 1000).toLocaleDateString('vi-VN')}</b>.</> : <>Đăng ký trong <b>{REGISTER_DAYS} ngày</b> kể từ khi mua gạo.</>}</span>
           </p>
 
           {options.length > 1 ? (

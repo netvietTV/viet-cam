@@ -531,7 +531,7 @@ export const confirmApply = (body: { otpId: string; code: string; application: u
   post<{ ok: boolean; policy: MyPolicy & { orderCode?: string } }>('/insurance/apply/confirm', body);
 
 /** Suất theo đơn hàng sắp đăng ký (trang /kich-hoat?suat=…). */
-export interface OrderSlot { code: string; seq: number; orderCode: string; status: string; orderConfirmed?: boolean }
+export interface OrderSlot { code: string; seq: number; orderCode: string; status: string; orderConfirmed?: boolean; registerBy?: number }
 export const fetchOrderSlot = (code: string) =>
   get<{ slot: OrderSlot; program: PublicProgram | null; account: { name: string; phone: string } }>(
     '/insurance/policies/' + encodeURIComponent(code) + '/slot');

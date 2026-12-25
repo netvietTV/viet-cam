@@ -12,7 +12,7 @@ import { useLoad } from '../../hooks/use-load.ts';
 import { get } from '../../lib/api.ts';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { MIC_BENEFITS, MIC_ELIGIBILITY, MIC_NAME, MIC_TREATMENT_NOTE } from '../../constants/mic-an-tam.ts';
-import { insurerOf, ruleText } from '../../lib/insurance-rule.js';
+import { REGISTER_DAYS, insurerOf, ruleText } from '../../lib/insurance-rule.js';
 import type { PublicProgram } from '../../types/admin.ts';
 
 type AnyPage = Record<string, any>;
@@ -135,6 +135,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
               <li><b>Đặt mua gạo</b> trên website, đủ số kg như trên.</li>
               <li>Vào trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b>: {hasMic ? 'chọn bảo hiểm và khai' : 'khai'} thông tin người được bảo hiểm.</li>
               <li>Thời hạn {duration} tính từ khi bạn <b>đăng ký xong</b> và Việt Cam đã <b>xác nhận đơn</b>.</li>
+              <li>Đăng ký trong <b>{REGISTER_DAYS} ngày</b> kể từ khi mua; quá hạn suất không còn giá trị.</li>
             </ol>
           </div>
           <div className="tl-way">
@@ -143,7 +144,7 @@ export function InsuranceTerms({ page }: { page: AnyPage }) {
               <li><b>Quét mã QR</b> trên bao bì hoặc vào <b>{location.host.replace(/^www\./, '')}</b>.</li>
               <li>Bấm <b>Kích hoạt bảo hiểm</b>, đăng nhập tài khoản.</li>
               <li>Chụp <b>CCCD / VNeID</b> để tự điền thông tin, chụp <b>số seri</b> trên bao bì (gạo tím than 1 túi; loại khác 2 túi 5kg). Mỗi seri đăng ký 01 lần.</li>
-              <li>Kiểm tra lại thông tin, xác nhận bằng <b>mã OTP</b> là hoàn tất.</li>
+              <li>Kiểm tra lại thông tin, xác nhận bằng <b>mã OTP</b> là hoàn tất. Đăng ký trong <b>{REGISTER_DAYS} ngày</b> kể từ khi mua.</li>
             </ol>
           </div>
           <div className="tl-way tl-way-cert">

@@ -386,6 +386,8 @@ export interface OrderPolicy {
   beneficiaryName: string;
   beneficiaryId: string;
   needsInfo: boolean;
+  registerBy?: number;
+  lapsed?: boolean;
   /** Có Giấy chứng nhận bảo hiểm (Bảo Minh) — xem tại /bao-hiem/giay-chung-nhan/:code. */
   hasCertificate?: boolean;
   /** 'baominh' | 'mic' — bảo hiểm khách đã chọn; '' = chưa đăng ký. */

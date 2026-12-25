@@ -247,7 +247,7 @@ export default function InsurancePosterPage() {
                 <li><span>2</span><div>Việt Cam <b>xác nhận đơn</b> hàng của bạn</div></li>
                 {program.registerUrl
                   ? <li><span>3</span><div>Thanh toán xong, <b>quét mã QR</b> hiện ở trang đơn hàng để đăng ký bảo hiểm</div></li>
-                  : <li><span>3</span><div>Ở trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b> và khai <b>CCCD</b>; thời hạn tính từ khi đăng ký xong</div></li>}
+                  : <li><span>3</span><div>Ở trang đơn hàng, bấm <b>Đăng ký bảo hiểm</b> và khai <b>CCCD</b>; đăng ký trong <b>30 ngày</b> kể từ khi mua, thời hạn tính từ khi đăng ký xong</div></li>}
               </ol>
               <a className="bp-cta no-print" href="/danh-muc/gao-dac-san">Mua gạo ngay <Icon name="arrow-right" size={16} /></a>
             </div>

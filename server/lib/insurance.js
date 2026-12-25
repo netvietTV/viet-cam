@@ -6,7 +6,7 @@
 // (budget_total) được kiểm tra trước khi ghi, và cả hai đều suy ra từ chính bảng policies —
 // không có cột đếm nào có thể lệch khỏi dữ liệu thật.
 
-import { PER_BAG_SLUG, insurerOf, insurerOptions, missingKg, slotsFromTotals, totalsOf } from '../../src/lib/insurance-rule.js';
+import { PER_BAG_SLUG, insurerOf, insurerOptions, missingKg, registerDeadline, slotsFromTotals, totalsOf } from '../../src/lib/insurance-rule.js';
 
 const MAX_ORDERS_PER_RUN = 200;
 const MAX_POLICIES_PER_RUN = 500;
@@ -605,17 +605,29 @@ function offerFromBags(program, bags, missing = 0) {
 /** Trang thanh toán nhận tối đa ngần này người được bảo hiểm trong một đơn. */
 export const CHECKOUT_INSURED_MAX = 20;
 
+/**
+ * Hạn đăng ký của một suất (dòng DB kèm order_created = ngày đặt đơn). Chỉ áp cho suất theo đơn chưa khai người được
+ * bảo hiểm; lapsed = đã quá hạn → khách không tự đăng ký được nữa (admin vẫn khai hộ được khi cần).
+ */
+export function registration(row, now = Math.floor(Date.now() / 1000)) {
+  const open = (row.source || 'order') === 'order' && !row.beneficiary_id && (row.status === 'issued' || row.status === 'activated');
+  const registerBy = open ? registerDeadline(row.order_created || row.issued_at) : 0;
+  return { registerBy, lapsed: registerBy > 0 && now > registerBy };
+}
+
 export async function orderPolicies(env, orderCode) {
   const { results } = await env.DB.prepare(
-    `SELECT i.*, p.name AS program_name, p.benefits AS program_benefits FROM insurance_policies i
-     LEFT JOIN insurance_programs p ON p.id = i.program_id
+    `SELECT i.*, p.name AS program_name, p.benefits AS program_benefits, o.created_at AS order_created FROM insurance_policies i
+     LEFT JOIN insurance_programs p ON p.id = i.program_id LEFT JOIN orders o ON o.id = i.order_id
      WHERE i.order_code = ? ORDER BY i.seq ASC`,
   ).bind(orderCode).all();
   const now = Math.floor(Date.now() / 1000);
   return (results || []).map((row) => {
     let status = row.status;
     if (status === 'activated' && row.expires_at && Number(row.expires_at) <= now) status = 'expired';
+    const reg = registration(row, now);
     return {
+      ...reg,
       code: row.code,
       seq: Number(row.seq || 1),
       programName: row.program_name || '',
@@ -623,7 +635,7 @@ export async function orderPolicies(env, orderCode) {
       relation: row.beneficiary_relation || 'self',
       beneficiaryName: row.beneficiary_name || '',
       beneficiaryId: maskCccd(row.beneficiary_id),
-      needsInfo: (status === 'activated' || status === 'issued') && !row.beneficiary_id,
+      needsInfo: (status === 'activated' || status === 'issued') && !row.beneficiary_id && !reg.lapsed,
       hasCertificate: hasCertificate(row, status),
       insurer: row.insurer || '',
       hasApplication: Boolean(row.application) && row.insurer !== 'mic',
