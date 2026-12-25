@@ -387,6 +387,12 @@ main { min-height: 60vh; padding-bottom: 56px; }
   padding: 3px 8px; border-radius: 7px; box-shadow: 0 2px 6px rgba(226, 35, 26, 0.32);
 }
 .pcard-tag { background: var(--navy); color: #fff; font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.06em; text-transform: uppercase; }
+.pcard-gift {
+  position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); z-index: 1;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px;
+  background: var(--green); color: #fff; font-size: 11.5px; line-height: 1.3; font-weight: 700; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.pcard-gift svg { flex: none; }
 .pcard-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
 .pcard-brand { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--gold-600); }
 .pcard-brand i { font-style: normal; font-weight: 600; color: var(--muted); }

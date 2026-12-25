@@ -1,4 +1,5 @@
 import { Icon } from './icon.tsx';
+import { GiftTag } from './insurance-gift.tsx';
 import { addToCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { money } from '../lib/money.ts';
@@ -53,7 +54,7 @@ export function ProductCard({ product }: ProductCardProps) {
           {off > 0 ? <span className="pcard-off">{'-' + off + '%'}</span> : null}
           {product.badge ? <span className="pcard-tag">{product.badge}</span> : null}
         </div>
-        {soldOut ? <div className="pcard-soldout">Tạm hết hàng</div> : null}
+        {soldOut ? <div className="pcard-soldout">Tạm hết hàng</div> : contact ? null : <GiftTag product={product} />}
       </a>
       <div className="pcard-body">
         <span className="pcard-brand">{brand}{bag ? <i>{bag}</i> : null}</span>

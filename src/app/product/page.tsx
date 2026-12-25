@@ -1,4 +1,4 @@
-import { isPerBag } from '../../lib/insurance-rule.js';
+import { GiftLine, GiftPerkText } from '../../components/insurance-gift.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { ProductGrid, kgLabel } from '../../components/product-card.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -330,6 +330,8 @@ export default function ProductPage({ params }: PageProps) {
               </div>
             ) : null}
 
+            {!contact && stock > 0 ? <GiftLine product={product} qty={qty} maxQty={maxQty} onPick={setQty} /> : null}
+
             {contact ? (
               <div className="pd-actions" ref={actionsRef}>
                 <a className="btn btn-lg" id="pd-call" href={HOTLINE_HREF}>
@@ -375,7 +377,7 @@ export default function ProductPage({ params }: PageProps) {
             <div>
               <Icon name="shield-check" size={19} />
               <b>Tặng bảo hiểm</b>
-              <a href="/bao-hiem">{isPerBag(product.id) ? 'Mỗi túi 1 suất' : 'Khi mua từ 10kg'}</a>
+              <a href="/bao-hiem"><GiftPerkText product={product} /></a>
             </div>
           </div>
 

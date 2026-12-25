@@ -2282,6 +2282,8 @@ button.cr-file-name:hover { text-decoration: underline; }
 }
 @media (max-width: 760px) {
   .pcard { border-radius: 16px; }
+  .pcard-gift { left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 3px 7px; gap: 4px; font-size: 10.5px; letter-spacing: -0.01em; }
+  .pcard-gift svg { display: none; }
   .pcard-body { padding: 10px 11px 12px; }
   .pcard-name { font-size: 13.5px; min-height: 38px; }
   .pcard-short { display: none; }
@@ -2369,6 +2371,19 @@ button.cr-file-name:hover { text-decoration: underline; }
 .pd-buy .qty { border-radius: 12px; }
 .pd-subtotal { margin-left: auto; font-size: 13.5px; color: var(--muted); }
 .pd-subtotal b { color: var(--ink); font-size: 16px; margin-left: 4px; }
+.pd-gift { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; border: 1.5px solid #f0c36a; background: #fff8e6; color: #5c3d00; font-size: 14.5px; line-height: 1.4; }
+.pd-gift > svg { flex: none; color: #b87500; }
+.pd-gift > span { flex: 1; min-width: 0; }
+.pd-gift small { display: block; font-size: 12.5px; opacity: .85; }
+.pd-gift.ok { border-color: #a9dcbd; background: #f0faf4; color: #17492f; }
+.pd-gift.ok > svg { color: var(--green); }
+.pd-gift-pick { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: #8a5600; color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.pd-gift-pick:hover { background: #6f4500; }
+@media (max-width: 520px) {
+  .pd-gift { flex-wrap: wrap; }
+  .pd-gift > span { flex: 1 1 calc(100% - 40px); }
+  .pd-gift-pick { margin-left: 30px; }
+}
 .pd-freeship { background: #f3faf6; border-radius: 14px; padding: 10px 12px; display: grid; gap: 7px; }
 .pd-freeship-text { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #1f5135; }
 .pd-freeship-text svg { color: var(--green); flex: none; }
