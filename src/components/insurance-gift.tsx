@@ -54,7 +54,7 @@ function eligible(product: Product, rule: GiftRule): boolean {
 const oneBagEnough = (product: Product, rule: GiftRule) =>
   slotsFromTotals(totalsOf(linesOf(product, 1), rule.minBagKg), rule.minOrderKg) > 0;
 
-/** Nhãn nhỏ ở chân ảnh sản phẩm. */
+/** Nhãn nhỏ ở chân ảnh sản phẩm — mọi loại gạo, kể cả giá liên hệ (khách đặt qua điện thoại vẫn đăng ký được từ bao bì). */
 export function GiftTag({ product }: { product: Product }) {
   const rule = useGiftRule();
   if (!rule || !eligible(product, rule)) return null;
@@ -67,9 +67,22 @@ export function GiftTag({ product }: { product: Product }) {
 }
 
 /** Dòng nhắc trên nút mua, đổi theo số túi khách đang chọn. */
-export function GiftLine({ product, qty, maxQty, onPick }: { product: Product; qty: number; maxQty: number; onPick: (qty: number) => void }) {
+export function GiftLine({ product, qty, maxQty, onPick, contact }: { product: Product; qty: number; maxQty: number; onPick: (qty: number) => void; contact?: boolean }) {
   const rule = useGiftRule();
   if (!rule || !eligible(product, rule)) return null;
+  // Giá liên hệ: không có ô chọn số túi nên chỉ nêu điều kiện.
+  if (contact) {
+    return (
+      <div className="pd-gift">
+        <Icon name="gift" size={20} />
+        <span>
+          {oneBagEnough(product, rule)
+            ? <>Mỗi túi được <b>tặng 1 suất bảo hiểm</b></>
+            : <>Mua đủ <b>{kg(rule.minOrderKg)}</b> được <b>tặng 1 suất bảo hiểm</b><small>Có thể chọn chung với loại gạo khác</small></>}
+        </span>
+      </div>
+    );
+  }
   const totals = totalsOf(linesOf(product, qty), rule.minBagKg);
   const slots = slotsFromTotals(totals, rule.minOrderKg);
   if (slots > 0) {

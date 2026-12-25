@@ -346,6 +346,23 @@ const INSURER_POINTS: Record<Insurer, string[]> = {
   mic: MIC_BENEFITS.map((b) => b.title + ': ' + b.amount.charAt(0).toLowerCase() + b.amount.slice(1)),
 };
 
+const INSURER_ROWS: Record<Insurer, { title: string; amount: string }[]> = { baominh: BM_BENEFITS, mic: MIC_BENEFITS };
+const INSURER_FOOT: Record<Insurer, string> = {
+  baominh: 'Ốm đau, bệnh tật thông thường chờ 30 ngày; tai nạn không phải chờ.',
+  mic: '',
+};
+
+/** "20.000.000 đồng/người/vụ" → số tiền nổi bật + đơn vị nhỏ; quyền lợi không có số tiền → "Theo tỷ lệ". */
+function BenefitRow({ title, amount }: { title: string; amount: string }) {
+  const m = /^([\d.]+)\s*đồng(.*)$/.exec(amount);
+  return (
+    <span className="ins-row">
+      <span className="ins-row-name">{title}{m ? null : <small>{amount}</small>}</span>
+      <span className="ins-row-amount">{m ? m[1] + '₫' : 'Theo tỷ lệ'}{m && m[2] ? <small>{m[2]}</small> : null}</span>
+    </span>
+  );
+}
+
 /** Bản tóm tắt để khách kiểm tra trước khi nhận OTP (MIC chưa có mẫu Bản yêu cầu dạng file). */
 function MicSummary({ app, serials, note }: { app: ApplicationInput; serials: string[]; note: string }) {
   const d = applicationPayload(app);
@@ -638,17 +655,22 @@ export function ApplicationWizard({ program, account, onDone, orderSlot }: {
           {options.length > 1 ? (
             <div className="ap-scan-block" id="ap-insurer" tabIndex={-1}>
               <h3 className="ap-sub">Chọn 1 trong {options.length} bảo hiểm *</h3>
-              <div className="ap-ben-options" role="radiogroup" aria-label="Chọn bảo hiểm">
+              <div className="ins-cards" role="radiogroup" aria-label="Chọn bảo hiểm">
                 {options.map((o) => (
-                  <label key={o.key} className={'ap-ben-option ap-insurer-option' + (insurer === o.key ? ' on' : '')} id={'ap-insurer-' + o.key}>
+                  <label key={o.key} className={'ins-card' + (insurer === o.key ? ' on' : '')} id={'ap-insurer-' + o.key}>
                     <input type="radio" name="ap-insurer" checked={insurer === o.key}
                       onChange={() => { setApp((a) => ({ ...a, insurer: o.key as Insurer, consent: false })); setFormError(''); setErrors({}); }} />
-                    <span>
-                      {o.logo ? <img src={o.logo} alt="" /> : null}
-                      <b>{o.title}</b>
-                      {o.amount > 0 ? <em>{'Quyền lợi đến ' + money(o.amount)}</em> : null}
-                      <ul>{INSURER_POINTS[o.key as Insurer].map((t) => <li key={t}>{t}</li>)}</ul>
+                    <span className="ins-head">
+                      <span className="ins-logo">{o.logo ? <img src={o.logo} alt={o.title} /> : <b>{o.title}</b>}</span>
+                      <span className="ins-pick"><i aria-hidden="true"><Icon name="check" size={13} /></i>{insurer === o.key ? 'Đã chọn' : 'Chọn'}</span>
                     </span>
+                    {o.amount > 0 ? (
+                      <span className="ins-total"><small>Quyền lợi đến</small><b>{money(o.amount)}</b></span>
+                    ) : null}
+                    <span className="ins-rows">
+                      {INSURER_ROWS[o.key as Insurer].map((b) => <BenefitRow key={b.title} title={b.title} amount={b.amount} />)}
+                    </span>
+                    {INSURER_FOOT[o.key as Insurer] ? <span className="ins-foot">{INSURER_FOOT[o.key as Insurer]}</span> : null}
                   </label>
                 ))}
               </div>

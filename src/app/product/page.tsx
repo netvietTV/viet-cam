@@ -1,4 +1,4 @@
-import { GiftLine, GiftPerkText } from '../../components/insurance-gift.tsx';
+import { GiftLine, GiftPerkText, GiftTag } from '../../components/insurance-gift.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { ProductGrid, kgLabel } from '../../components/product-card.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -214,6 +214,7 @@ export default function ProductPage({ params }: PageProps) {
           <div className="pd-main-img">
             <img id="pd-main-img" src={current} alt={product.name} width={600} height={600} />
             {off > 0 && !contact ? <span className="pd-img-off">{'-' + off + '%'}</span> : null}
+            <GiftTag product={product} />
           </div>
         </div>
 
@@ -330,7 +331,7 @@ export default function ProductPage({ params }: PageProps) {
               </div>
             ) : null}
 
-            {!contact && stock > 0 ? <GiftLine product={product} qty={qty} maxQty={maxQty} onPick={setQty} /> : null}
+            {contact || stock > 0 ? <GiftLine product={product} qty={qty} maxQty={maxQty} onPick={setQty} contact={contact} /> : null}
 
             {contact ? (
               <div className="pd-actions" ref={actionsRef}>
