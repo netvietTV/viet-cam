@@ -10,11 +10,12 @@ function durationText(days: number): string {
 
 /**
  * Nhận bảo hiểm sau thanh toán: chính sách (quyền lợi, số suất, thời hạn) + mã QR dẫn tới trang đăng ký
- * của đơn vị bảo hiểm (link cấu hình ở Admin → Chương trình bảo hiểm) + nút mở thẳng trang đó.
+ * + nút mở thẳng trang đó. `url`: link của đơn vị bảo hiểm (Admin → Chương trình bảo hiểm) nếu có, không thì trang
+ * đăng ký trên web Việt Cam cho suất chưa đăng ký của đơn (/kich-hoat?suat=…).
  * `success` (tuỳ chọn): dải "Thanh toán thành công" phía trên, dùng cho đơn chuyển khoản vừa nhận tiền.
  */
-export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffer; success?: React.ReactNode }) {
-  const url = offer.registerUrl || '';
+export function InsuranceRegisterCard({ offer, url, success }: { offer: InsuranceOffer; url: string; success?: React.ReactNode }) {
+  const external = !!offer.registerUrl;
   const [svg, setSvg] = React.useState('');
   React.useEffect(() => {
     let alive = true;
@@ -65,12 +66,12 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
             <b className="ins-reg-sub">Đăng ký trong 3 bước</b>
             <ol className="ins-reg-steps">
               <li><span>1</span><div><b>Quét mã QR</b> hoặc bấm nút bên dưới</div></li>
-              <li><span>2</span><div>{choose ? <><b>Chọn 1 gói bảo hiểm</b>, điền thông tin người được bảo hiểm</> : <>Điền <b>thông tin người được bảo hiểm</b> trên trang của đơn vị bảo hiểm</>}</div></li>
-              <li><span>3</span><div><b>Gửi đăng ký</b> — giấy chứng nhận được gửi về cho bạn</div></li>
+              <li><span>2</span><div>{choose ? <><b>Chọn 1 gói bảo hiểm</b>, điền thông tin người được bảo hiểm</> : external ? <>Điền <b>thông tin người được bảo hiểm</b> trên trang của đơn vị bảo hiểm</> : <>Đăng nhập tài khoản đã đặt đơn, chụp CCCD và <b>kiểm tra thông tin</b></>}</div></li>
+              <li><span>3</span><div>{external ? <><b>Gửi đăng ký</b> — giấy chứng nhận được gửi về cho bạn</> : <><b>Nhập mã OTP</b> — bảo hiểm có hiệu lực khi đơn đã được xác nhận</>}</div></li>
             </ol>
             <div className="ins-reg-actions">
-              <a className="btn ins-reg-go" id="insurance-register-link" href={url} target="_blank" rel="noopener noreferrer">
-                Đăng ký bảo hiểm ngay <Icon name="external-link" size={16} />
+              <a className="btn ins-reg-go" id="insurance-register-link" href={url} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                Đăng ký bảo hiểm ngay <Icon name={external ? 'external-link' : 'arrow-right'} size={16} />
               </a>
               <a className="btn btn-ghost" href="/the-le-bao-hiem" target="_blank" rel="noopener">Xem thể lệ</a>
             </div>
@@ -91,18 +92,20 @@ export function InsuranceRegisterCard({ offer, success }: { offer: InsuranceOffe
  */
 export function InsuranceQrModal({
   offer,
+  url,
   orderCode,
   heading,
   amount,
   onClose,
 }: {
   offer: InsuranceOffer;
+  url: string;
   orderCode: string;
   heading: string;
   amount?: number;
   onClose: () => void;
 }) {
-  const url = offer.registerUrl || '';
+  const external = !!offer.registerUrl;
   const [svg, setSvg] = React.useState('');
   const closeRef = React.useRef(onClose);
   closeRef.current = onClose;
@@ -181,11 +184,11 @@ export function InsuranceQrModal({
             </ul>
           ) : null}
 
-          <a ref={goRef} className="btn insqr-go" id="insurance-qr-go" href={url} target="_blank" rel="noopener noreferrer">
-            Mở trang đăng ký bảo hiểm <Icon name="external-link" size={16} />
+          <a ref={goRef} className="btn insqr-go" id="insurance-qr-go" href={url} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+            Mở trang đăng ký bảo hiểm <Icon name={external ? 'external-link' : 'arrow-right'} size={16} />
           </a>
           <button className="insqr-later" type="button" onClick={onClose}>Để sau</button>
-          <p className="insqr-foot">Mã QR luôn có trong trang chi tiết đơn hàng này, bạn có thể đăng ký bất cứ lúc nào.</p>
+          <p className="insqr-foot">{external ? 'Mã QR luôn có trong trang chi tiết đơn hàng này, bạn có thể đăng ký bất cứ lúc nào.' : 'Mã QR luôn có trong trang đơn hàng này. Đăng ký trong 30 ngày kể từ khi mua.'}</p>
         </div>
       </div>
     </div>

@@ -192,6 +192,7 @@ function PaidCard({ order, justPaid }: { order: Order; justPaid: boolean }) {
       <div ref={ref as any} tabIndex={-1} style={{ outline: 'none' }} id="payment-success" role="status" aria-live="polite">
         <InsuranceRegisterCard
           offer={order.insuranceOffer}
+          url={registerUrlOf(order)}
           success={(
             <div className={'ins-reg-success' + (justPaid ? ' bt-paid-new' : '')}>
               <span className="bt-paid-icon" aria-hidden="true"><Icon name="check" size={26} /></span>
@@ -332,12 +333,17 @@ function InvoiceCard({ order }: { order: Order }) {
   );
 }
 
-/** Link đăng ký bảo hiểm hiện sau khi thanh toán: chuyển khoản → khi tiền đã về; COD / công nợ → ngay khi đặt. */
+/**
+ * Link đăng ký bảo hiểm (cho mã QR) hiện sau khi thanh toán: chuyển khoản → khi tiền đã về; COD / công nợ → ngay khi đặt.
+ * Có link của đơn vị bảo hiểm thì dùng link đó; không thì trang đăng ký trên web cho suất đầu tiên chưa đăng ký.
+ */
 function registerUrlOf(order: Order): string {
   const offer = order.insuranceOffer;
-  if (!offer || !offer.registerUrl || order.status === 'cancelled') return '';
+  if (!offer || order.status === 'cancelled') return '';
   if (order.paymentMethod === 'bank' && order.paymentStatus !== 'paid') return '';
-  return offer.registerUrl;
+  if (offer.registerUrl) return offer.registerUrl;
+  const slot = (order.insurance || []).find((p) => p.needsInfo);
+  return slot ? location.origin + '/kich-hoat?suat=' + encodeURIComponent(slot.code) : '';
 }
 
 /** Popup QR bảo hiểm tự mở một lần cho mỗi đơn (ghi nhớ trên máy khách, không phải dữ liệu nhạy cảm). */
@@ -382,9 +388,9 @@ function OrderDetail({ order: initial }: { order: Order }) {
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
           {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
-          {registerUrlOf(order) && order.paymentMethod !== 'bank' && order.insuranceOffer ? <InsuranceRegisterCard offer={order.insuranceOffer} /> : null}
-          {qrOpen && order.insuranceOffer ? (
-            <InsuranceQrModal offer={order.insuranceOffer} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
+          {registerUrlOf(order) && order.paymentMethod !== 'bank' && order.insuranceOffer ? <InsuranceRegisterCard offer={order.insuranceOffer} url={registerUrlOf(order)} /> : null}
+          {qrOpen && canRegister && order.insuranceOffer ? (
+            <InsuranceQrModal offer={order.insuranceOffer} url={registerUrlOf(order)} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
           ) : null}
           <InsuranceCard order={order} />
           <section className="card pad">
