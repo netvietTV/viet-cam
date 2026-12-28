@@ -16,6 +16,7 @@ import type { PartnerProductPrice } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { useShipping, mainOption } from '../../lib/shipping.ts';
+import { useBankTransfer } from '../../lib/payment-methods.ts';
 import { formatDate, initials, navigate, pad2, stars } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { BrandMark } from '../../components/brand-logo.tsx';
@@ -76,6 +77,7 @@ export default function ProductPage({ params }: PageProps) {
   const [imageIndex, setImageIndex] = React.useState(0);
   const [qty, setQty] = React.useState(1);
   const [tab, setTab] = React.useState('desc');
+  const bankOn = useBankTransfer();
   // Tên danh mục cho breadcrumb (API danh mục có cache) — chưa tải xong thì tạm dùng slug.
   const [categoryNames, setCategoryNames] = React.useState<Record<string, string>>({});
   React.useEffect(() => {
@@ -549,7 +551,7 @@ export default function ProductPage({ params }: PageProps) {
               <p>• Việt Cam bán trực tiếp, không qua shop thứ ba — mọi đơn hàng đều có hoá đơn.</p>
               <p>• Đổi trả tận nhà trong 48h nếu sai quy cách/bao bì hư hỏng, 7 ngày nếu gạo ẩm mốc trong túi chưa mở.</p>
               <p>{'• ' + shipLine + ' Chi tiết tại trang '}<a href="/chinh-sach-van-chuyen">Chính sách vận chuyển</a>.</p>
-              <p>• Thanh toán COD hoặc chuyển khoản/VietQR — được kiểm tra túi gạo trước khi trả tiền.</p>
+              <p>• Thanh toán {bankOn ? 'COD hoặc chuyển khoản/VietQR' : 'khi nhận hàng (COD)'} — được kiểm tra túi gạo trước khi trả tiền.</p>
             </div>
           </div>
         </div>

@@ -15,10 +15,10 @@ import type { CreditLedger } from '../../services/credit.ts';
 import {
   CREDIT_PAY_OPTION,
   PAY_HINTS,
-  PAY_OPTIONS,
   PROVINCES,
 } from '../../constants/index.ts';
 import { useShipping, shippingFeeOf } from '../../lib/shipping.ts';
+import { payOptionsFor, useBankTransfer } from '../../lib/payment-methods.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
 import { trackBeginCheckout, trackPurchase } from '../../lib/analytics.ts';
@@ -108,6 +108,7 @@ export default function CheckoutPage() {
     if (shipInfo.options.length && !shipInfo.options.some((o) => o.key === shipping)) setShipping(shipInfo.options[0].key);
   }, [shipInfo.options, shipping]);
   const [payment, setPayment] = React.useState('cod');
+  const bankOn = useBankTransfer();
   // Công nợ (GĐ6): chỉ tài khoản đã được duyệt mới thấy lựa chọn này; hạn mức / quá hạn do server quyết định.
   const [credit, setCredit] = React.useState<{ ledger: CreditLedger; active: boolean; note: string } | null>(null);
   React.useEffect(() => {
@@ -198,7 +199,7 @@ export default function CheckoutPage() {
   const invoiceTax = invoiceConfig && shipInfo.loaded
     ? invoiceBreakdown(invoiceConfig, wantInvoice ? buyer.type : 'individual', { subtotal, shippingFee, discount: noVoucher ? 0 : discount })
     : null;
-  const payOptions = credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS;
+  const payOptions = credit ? [...payOptionsFor(bankOn), CREDIT_PAY_OPTION] : payOptionsFor(bankOn);
   let creditBlock = '';
   if (payment === 'credit' && credit) {
     if (!credit.active) creditBlock = 'Chính sách công nợ của bạn đang tạm ngưng' + (credit.note ? ': ' + credit.note : '') + '. Vui lòng chọn hình thức thanh toán khác.';

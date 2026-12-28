@@ -9,6 +9,7 @@ import type { QuoteLine } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
 import { fetchProducts } from '../../services/catalog.ts';
 import { useShipping, shippingFeeOf } from '../../lib/shipping.ts';
+import { useBankTransfer } from '../../lib/payment-methods.ts';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/format.ts';
@@ -71,6 +72,7 @@ function SuggestCard({ product }: { product: Product }) {
 }
 
 export default function CartPage() {
+  const bankOn = useBankTransfer();
   const shipInfo = useShipping();
   const items = useStore(subscribeCart, getCart);
   const quote = useQuote(items);
@@ -241,7 +243,7 @@ export default function CartPage() {
               </a>
               <ul className="ck-trust">
                 <li id="cart-insurance"><Icon name="shield-check" size={15} /> <CartInsuranceLine items={items} /></li>
-                <li><Icon name="hand-coins" size={15} /> Thanh toán khi nhận hàng hoặc chuyển khoản</li>
+                <li><Icon name="hand-coins" size={15} /> Thanh toán khi nhận hàng{bankOn ? ' hoặc chuyển khoản' : ''}</li>
                 <li><Icon name="package-check" size={15} /> Kiểm tra túi gạo trước khi trả tiền</li>
               </ul>
             </div>

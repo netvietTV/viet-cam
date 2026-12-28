@@ -147,6 +147,10 @@ async function createOrder(request, env) {
   const shippingConfig = await loadShipping(env);
   const shippingMethod = shippingMethodOf(shippingConfig, body.shipping);
   const payment = PAYMENT_METHODS.includes(body.payment) ? body.payment : 'cod';
+  // Chưa có tài khoản nhận tiền nào đang bật → không nhận đơn chuyển khoản (khách sẽ không có chỗ để trả).
+  if (payment === 'bank' && !(await paymentTarget(env))) {
+    return bad('Việt Cam đang tạm ngưng nhận chuyển khoản. Vui lòng chọn hình thức thanh toán khác.', 422);
+  }
   const note = cleanText(body.note, 300);
   const email = cleanText(body.email, 120);
 
@@ -474,6 +478,9 @@ export async function handle(request, env, segments, url) {
   }
   if (segments[0] === 'invoice-config' && request.method === 'GET') {
     return json(await loadInvoiceConfig(env), 200, { 'Cache-Control': 'public, max-age=60' });
+  }
+  if (segments[0] === 'payment-methods' && request.method === 'GET') {
+    return json({ bank: Boolean(await paymentTarget(env)) }, 200, { 'Cache-Control': 'no-store' });
   }
   if (segments[0] === 'shipping' && request.method === 'GET') {
     return json(publicShipping(await loadShipping(env)), 200, { 'Cache-Control': 'public, max-age=60' });

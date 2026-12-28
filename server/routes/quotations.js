@@ -144,6 +144,9 @@ async function accept(request, env, user, code) {
   }
   const payment = PAYMENTS.includes(body.payment) ? body.payment : '';
   if (!payment) return bad('Vui lòng chọn phương thức thanh toán');
+  if (payment === 'bank' && !(await paymentTarget(env))) {
+    return bad('Việt Cam đang tạm ngưng nhận chuyển khoản. Vui lòng chọn hình thức thanh toán khác.', 422);
+  }
   const note = cleanText(body.note, 300);
 
   // Sản phẩm phải còn bán và đủ hàng — giá lấy từ báo giá, không từ phía khách.

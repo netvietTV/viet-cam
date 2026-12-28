@@ -5,6 +5,7 @@ import { useLoad } from '../hooks/use-load.ts';
 import { fetchNavInfo } from '../services/catalog.ts';
 import type { NavInfo } from '../services/catalog.ts';
 import { useShipping, mainOption } from '../lib/shipping.ts';
+import { useBankTransfer } from '../lib/payment-methods.ts';
 import { money } from '../lib/money.ts';
 
 // Footer cửa hàng: 3 tầng
@@ -62,6 +63,7 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
 ];
 
 export function Footer() {
+  const bankOn = useBankTransfer();
   const year = new Date().getFullYear();
   const { data: nav } = useLoad<NavInfo>(() => fetchNavInfo(), []);
   const columns = [{ title: 'Mua gạo', links: shopLinks(nav) }, ...COLUMNS];
@@ -155,12 +157,8 @@ export function Footer() {
               <span>
                 <Icon name="banknote" size={14} /> COD
               </span>
-              <span>
-                <Icon name="qr-code" size={14} /> VietQR
-              </span>
-              <span>
-                <Icon name="landmark" size={14} /> Chuyển khoản
-              </span>
+              {bankOn ? <span><Icon name="qr-code" size={14} /> VietQR</span> : null}
+              {bankOn ? <span><Icon name="landmark" size={14} /> Chuyển khoản</span> : null}
             </div>
             <a className="footer-hotline" href={HOTLINE_HREF}>
               <small>Hotline đặt hàng</small>

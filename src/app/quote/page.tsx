@@ -20,7 +20,8 @@ import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/router.ts';
 import { setSeo } from '../../lib/seo.ts';
-import { CREDIT_PAY_OPTION, PAY_HINTS, PAY_OPTIONS, PROVINCES } from '../../constants/index.ts';
+import { CREDIT_PAY_OPTION, PAY_HINTS, PROVINCES } from '../../constants/index.ts';
+import { payOptionsFor, useBankTransfer } from '../../lib/payment-methods.ts';
 import { fetchMyCredit } from '../../services/credit.ts';
 import type { CreditLedger } from '../../services/credit.ts';
 import { fetchProducts } from '../../services/catalog.ts';
@@ -426,6 +427,7 @@ function ListView() {
 // ------------------------------------------------------------------ chi tiết báo giá
 function Actions({ q, onChange }: { q: Quotation; onChange: (next: Quotation) => void }) {
   const [payment, setPayment] = React.useState('cod');
+  const bankOn = useBankTransfer();
   // Mua công nợ: chỉ hiện khi tài khoản có chính sách công nợ; server kiểm tra lại hạn mức / quá hạn khi đồng ý.
   const [credit, setCredit] = React.useState<{ ledger: CreditLedger; active: boolean } | null>(null);
   React.useEffect(() => {
@@ -519,7 +521,7 @@ function Actions({ q, onChange }: { q: Quotation; onChange: (next: Quotation) =>
         <>
           <b className="qt-h3">Phương thức thanh toán</b>
           <div className="radio-list">
-            {(credit ? [...PAY_OPTIONS, CREDIT_PAY_OPTION] : PAY_OPTIONS).map((o) => (
+            {(credit ? [...payOptionsFor(bankOn), CREDIT_PAY_OPTION] : payOptionsFor(bankOn)).map((o) => (
               <label key={o.key} className={'radio-card' + (payment === o.key ? ' selected' : '')}>
                 <input type="radio" name="qt-pay" value={o.key} checked={payment === o.key} onChange={() => setPayment(o.key)} />
                 <span style={{ flex: 1 }}><b>{o.label}</b><span>{o.desc}</span></span>
