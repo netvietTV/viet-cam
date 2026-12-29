@@ -242,6 +242,16 @@ function postCardHtml(post) {
     '<p>' + escapeHtml(post.excerpt) + '</p></article>';
 }
 
+// Link thẳng tới MỌI trang danh sách: Google tới được bài cũ sau 2 lần bấm thay vì đi lần lượt "Trang sau".
+function pagerHtml(path, page, pages) {
+  if (pages < 2) return '';
+  const links = [];
+  for (let i = 1; i <= pages; i++) {
+    links.push(i === page ? '<strong>' + i + '</strong>' : '<a href="' + escapeHtml(path + (i > 1 ? '?page=' + i : '')) + '">' + i + '</a>');
+  }
+  return '<nav aria-label="Các trang"><p>Trang: ' + links.join(' ') + '</p></nav>';
+}
+
 async function blogListPage(env, url, origin, template, { category, tag }) {
   const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
   const categories = await loadPostCategories(env);
@@ -269,7 +279,8 @@ async function blogListPage(env, url, origin, template, { category, tag }) {
     crumbsHtml(crumbs) +
     '<h1>' + escapeHtml(heading) + '</h1><p>' + escapeHtml(intro) + '</p>' +
     (list.posts.length ? list.posts.map(postCardHtml).join('') : '<p>Chưa có bài viết.</p>') +
-    (list.hasMore ? '<p><a href="' + escapeHtml(path + '?page=' + (page + 1)) + '">Trang sau</a></p>' : '');
+    (list.hasMore ? '<p><a href="' + escapeHtml(path + '?page=' + (page + 1)) + '">Trang sau</a></p>' : '') +
+    pagerHtml(path, page, Math.ceil(list.total / list.pageSize));
   const extraHead = [
     page > 1 ? '<link rel="prev" href="' + escapeHtml(origin + path + (page > 2 ? '?page=' + (page - 1) : '')) + '" />' : '',
     list.hasMore ? '<link rel="next" href="' + escapeHtml(origin + path + '?page=' + (page + 1)) + '" />' : '',
