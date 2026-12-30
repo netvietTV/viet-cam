@@ -118,12 +118,14 @@ export function Footer() {
             </p>
             <p className="footer-company">{BRAND.companyName}</p>
             <ul className="footer-contact">
-              {BRAND.legalRepresentative ? (
+              {BRAND.legalRepresentatives.length ? (
                 <li>
                   <Icon name="user" size={15} />
                   <span>
                     <b>Người đại diện pháp luật</b>
-                    {BRAND.legalRepresentative}
+                    {BRAND.legalRepresentatives.map((r) => (
+                      <span className="footer-line" key={r.name}>{r.name} – {r.title}</span>
+                    ))}
                   </span>
                 </li>
               ) : null}
@@ -146,8 +148,8 @@ export function Footer() {
                 <span>
                   <b>Mã số thuế</b>
                   {BRAND.taxId}
-                  {BRAND.taxIdIssuedDate ? <span className="footer-tax-line">Ngày cấp: {BRAND.taxIdIssuedDate}</span> : null}
-                  {BRAND.taxIdIssuedBy ? <span className="footer-tax-line">Nơi cấp: {BRAND.taxIdIssuedBy}</span> : null}
+                  {BRAND.taxIdIssuedDate ? <span className="footer-line">Ngày cấp: {BRAND.taxIdIssuedDate}</span> : null}
+                  {BRAND.taxIdIssuedBy ? <span className="footer-line">Nơi cấp: {BRAND.taxIdIssuedBy}</span> : null}
                 </span>
               </li>
               <li>
