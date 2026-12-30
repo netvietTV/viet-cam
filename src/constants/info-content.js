@@ -8,6 +8,7 @@
 
 import { MIC_ENABLED } from '../lib/insurance-rule.js';
 import { BRAND_DATA as BRAND } from '../lib/brand-data.js';
+import { POLICY_PAGES, PRIVACY_DETAILS } from './policy-content.js';
 
 const tel = BRAND.hotline.replace(/\s/g, '');
 
@@ -24,6 +25,11 @@ export const INFO_PATHS = {
   'van-chuyen': '/chinh-sach-van-chuyen',
   'doi-tra': '/chinh-sach-doi-tra',
   'bao-mat': '/chinh-sach-bao-mat',
+  'thanh-toan': '/chinh-sach-thanh-toan',
+  've-gia': '/chinh-sach-ve-gia',
+  'khieu-nai': '/giai-quyet-khieu-nai',
+  'dieu-kien-cung-cap': '/dieu-kien-cung-cap-hang-hoa',
+  'quyen-nghia-vu': '/quyen-va-nghia-vu-cac-ben',
   'dieu-khoan': '/dieu-khoan-su-dung',
   'lien-he': '/lien-he',
 };
@@ -44,7 +50,7 @@ export function infoSlugOf(path) {
   return null;
 }
 
-export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chung-nhan', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'dieu-khoan', 'lien-he'];
+export const INFO_PAGE_ORDER = ['ve-chung-toi', 'chung-nhan', 'chuong-trinh-bao-hiem', 'tro-giup', 'van-chuyen', 'doi-tra', 'bao-mat', 'thanh-toan', 've-gia', 'khieu-nai', 'dieu-kien-cung-cap', 'quyen-nghia-vu', 'dieu-khoan', 'lien-he'];
 
 /** Sản phẩm giới thiệu trên trang "Về Việt Cam" — trỏ tới trang sản phẩm thật. */
 export const ABOUT_PRODUCTS = [
@@ -440,7 +446,10 @@ export const INFO_PAGES = {
       { icon: 'bar-chart-3', h: 'Thống kê truy cập', p: 'Website dùng Google Analytics và Google Tag Manager (Google LLC) để thống kê lượt truy cập và hành vi mua hàng ẩn danh: trang đã xem, sản phẩm đã xem, thêm vào giỏ, đơn hàng hoàn tất (mã đơn, giá trị). Việt Cam không gửi họ tên, số điện thoại, email hay địa chỉ của bạn cho Google. Bạn có thể chặn bằng trình chặn quảng cáo hoặc tiện ích Google Analytics Opt-out mà không ảnh hưởng đến việc mua hàng.' },
       { icon: 'credit-card', h: 'Thanh toán', p: 'Việt Cam không lưu số thẻ. Mọi giao dịch qua cổng thanh toán được xử lý bởi đơn vị đạt chuẩn PCI DSS và xác thực 3D Secure khi cổng được kích hoạt.' },
     ],
+    details: PRIVACY_DETAILS,
   },
+
+  ...POLICY_PAGES,
 
   'dieu-khoan': {
     title: 'Điều khoản sử dụng',
