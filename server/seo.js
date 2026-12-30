@@ -697,7 +697,7 @@ async function dealersPage(env, origin, template) {
   const body =
     crumbsHtml(crumbs) +
     '<h1>Hệ thống đại lý Việt Cam</h1>' +
-    '<p>Mua gạo Việt Cam chính hãng tại đại lý gần bạn hoặc đặt hàng trực tuyến, giao 1–3 ngày toàn quốc.</p>' +
+    '<p>Mua gạo Việt Cam chính hãng tại đại lý gần bạn hoặc đặt hàng trực tuyến, giao 2–4 ngày toàn quốc.</p>' +
     (dealers.length
       ? provinces.map((prov) => '<section><h2>Đại lý tại ' + esc(prov) + '</h2>' +
           dealers.filter((d) => d.province === prov).map((d) =>

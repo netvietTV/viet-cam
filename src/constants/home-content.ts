@@ -22,7 +22,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     image: '/images/hero-1.jpg',
     eyebrow: 'Gạo Việt cho bữa cơm Việt',
     title: 'Gửi trọn an tâm trong từng túi gạo',
-    sub: 'Gạo ST25, gạo thơm, gạo lứt, gạo nếp chọn lọc từ vùng trồng Việt Nam. Đóng túi kín, ghi rõ quy cách, giao 1–3 ngày toàn quốc.',
+    sub: 'Gạo ST25, gạo thơm, gạo lứt, gạo nếp chọn lọc từ vùng trồng Việt Nam. Đóng túi kín, ghi rõ quy cách, giao 2–4 ngày toàn quốc.',
     cta: [
       { label: 'Xem gạo đặc sản', href: '/danh-muc/gao-dac-san', cls: 'btn' },
       { label: 'Chương trình quyền lợi', href: '/the-le-bao-hiem', cls: 'btn btn-ghost' },

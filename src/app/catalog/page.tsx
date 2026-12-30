@@ -55,12 +55,12 @@ export default function CatalogPage({ params, query }: PageProps) {
   // Tiêu đề tab / mô tả cho trang danh mục khi khách chuyển trang trong ứng dụng (lần tải đầu server đã gắn sẵn).
   React.useEffect(() => {
     if (data && params.flash) {
-      setSeo({ title: 'Flash Sale gạo Việt Cam — giá ưu đãi theo khung giờ | Việt Cam', description: 'Flash Sale gạo Việt Cam: giá ưu đãi theo khung giờ, số lượng có hạn. Giao 1–3 ngày toàn quốc, kiểm tra hàng trước khi thanh toán.' });
+      setSeo({ title: 'Flash Sale gạo Việt Cam — giá ưu đãi theo khung giờ | Việt Cam', description: 'Flash Sale gạo Việt Cam: giá ưu đãi theo khung giờ, số lượng có hạn. Giao 2–4 ngày toàn quốc, kiểm tra hàng trước khi thanh toán.' });
       return;
     }
     if (!data || !params.category) return;
     const cat = (data.categories || []).find((c) => c.slug === params.category);
-    if (cat) setSeo({ title: cat.name + ' | Việt Cam', description: 'Mua ' + cat.name.toLowerCase() + ' Việt Cam — giao 1–3 ngày toàn quốc, kiểm tra trước khi thanh toán.' });
+    if (cat) setSeo({ title: cat.name + ' | Việt Cam', description: 'Mua ' + cat.name.toLowerCase() + ' Việt Cam — giao 2–4 ngày toàn quốc, kiểm tra trước khi thanh toán.' });
   }, [data, params.category]);
 
   if (loading && !data) return <LoadingRow text="Đang tải…" />;
@@ -127,7 +127,7 @@ export default function CatalogPage({ params, query }: PageProps) {
   const allCount = cats.reduce((n, c) => n + (c.productCount || 0), 0);
   const heroSub = params.flash
     ? 'Giá ưu đãi theo khung giờ, số lượng có hạn.'
-    : (params.q ? 'Kết quả tìm kiếm trong toàn bộ sản phẩm Việt Cam.' : 'Gạo do Việt Cam trực tiếp phân phối · giao 1–3 ngày toàn quốc · kiểm tra hàng trước khi thanh toán.');
+    : (params.q ? 'Kết quả tìm kiếm trong toàn bộ sản phẩm Việt Cam.' : 'Gạo do Việt Cam trực tiếp phân phối · giao 2–4 ngày toàn quốc · kiểm tra hàng trước khi thanh toán.');
   // Trang "Tất cả sản phẩm" (không tìm kiếm / lọc giá / sắp xếp khác): chia theo danh mục.
   const grouped = allView
     ? [

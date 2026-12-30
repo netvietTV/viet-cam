@@ -1294,6 +1294,13 @@ const EXTRA_MIGRATIONS = [
         WHERE slug IN ('huong-dan-mua-gao-viet-cam-online', 'huong-dan-nhan-bao-hiem-khi-mua-gao-viet-cam');
       DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
   },
+  {
+    id: 82,
+    // v82 — (30/12/2026) Banner trang chủ: thời gian giao toàn quốc theo Chính sách về giá (2–4 ngày). Chỉ thay đúng câu cũ.
+    sql: `UPDATE banners SET sub = REPLACE(sub, 'giao 1–3 ngày toàn quốc', 'giao 2–4 ngày toàn quốc')
+        WHERE sub LIKE '%giao 1–3 ngày toàn quốc%';
+      DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
+  },
 ];
 
 /** v80: thay câu "mỗi túi 2kg / 5kg = 1 suất" trong bài viết bằng quy tắc 10kg — chỉ thay đúng câu cũ, phần khác giữ nguyên. */

@@ -368,7 +368,7 @@ export const INFO_PAGES = {
       {
         name: 'Giao hàng & nhận hàng',
         items: [
-          ['Thời gian giao hàng bao lâu?', 'Nội thành Hà Nội và TP.HCM: 1–2 ngày. Các tỉnh thành khác: 2–4 ngày làm việc. Đơn đặt trong Flash Sale có thể chậm hơn 1 ngày do lượng đơn tăng.'],
+          ['Thời gian giao hàng bao lâu?', 'Giao tiêu chuẩn toàn quốc: 2–4 ngày. Giao nhanh nội thành Hà Nội và TP. Hồ Chí Minh: trong vòng 24 giờ khi đơn hàng đáp ứng điều kiện giao nhanh. Thời gian thực tế phụ thuộc vào địa chỉ nhận, thời điểm xác nhận và hoạt động của đơn vị vận chuyển.'],
           ['Tôi có được kiểm tra hàng trước khi thanh toán?', 'Có. Với đơn COD, bạn được kiểm tra tình trạng túi và khối lượng trước khi trả tiền. Nếu không đúng mô tả, bạn có quyền từ chối nhận hàng.'],
         ],
       },

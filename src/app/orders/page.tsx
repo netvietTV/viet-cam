@@ -85,7 +85,7 @@ function SummaryRows({ order }: { order: Order }) {
 function statusNotice(status: string): string {
   if (status === 'pending') return 'Việt Cam đã nhận đơn và sẽ gọi xác nhận trong 15 phút.';
   if (status === 'confirmed') return 'Đơn đã được xác nhận và đang chuẩn bị hàng.';
-  if (status === 'shipping') return 'Đơn đang trên đường giao tới bạn, dự kiến 1–2 ngày.';
+  if (status === 'shipping') return 'Đơn đang trên đường giao tới bạn.';
   if (status === 'completed') return 'Đơn đã giao thành công. Cảm ơn bạn đã mua sắm tại Việt Cam!';
   return 'Đơn hàng đã bị huỷ. Gửi yêu cầu tại trang Liên hệ nếu cần hỗ trợ.';
 }
