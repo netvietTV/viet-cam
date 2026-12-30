@@ -50,7 +50,8 @@ export function ReportsModule() {
 
   const summaryRows: { k: string; v: string }[] = [
     { k: 'Kỳ báo cáo', v: period },
-    { k: 'Doanh thu (trừ đơn huỷ)', v: money(summary.revenue) },
+    { k: 'Doanh thu (đã thu tiền)', v: money(summary.revenue) },
+    { k: 'Chờ thu', v: money(summary.awaiting) },
     { k: 'Số túi gạo đã bán', v: String(summary.bags) },
     { k: 'Số đơn hàng', v: String(summary.orders) },
     { k: 'Giá trị đơn trung bình', v: money(summary.aov) },
@@ -75,7 +76,8 @@ export function ReportsModule() {
           rows={summaryRows}
           summary={[
             ['Kỳ báo cáo', period],
-            ['Doanh thu', money(summary.revenue)],
+            ['Doanh thu (đã thu tiền)', money(summary.revenue)],
+            ['Chờ thu', money(summary.awaiting)],
             ['Số túi bán', String(summary.bags)],
             ['Suất bảo hiểm', String(summary.policies) + ' (kích hoạt ' + summary.activated + ')'],
           ]}
@@ -102,7 +104,8 @@ export function ReportsModule() {
       </section>
 
       <div className="adm-kpi">
-        <Kpi label="Doanh thu" value={compactMoney(summary.revenue)} sub={'TB ' + money(summary.aov) + '/đơn'} tone="accent" icon="trending-up" />
+        <Kpi label="Doanh thu" value={compactMoney(summary.revenue)} sub={summary.paidOrders + ' đơn đã thu · TB ' + money(summary.aov) + '/đơn'} tone="accent" icon="trending-up" />
+        <Kpi label="Chờ thu" value={compactMoney(summary.awaiting)} sub="đơn chưa thu tiền" icon="wallet" />
         <Kpi label="Số túi bán" value={summary.bags} sub={summary.orders + ' đơn'} tone="green" icon="package" />
         <Kpi label="Suất bảo hiểm" value={summary.policies} sub={summary.activated + ' đã kích hoạt'} tone="blue" icon="shield-check" />
         <Kpi label="Tỷ lệ kích hoạt" value={summary.activationRate + '%'} tone="dark" icon="badge-check" />
@@ -116,7 +119,7 @@ export function ReportsModule() {
           </div>
           <div className="adm-panel-body">
             <BarChart
-              points={data.daily.map((point) => ({ label: point.label, value: point.revenue, hint: point.orders + ' đơn' }))}
+              points={data.daily.map((point) => ({ label: point.label, value: point.revenue, hint: point.orders + ' đơn đã thu' }))}
               format={(value) => compactMoney(value).replace('₫', '')}
             />
           </div>
@@ -160,7 +163,7 @@ export function ReportsModule() {
             columns={[
               { key: 'name', label: 'Danh mục' },
               { key: 'bags', label: 'Túi', type: 'number' },
-              { key: 'revenue', label: 'Doanh thu', type: 'number' },
+              { key: 'revenue', label: 'Doanh thu (đã thu)', type: 'number' },
             ]}
             rows={data.byCategory.map((row) => ({ name: row.name, bags: row.bags, revenue: row.revenue }))}
           />
@@ -171,7 +174,7 @@ export function ReportsModule() {
               <tr>
                 <th>Danh mục</th>
                 <th>Túi bán</th>
-                <th>Doanh thu</th>
+                <th>Doanh thu (đã thu)</th>
                 <th>Tỷ trọng</th>
               </tr>
             </thead>
@@ -245,7 +248,7 @@ export function ReportsModule() {
               columns={[
                 { key: 'name', label: 'Sản phẩm' },
                 { key: 'bags', label: 'Túi', type: 'number' },
-                { key: 'revenue', label: 'Doanh thu', type: 'number' },
+                { key: 'revenue', label: 'Doanh thu (đã thu)', type: 'number' },
               ]}
               rows={data.byProduct.map((row) => ({ name: row.name, bags: row.bags, revenue: row.revenue }))}
             />
@@ -256,7 +259,7 @@ export function ReportsModule() {
                 <tr>
                   <th>Sản phẩm</th>
                   <th>Túi</th>
-                  <th>Doanh thu</th>
+                  <th>Doanh thu (đã thu)</th>
                 </tr>
               </thead>
               <tbody>

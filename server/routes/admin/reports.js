@@ -1,6 +1,7 @@
 // Admin — dashboard tổng quan, báo cáo và đối soát.
 
 import { json, bad, cleanText, clampInt } from '../../lib/http.js';
+import { paidOrder, awaitingOrder } from '../../lib/revenue.js';
 import { paging, nowSeconds, rangeOf, shortCode } from '../../lib/admin.js';
 
 const DAY = 86400;
@@ -21,17 +22,18 @@ const DASH_DAYS = [7, 30, 90];
 
 /**
  * Số liệu kinh doanh GĐ8 theo kỳ (days ngày gần nhất): doanh thu bán lẻ / bán sỉ, đơn mới, khách mới,
- * đại lý đang hoạt động, hồ sơ chờ duyệt. Doanh thu = đơn không huỷ; bán sỉ = order_type b2b + quote.
+ * đại lý đang hoạt động, hồ sơ chờ duyệt. Doanh thu = đơn đã thu tiền (lib/revenue.js); bán sỉ = order_type b2b + quote.
  */
 async function businessStats(env, days) {
   const since = nowSeconds() - days * DAY;
   const row = await env.DB.prepare(
     `SELECT
-       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ?) AS revenue,
-       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type = 'retail') AS revenue_retail,
-       (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type <> 'retail') AS revenue_wholesale,
-       (SELECT COUNT(*) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type = 'retail') AS orders_retail,
-       (SELECT COUNT(*) FROM orders WHERE status <> 'cancelled' AND created_at >= ? AND order_type <> 'retail') AS orders_wholesale,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${paidOrder()} AND created_at >= ?) AS revenue,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${awaitingOrder()} AND created_at >= ?) AS awaiting,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${paidOrder()} AND created_at >= ? AND order_type = 'retail') AS revenue_retail,
+       (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${paidOrder()} AND created_at >= ? AND order_type <> 'retail') AS revenue_wholesale,
+       (SELECT COUNT(*) FROM orders WHERE ${paidOrder()} AND created_at >= ? AND order_type = 'retail') AS orders_retail,
+       (SELECT COUNT(*) FROM orders WHERE ${paidOrder()} AND created_at >= ? AND order_type <> 'retail') AS orders_wholesale,
        (SELECT COUNT(*) FROM orders WHERE created_at >= ?) AS new_orders,
        (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending,
        (SELECT COUNT(*) FROM app_users u WHERE u.created_at >= ? AND ${NOT_STAFF}) AS new_customers,
@@ -45,11 +47,12 @@ async function businessStats(env, days) {
        (SELECT COUNT(*) FROM quotations WHERE status IN ('requested','processing')) AS open_quotes,
        (SELECT COUNT(*) FROM flash_sales WHERE status = 'active'
           AND starts_at <= EXTRACT(EPOCH FROM now()) AND ends_at > EXTRACT(EPOCH FROM now())) AS live_flash_sales`,
-  ).bind(since, since, since, since, since, since, since).first();
+  ).bind(since, since, since, since, since, since, since, since).first();
   const n = (key) => Number((row && row[key]) || 0);
   return {
     days,
     revenue: n('revenue'),
+    awaiting: n('awaiting'),
     revenueRetail: n('revenue_retail'),
     revenueWholesale: n('revenue_wholesale'),
     ordersRetail: n('orders_retail'),
@@ -75,7 +78,9 @@ async function overview(request, env) {
     env.DB.prepare(
       `SELECT
          (SELECT COUNT(*) FROM orders) AS orders,
-         (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled') AS revenue,
+         (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${paidOrder()}) AS revenue,
+         (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${awaitingOrder()}) AS awaiting,
+         (SELECT COUNT(*) FROM orders WHERE ${paidOrder()}) AS paid_orders,
          (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending,
          (SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id
            WHERE o.status <> 'cancelled') AS bags,
@@ -86,7 +91,7 @@ async function overview(request, env) {
          (SELECT COUNT(*) FROM insurance_policies WHERE status = 'activated') AS activated,
          (SELECT COUNT(*) FROM insurance_policies WHERE status = 'cancelled') AS cancelled,
          (SELECT COALESCE(SUM(premium_fee),0) FROM insurance_policies WHERE status <> 'cancelled') AS premium,
-         (SELECT COALESCE(SUM(o.total),0) FROM orders o WHERE o.status <> 'cancelled'
+         (SELECT COALESCE(SUM(o.total),0) FROM orders o WHERE ${paidOrder('o')}
            AND EXISTS (SELECT 1 FROM insurance_policies p WHERE p.order_code = o.code)) AS program_revenue,
          (SELECT COUNT(*) FROM orders o LEFT JOIN shipments s ON s.order_code = o.code
            WHERE s.id IS NULL AND o.status IN ('confirmed','shipping')) AS pending_shipments`,
@@ -95,7 +100,7 @@ async function overview(request, env) {
     env.DB.prepare(
       `SELECT CAST(created_at / ${DAY} AS INTEGER) AS d,
               COALESCE(SUM(total),0) AS revenue, COUNT(*) AS orders
-       FROM orders WHERE status <> 'cancelled' AND created_at >= ?
+       FROM orders WHERE ${paidOrder()} AND created_at >= ?
        GROUP BY d ORDER BY d ASC`,
     ).bind(nowSeconds() - 13 * DAY).all(),
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all(),
@@ -115,6 +120,7 @@ async function overview(request, env) {
 
   const revenue = Number((totals && totals.revenue) || 0);
   const orders = Number((totals && totals.orders) || 0);
+  const paidOrders = Number((totals && totals.paid_orders) || 0);
 
   // Chuỗi 14 ngày: ngày không phát sinh vẫn phải có điểm 0 để biểu đồ không bị gãy.
   const byDay = new Map((seriesRes.results || []).map((row) => [Number(row.d), row]));
@@ -139,13 +145,15 @@ async function overview(request, env) {
   return json({
     business,
     revenue,
+    awaiting: Number((totals && totals.awaiting) || 0),
+    paidOrders,
     orders,
     pending: Number((totals && totals.pending) || 0),
     bags: Number((totals && totals.bags) || 0),
     customers: Number((totals && totals.customers) || 0),
     products: Number((totals && totals.products) || 0),
     affiliates: Number((totals && totals.affiliates) || 0),
-    aov: orders > 0 ? Math.round(revenue / orders) : 0,
+    aov: paidOrders > 0 ? Math.round(revenue / paidOrders) : 0,
     pendingShipments: Number((totals && totals.pending_shipments) || 0),
     policies: {
       issued: policies,
@@ -187,7 +195,9 @@ async function report(request, env, url) {
   const [summaryRow, dailyRes, categoryRes, productRes, programRes, agentRes, statusRes] = await Promise.all([
     env.DB.prepare(
       `SELECT
-         (SELECT COALESCE(SUM(total),0) FROM orders WHERE status <> 'cancelled' AND created_at BETWEEN ? AND ?) AS revenue,
+         (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${paidOrder()} AND created_at BETWEEN ? AND ?) AS revenue,
+         (SELECT COALESCE(SUM(total),0) FROM orders WHERE ${awaitingOrder()} AND created_at BETWEEN ? AND ?) AS awaiting,
+         (SELECT COUNT(*) FROM orders WHERE ${paidOrder()} AND created_at BETWEEN ? AND ?) AS paid_orders,
          (SELECT COUNT(*) FROM orders WHERE created_at BETWEEN ? AND ?) AS orders,
          (SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id
            WHERE o.status <> 'cancelled' AND o.created_at BETWEEN ? AND ?) AS bags,
@@ -197,16 +207,16 @@ async function report(request, env, url) {
            WHERE status <> 'cancelled' AND issued_at BETWEEN ? AND ?) AS premium,
          (SELECT COALESCE(SUM(CASE WHEN i.premium_status = 'paid' THEN i.premium_fee ELSE 0 END),0)
            FROM insurance_policies i WHERE i.issued_at BETWEEN ? AND ?) AS premium_paid`,
-    ).bind(from, to, from, to, from, to, from, to, from, to, from, to, from, to).first(),
+    ).bind(from, to, from, to, from, to, from, to, from, to, from, to, from, to, from, to, from, to).first(),
     env.DB.prepare(
       `SELECT CAST(created_at / ${DAY} AS INTEGER) AS d,
               COALESCE(SUM(total),0) AS revenue, COUNT(*) AS orders
-       FROM orders WHERE status <> 'cancelled' AND created_at BETWEEN ? AND ?
+       FROM orders WHERE ${paidOrder()} AND created_at BETWEEN ? AND ?
        GROUP BY d ORDER BY d ASC`,
     ).bind(from, to).all(),
     env.DB.prepare(
       `SELECT p.category_slug AS k, COALESCE(c.name, 'Khác') AS name,
-              COALESCE(SUM(i.qty),0) AS bags, COALESCE(SUM(i.qty * i.price),0) AS revenue
+              COALESCE(SUM(i.qty),0) AS bags, COALESCE(SUM(CASE WHEN ${paidOrder('o')} THEN i.qty * i.price ELSE 0 END),0) AS revenue
        FROM order_items i
        JOIN orders o ON o.id = i.order_id
        LEFT JOIN products p ON p.id = i.product_id
@@ -216,7 +226,7 @@ async function report(request, env, url) {
     ).bind(from, to).all(),
     env.DB.prepare(
       `SELECT i.product_id AS id, i.name AS name, COALESCE(SUM(i.qty),0) AS bags,
-              COALESCE(SUM(i.qty * i.price),0) AS revenue
+              COALESCE(SUM(CASE WHEN ${paidOrder('o')} THEN i.qty * i.price ELSE 0 END),0) AS revenue
        FROM order_items i JOIN orders o ON o.id = i.order_id
        WHERE o.status <> 'cancelled' AND o.created_at BETWEEN ? AND ?
        GROUP BY i.product_id, i.name ORDER BY bags DESC LIMIT 12`,
@@ -244,6 +254,7 @@ async function report(request, env, url) {
 
   const revenue = Number((summaryRow && summaryRow.revenue) || 0);
   const orders = Number((summaryRow && summaryRow.orders) || 0);
+  const paidOrders = Number((summaryRow && summaryRow.paid_orders) || 0);
   const policies = Number((summaryRow && summaryRow.policies) || 0);
   const activated = Number((summaryRow && summaryRow.activated) || 0);
 
@@ -269,9 +280,11 @@ async function report(request, env, url) {
     range: { from, to },
     summary: {
       revenue,
+      awaiting: Number((summaryRow && summaryRow.awaiting) || 0),
       orders,
+      paidOrders,
       bags: Number((summaryRow && summaryRow.bags) || 0),
-      aov: orders > 0 ? Math.round(revenue / orders) : 0,
+      aov: paidOrders > 0 ? Math.round(revenue / paidOrders) : 0,
       policies,
       activated,
       activationRate: policies > 0 ? Math.round((activated / policies) * 100) : 0,

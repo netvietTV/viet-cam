@@ -294,10 +294,10 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
       </ModuleHead>
 
       <div className="adm-kpi">
-        <Kpi label="Doanh thu (bộ lọc)" value={compactMoney(data.summary.revenue)} tone="accent" icon="trending-up" />
+        <Kpi label="Doanh thu (bộ lọc)" value={compactMoney(data.summary.revenue)} sub="đơn đã thu tiền" tone="accent" icon="trending-up" />
         <Kpi label="Chờ xác nhận" value={data.summary.pending} tone="dark" icon="clock" />
         <Kpi label="Đang giao" value={data.summary.shipping} tone="blue" icon="truck" />
-        <Kpi label="Chưa thu tiền" value={compactMoney(data.summary.unpaid || 0)} tone="dark" icon="wallet" />
+        <Kpi label="Chờ thu" value={compactMoney(data.summary.unpaid || 0)} tone="dark" icon="wallet" />
       </div>
 
       <div className="adm-tabs">

@@ -350,7 +350,7 @@ export function FlashSalesModule() {
         <Kpi label="Đang chạy" value={running.length} tone="accent" icon="zap" sub={running.length ? 'kết thúc sau ' + countdown(Math.min(...running.map((s) => s.endsAt)) - Date.now()) : 'không có'} />
         <Kpi label="Sắp diễn ra" value={scheduled.length} tone="blue" icon="calendar-clock" sub={scheduled.length ? 'bắt đầu sau ' + countdown(Math.min(...scheduled.map((s) => s.startsAt)) - Date.now()) : 'không có'} />
         <Kpi label="Suất đã bán" value={totalSold.toLocaleString('vi-VN')} tone="green" icon="shopping-bag" />
-        <Kpi label="Doanh thu giá flash" value={money(totalRevenue)} tone="dark" icon="wallet" sub="gồm cả đơn chưa giao" />
+        <Kpi label="Doanh thu giá flash" value={money(totalRevenue)} tone="dark" icon="wallet" sub="đơn đã thu tiền" />
       </div>
 
       <section className="adm-panel">
@@ -416,7 +416,7 @@ export function FlashSalesModule() {
                       ) : null}
                     </header>
                     <div className="fs-card-progress">
-                      <span className="tiny">{'Đã bán ' + sale.sold + '/' + sale.quota + ' suất · ' + money(sale.revenue)}</span>
+                      <span className="tiny">{'Đã bán ' + sale.sold + '/' + sale.quota + ' suất · đã thu ' + money(sale.revenue)}</span>
                       <Progress value={percent} tone={percent >= 100 ? 'amber' : 'green'} />
                     </div>
                     <div className="tbl-wrap">
