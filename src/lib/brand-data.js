@@ -28,12 +28,14 @@ export const BRAND_DATA = {
   /** Mã số thuế doanh nghiệp (in trên footer, trang liên hệ, hoá đơn). */
   taxId: '0311243171',
   // Ba mục dưới chép đúng theo Giấy chứng nhận đăng ký doanh nghiệp. Để trống = footer tự ẩn mục đó.
-  /** Họ tên người đại diện pháp luật. */
-  legalRepresentative: '',
-  /** Ngày cấp MST, dạng dd/mm/yyyy. */
-  taxIdIssuedDate: '',
+  /** Người đại diện pháp luật hiện ở footer: họ tên + chức danh (công ty chọn người hiển thị). */
+  legalRepresentatives: [
+    { name: 'Bùi Ngọc Trúc Giang', title: 'Giám đốc' },
+  ],
+  /** Ngày cấp MST (đăng ký lần đầu và lần thay đổi gần nhất). */
+  taxIdIssuedDate: '14/10/2011 (thay đổi lần thứ 22: 06/04/2026)',
   /** Cơ quan cấp MST. */
-  taxIdIssuedBy: '',
+  taxIdIssuedBy: 'Phòng Đăng ký kinh doanh, Sở Tài chính Thành phố Hồ Chí Minh',
   /** Nhãn địa chỉ trụ sở pháp lý của công ty. */
   companyLabel: 'Trụ sở công ty',
   /** Địa chỉ trụ sở công ty, một dòng (footer, trang liên hệ, hoá đơn). */
