@@ -70,8 +70,8 @@ export const PRIVACY_DETAILS = [
 ];
 
 export const POLICY_PAGES = {
-  // Mục 1.2: khách CHƯA gửi chủ tài khoản / ngân hàng / số tài khoản, nên bỏ khối "Thông tin chuyển khoản ngân hàng".
-  // Có thông tin thì thêm lại ngay sau câu "…được Việt Cam xác nhận."
+  // Mục 1.2: tài khoản nhận tiền ghi ở đây chỉ để công bố. Tài khoản dùng cho đơn hàng / VietQR cấu hình ở
+  // Admin → Cài đặt → Thanh toán; đổi tài khoản thì sửa CẢ HAI nơi.
   'thanh-toan': {
     title: 'Chính sách thanh toán',
     nav: 'Thanh toán',
@@ -89,6 +89,13 @@ export const POLICY_PAGES = {
         'Khách hàng thanh toán tổng số tiền được xác nhận cho nhân viên giao hàng. Nếu phát hiện hàng hóa không đúng mô tả hoặc có hư hỏng rõ ràng, khách hàng có thể từ chối nhận và liên hệ chúng tôi để được xử lý.',
         { h3: '1.2. Thanh toán bằng chuyển khoản ngân hàng' },
         'Đối với đơn hàng được hỗ trợ chuyển khoản, khách hàng thanh toán theo thông tin tài khoản chính thức được Việt Cam xác nhận.',
+        '**Thông tin chuyển khoản ngân hàng:**',
+        { ul: [
+          '**Chủ tài khoản:** CTY CP XNK DAU TU TM DV VIET CAM',
+          '**Ngân hàng:** BIDV – Ngân hàng TMCP Đầu tư và Phát triển Việt Nam, Chi nhánh Thống Nhất',
+          '**Số tài khoản:** 8650162503',
+          '**Nội dung chuyển khoản:** Mã đơn hàng do website cung cấp',
+        ] },
         'Khách hàng cần kiểm tra chính xác người thụ hưởng, số tài khoản, số tiền và nội dung chuyển khoản trước khi thực hiện giao dịch.',
         'Đối với đơn hàng có mã riêng, khách hàng sử dụng đúng mã được hệ thống cung cấp để thuận tiện đối soát. Sau khi khoản tiền được ghi nhận và xác nhận hợp lệ, chúng tôi tiếp tục xử lý đơn hàng theo thông tin đã thống nhất.',
       ] },
