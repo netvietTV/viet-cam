@@ -35,7 +35,7 @@ Các lệnh khác:
 
 | Lệnh | Việc |
 |---|---|
-| `npm run test:smoke` | Kiểm thử toàn bộ API (tạo dữ liệu `smoke-*` rồi tự xoá). **Không** chạy trên DB production |
+| `npm run test:smoke` | Kiểm thử toàn bộ API (tạo dữ liệu `smoke-*` rồi tự xoá). Cần `OTP_DEV_MODE=1` và `SEPAY_WEBHOOK_API_KEY` trong file env, đặt trước khi chạy server. **Không** chạy trên DB production |
 | `npm run db:pull` | Kéo dữ liệu từ site Nexrall cũ (`PROD_URL`) vào `DATABASE_URL` |
 | `npm run build` | Build giao diện ra `dist/` (`NODE_ENV=production` để nén) |
 

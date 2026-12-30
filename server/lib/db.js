@@ -1,3 +1,4 @@
+import { ensurePlatformTables } from '../platform/services.js';
 import { STAFF_ROLES, CUSTOMER_ROLES, ROLE_LABELS, MODULE_KEYS, permissionsFor } from './roles.js';
 
 let _migratePromise = null;
@@ -1458,6 +1459,9 @@ async function runMigrations(env) {
     ...MIGRATIONS.map((sql, index) => ({ id: index + 1, sql })),
     ...EXTRA_MIGRATIONS,
   ];
+
+  // Một số migration xoá cache trong _kv; trên database trống bảng này chưa có → tạo bảng hạ tầng trước.
+  if (env._sql && pending.some((m) => !done.has(m.id))) await ensurePlatformTables(env._sql);
 
   for (const migration of pending) {
     if (done.has(migration.id)) continue;
