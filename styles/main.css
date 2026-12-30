@@ -446,6 +446,8 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
 .footer-brand { display: grid; gap: 14px; align-content: start; }
 .footer-brand .vc-mark-tile { box-shadow: none; }
 .footer-about { line-height: 1.65; font-size: 13px; max-width: 34ch; }
+.footer-company { color: #fff; font-size: 13px; font-weight: 700; line-height: 1.55; }
+.footer-tax-line { display: block; }
 .footer-contact { display: grid; gap: 10px; font-size: 12.5px; line-height: 1.55; }
 .footer-contact li { display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: start; }
 .footer-contact li > svg { margin-top: 3px; color: var(--gold-300); }
@@ -510,6 +512,7 @@ a.fp-item:hover .fp-text b { color: var(--gold-300); }
   .grid-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .footer-main { grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
   .footer-brand { grid-column: 1 / -1; grid-template-columns: auto 1fr; column-gap: 28px; }
+  .footer-brand .footer-company { grid-column: 1 / -1; }
   .footer-brand .footer-contact { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
   .footer-promises-grid { grid-template-columns: 1fr 1fr; }
   .fp-item:nth-child(3) { border-left: 0; }

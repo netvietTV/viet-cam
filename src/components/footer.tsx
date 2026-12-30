@@ -116,7 +116,17 @@ export function Footer() {
             <p className="footer-about">
               Gạo do Việt Cam trực tiếp chọn lô, đóng túi và bán — một người bán, một chính sách, một đầu mối hỗ trợ.
             </p>
+            <p className="footer-company">{BRAND.companyName}</p>
             <ul className="footer-contact">
+              {BRAND.legalRepresentative ? (
+                <li>
+                  <Icon name="user" size={15} />
+                  <span>
+                    <b>Người đại diện pháp luật</b>
+                    {BRAND.legalRepresentative}
+                  </span>
+                </li>
+              ) : null}
               <li>
                 <Icon name="map-pin" size={15} />
                 <span>
@@ -136,6 +146,8 @@ export function Footer() {
                 <span>
                   <b>Mã số thuế</b>
                   {BRAND.taxId}
+                  {BRAND.taxIdIssuedDate ? <span className="footer-tax-line">Ngày cấp: {BRAND.taxIdIssuedDate}</span> : null}
+                  {BRAND.taxIdIssuedBy ? <span className="footer-tax-line">Nơi cấp: {BRAND.taxIdIssuedBy}</span> : null}
                 </span>
               </li>
               <li>

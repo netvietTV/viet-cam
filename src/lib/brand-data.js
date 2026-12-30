@@ -23,8 +23,17 @@ export const BRAND_DATA = {
     'Phường Tân Sơn Hòa, Thành phố Hồ Chí Minh',
   ],
   workHours: '8h30–17h30, thứ 2 đến thứ 6',
+  /** Tên pháp lý đầy đủ của công ty (footer). */
+  companyName: 'CÔNG TY CỔ PHẦN XUẤT NHẬP KHẨU ĐẦU TƯ THƯƠNG MẠI DỊCH VỤ VIỆT CAM',
   /** Mã số thuế doanh nghiệp (in trên footer, trang liên hệ, hoá đơn). */
   taxId: '0311243171',
+  // Ba mục dưới chép đúng theo Giấy chứng nhận đăng ký doanh nghiệp. Để trống = footer tự ẩn mục đó.
+  /** Họ tên người đại diện pháp luật. */
+  legalRepresentative: '',
+  /** Ngày cấp MST, dạng dd/mm/yyyy. */
+  taxIdIssuedDate: '',
+  /** Cơ quan cấp MST. */
+  taxIdIssuedBy: '',
   /** Nhãn địa chỉ trụ sở pháp lý của công ty. */
   companyLabel: 'Trụ sở công ty',
   /** Địa chỉ trụ sở công ty, một dòng (footer, trang liên hệ, hoá đơn). */
