@@ -365,7 +365,7 @@ export default function ProductPage({ params }: PageProps) {
             <div>
               <Icon name="truck" size={19} />
               <b>{!shipMain ? 'Giao toàn quốc' : freeShip ? 'Miễn phí giao' : 'Giao toàn quốc'}</b>
-              <span>{shipMain && shipMain.freeFrom ? 'Miễn phí từ ' + money(shipMain.freeFrom) : '1–3 ngày'}</span>
+              <span>{shipMain && shipMain.freeFrom ? 'Miễn phí từ ' + money(shipMain.freeFrom) : '2–4 ngày'}</span>
             </div>
             <div>
               <Icon name="package-check" size={19} />

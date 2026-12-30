@@ -158,7 +158,7 @@ export default function DealersPage(_props: PageProps) {
           <span className="ip-kicker">Hệ thống phân phối</span>
           <h1>Đại lý Việt Cam gần bạn</h1>
           <p className="ip-lead">
-            Mua gạo Việt Cam chính hãng tại đại lý trong khu vực — gọi trước để giữ hàng, hoặc đặt trực tuyến và nhận tại nhà trong 1–3 ngày.
+            Mua gạo Việt Cam chính hãng tại đại lý trong khu vực — gọi trước để giữ hàng, hoặc đặt trực tuyến và nhận tại nhà trong 2–4 ngày.
           </p>
         </div>
       </header>
