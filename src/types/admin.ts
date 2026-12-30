@@ -27,7 +27,10 @@ export interface AdminSeriesPoint {
 
 export interface AdminBusinessStats {
   days: number;
+  /** Chỉ đơn đã thu tiền. */
   revenue: number;
+  /** Đơn chưa huỷ, chưa thu tiền. */
+  awaiting: number;
   revenueRetail: number;
   revenueWholesale: number;
   ordersRetail: number;
@@ -47,6 +50,8 @@ export interface AdminBusinessStats {
 export interface AdminOverview {
   business: AdminBusinessStats;
   revenue: number;
+  awaiting: number;
+  paidOrders: number;
   orders: number;
   pending: number;
   bags: number;
@@ -706,7 +711,9 @@ export interface ReportResponse {
   range: { from: number; to: number };
   summary: {
     revenue: number;
+    awaiting: number;
     orders: number;
+    paidOrders: number;
     bags: number;
     aov: number;
     policies: number;

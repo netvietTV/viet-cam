@@ -51,12 +51,15 @@ function BusinessPanel({ b, days, setDays, loading }: { b: AdminBusinessStats; d
       </div>
       <div className="adm-panel-body">
         <div className="adm-kpi">
-          <Kpi label="Tổng doanh thu" value={compactMoney(b.revenue)} sub={money(b.revenue) + ' · trừ đơn huỷ'} tone="accent" icon="trending-up" />
+          <Kpi label="Tổng doanh thu" value={compactMoney(b.revenue)} sub={money(b.revenue) + ' · đơn đã thu tiền'} tone="accent" icon="trending-up" />
+          <KpiLink to="don-hang">
+            <Kpi label="Chờ thu" value={compactMoney(b.awaiting)} sub="đơn chưa thu tiền, chưa tính vào doanh thu" icon="wallet" />
+          </KpiLink>
           <KpiLink to="don-hang">
             <Kpi
               label="Doanh thu bán lẻ"
               value={compactMoney(b.revenueRetail)}
-              sub={b.ordersRetail + ' đơn · ' + share(b.revenueRetail, b.revenue) + ' doanh thu'}
+              sub={b.ordersRetail + ' đơn đã thu · ' + share(b.revenueRetail, b.revenue) + ' doanh thu'}
               icon="shopping-bag"
             />
           </KpiLink>
@@ -64,7 +67,7 @@ function BusinessPanel({ b, days, setDays, loading }: { b: AdminBusinessStats; d
             <Kpi
               label="Doanh thu bán sỉ"
               value={compactMoney(b.revenueWholesale)}
-              sub={b.ordersWholesale + ' đơn (giá sỉ, báo giá) · ' + share(b.revenueWholesale, b.revenue)}
+              sub={b.ordersWholesale + ' đơn đã thu (giá sỉ, báo giá) · ' + share(b.revenueWholesale, b.revenue)}
               icon="boxes"
             />
           </KpiLink>
@@ -153,15 +156,17 @@ export function DashboardModule() {
   const b = overview.business;
   const exportRows = [
     { k: 'Kỳ báo cáo', v: b.days + ' ngày gần nhất' },
-    { k: 'Tổng doanh thu trong kỳ', v: money(b.revenue) },
-    { k: 'Doanh thu bán lẻ', v: money(b.revenueRetail) + ' (' + b.ordersRetail + ' đơn)' },
-    { k: 'Doanh thu bán sỉ', v: money(b.revenueWholesale) + ' (' + b.ordersWholesale + ' đơn)' },
+    { k: 'Tổng doanh thu trong kỳ (đã thu tiền)', v: money(b.revenue) },
+    { k: 'Chờ thu trong kỳ', v: money(b.awaiting) },
+    { k: 'Doanh thu bán lẻ', v: money(b.revenueRetail) + ' (' + b.ordersRetail + ' đơn đã thu)' },
+    { k: 'Doanh thu bán sỉ', v: money(b.revenueWholesale) + ' (' + b.ordersWholesale + ' đơn đã thu)' },
     { k: 'Đơn hàng mới', v: String(b.newOrders) },
     { k: 'Khách hàng mới', v: String(b.newCustomers) },
     { k: 'Đại lý đang hoạt động', v: String(b.activeAgents) },
     { k: 'Hồ sơ công nợ chờ duyệt', v: String(b.pendingCreditApps) },
     { k: 'Báo giá cần xử lý', v: String(b.openQuotes) },
-    { k: 'Doanh thu toàn thời gian (trừ đơn huỷ)', v: money(overview.revenue) },
+    { k: 'Doanh thu toàn thời gian (đã thu tiền)', v: money(overview.revenue) },
+    { k: 'Chờ thu toàn thời gian', v: money(overview.awaiting) },
     { k: 'Số túi gạo đã bán', v: String(overview.bags) },
     { k: 'Đơn hàng', v: String(overview.orders) },
     { k: 'Giá trị đơn trung bình', v: money(overview.aov) },
@@ -200,7 +205,7 @@ export function DashboardModule() {
 
       <h3 className="dash-sub">Toàn thời gian & chương trình bảo hiểm</h3>
       <div className="adm-kpi">
-        <Kpi label="Doanh thu" value={compactMoney(overview.revenue)} sub={'TB ' + money(overview.aov) + '/đơn'} tone="accent" icon="trending-up" />
+        <Kpi label="Doanh thu" value={compactMoney(overview.revenue)} sub={'TB ' + money(overview.aov) + '/đơn · chờ thu ' + compactMoney(overview.awaiting)} tone="accent" icon="trending-up" />
         <Kpi label="Số túi đã bán" value={overview.bags} sub={overview.orders + ' đơn hàng'} tone="green" icon="package" />
         <Kpi
           label="Suất bảo hiểm đã cấp"
@@ -248,7 +253,7 @@ export function DashboardModule() {
               points={overview.series.map((point) => ({
                 label: point.label,
                 value: point.revenue,
-                hint: point.orders + ' đơn',
+                hint: point.orders + ' đơn đã thu',
               }))}
               format={(value) => compact(value)}
             />

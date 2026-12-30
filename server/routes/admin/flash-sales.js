@@ -5,6 +5,7 @@
 // nên chương trình tự bắt đầu / kết thúc đúng giờ. Admin có thể tạm dừng, chạy lại hoặc kết thúc sớm.
 
 import { json, bad, cleanText, clampInt, cacheDel } from '../../lib/http.js';
+import { paidOrder } from '../../lib/revenue.js';
 import { saleStatus } from '../../lib/flash.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -27,7 +28,9 @@ async function itemsOf(env, saleIds) {
   const ph = saleIds.map(() => '?').join(',');
   const { results } = await env.DB.prepare(
     `SELECT i.*, p.name AS product_name, p.thumb AS product_thumb, p.price AS product_price, p.stock AS product_stock,
-            p.active AS product_active
+            p.active AS product_active,
+            (SELECT COALESCE(SUM(oi.qty * oi.price),0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+              WHERE oi.flash_item_id = i.id AND ${paidOrder('o')}) AS paid_revenue
      FROM flash_sale_items i LEFT JOIN products p ON p.id = i.product_id
      WHERE i.sale_id IN (${ph}) ORDER BY i.sort ASC, p.name ASC`,
   ).bind(...saleIds).all();
@@ -44,6 +47,7 @@ async function itemsOf(env, saleIds) {
       flashPrice: Number(r.flash_price),
       quota: Number(r.quota),
       sold: Number(r.sold),
+      revenue: Number(r.paid_revenue) || 0,
       perOrderLimit: Number(r.per_order_limit) || 0,
     });
   }
@@ -66,7 +70,7 @@ function mapSale(row, items, now) {
     status,
     quota,
     sold,
-    revenue: list.reduce((s, i) => s + i.sold * i.flashPrice, 0),
+    revenue: list.reduce((s, i) => s + i.revenue, 0),
     items: list,
     createdAt: Number(row.created_at) * 1000,
     updatedAt: Number(row.updated_at) * 1000,

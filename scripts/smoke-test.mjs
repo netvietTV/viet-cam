@@ -351,6 +351,35 @@ try {
   await call('xoá banner', 'DELETE', '/admin/banners/' + bannerId);
 
   // ---------- thanh toán ----------
+  // Doanh thu chỉ tính đơn đã thu tiền: chưa thu → chờ thu, đã thu → doanh thu, hoàn tiền → không tính ở đâu.
+  const money_snap = async (label) => {
+    const o = await call('doanh thu tổng quan: ' + label, 'GET', '/admin/overview');
+    const r = await call('doanh thu báo cáo: ' + label, 'GET', '/admin/reports');
+    const l = await call('doanh thu đơn hàng: ' + label, 'GET', '/admin/orders?q=' + orderCode);
+    const sum = (rows) => rows.reduce((n, x) => n + x.revenue, 0);
+    return {
+      paid: [o.business.revenue, o.revenue, sum(o.series), r.summary.revenue, sum(r.daily)],
+      wait: [o.business.awaiting, o.awaiting, r.summary.awaiting],
+      lines: [sum(r.byCategory), sum(r.byProduct)],
+      list: [l.summary.revenue, l.summary.unpaid],
+      total: l.orders[0].total,
+    };
+  };
+  const setPay = (status) => call('doanh thu: đặt ' + status, 'PATCH', '/admin/orders/' + orderCode + '/payment', { status });
+  const rev0 = await money_snap('chưa thu');
+  await setPay('paid');
+  const rev1 = await money_snap('đã thu');
+  await setPay('refunded');
+  const rev2 = await money_snap('hoàn tiền');
+  await setPay('unpaid');
+  const revT = rev0.total;
+  const delta = (x, y) => x.map((v, i) => v - y[i]);
+  const all = (xs, v) => xs.every((x) => x === v);
+  check('doanh thu: đơn chưa thu không tính, nằm ở "chờ thu"', rev0.list[0] === 0 && rev0.list[1] === revT, JSON.stringify(rev0));
+  check('doanh thu: xác nhận đã thu → cộng vào doanh thu, trừ khỏi chờ thu', revT > 0 && all(delta(rev1.paid, rev0.paid), revT) && all(delta(rev1.wait, rev0.wait), -revT) && rev1.list[0] === revT && rev1.list[1] === 0, JSON.stringify([rev0, rev1]));
+  check('doanh thu: danh mục / sản phẩm tăng khi đã thu', delta(rev1.lines, rev0.lines).every((d) => d > 0), JSON.stringify([rev0.lines, rev1.lines]));
+  check('doanh thu: hoàn tiền → trừ khỏi doanh thu, không vào chờ thu', all(delta(rev2.paid, rev0.paid), 0) && all(delta(rev2.wait, rev0.wait), -revT) && all(delta(rev2.lines, rev0.lines), 0) && rev2.list[0] === 0 && rev2.list[1] === 0, JSON.stringify([rev0, rev2]));
+
   await call('kế toán xác nhận đã thu', 'PATCH', '/admin/orders/' + orderCode + '/payment', { status: 'paid', ref: 'SMOKE-CK' });
   const paidList = await call('lọc đơn đã thu', 'GET', '/admin/orders?payment=paid&q=' + orderCode);
   check('đơn hiện trong bộ lọc "Đã thu"', (paidList.orders || []).some((o) => o.code === orderCode && o.paymentRef === 'SMOKE-CK'));

@@ -5,6 +5,7 @@ import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { STATUSES, ORDER_TYPES } from '../orders.js';
 import { activeProgram, activateOrderPolicies, issueForProgram } from '../../lib/insurance.js';
 import { DAY_SECONDS } from '../../lib/credit.js';
+import { paidOrder, awaitingOrder } from '../../lib/revenue.js';
 import { can } from '../../lib/roles.js';
 import { cleanLookupUrl, invoiceOf, invoicesFor } from '../../lib/invoice.js';
 
@@ -95,10 +96,10 @@ async function listOrders(request, env, url, guard) {
       .bind(...binds, pageSize, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where}`).bind(...binds).first(),
     env.DB.prepare(
-      `SELECT COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total ELSE 0 END),0) AS revenue,
+      `SELECT COALESCE(SUM(CASE WHEN ${paidOrder()} THEN total ELSE 0 END),0) AS revenue,
               COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END),0) AS pending,
               COALESCE(SUM(CASE WHEN status = 'shipping' THEN 1 ELSE 0 END),0) AS shipping,
-              COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'unpaid' THEN total ELSE 0 END),0) AS unpaid
+              COALESCE(SUM(CASE WHEN ${awaitingOrder()} THEN total ELSE 0 END),0) AS unpaid
        FROM orders WHERE ${where}`,
     ).bind(...binds).first(),
   ]);
