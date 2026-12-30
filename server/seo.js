@@ -21,6 +21,7 @@ import { getPublicPost, listPublicPosts, loadPostCategories, PUBLIC_POST } from 
 import { BRAND_SEO } from './lib/brand-seo.js';
 import { loadShipping, shippingRates } from './lib/shipping.js';
 import { BRAND_DATA } from '../src/lib/brand-data.js';
+import { policyInline } from '../src/constants/policy-content.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
 // Các tên miền CHÍNH chạy song song (cùng nội dung): mỗi tên miền tự làm canonical / sitemap / robots cho mình.
@@ -221,7 +222,7 @@ async function sitemap(env, origin) {
   for (const p of products.results || []) add('/san-pham/' + encodeURIComponent(p.id), { priority: '0.9', changefreq: 'weekly', image: p.thumb, imageTitle: p.name });
   for (const p of postRows) add('/tin-tuc/' + p.slug, { priority: '0.7', changefreq: 'monthly', lastmod: p.updated_at, image: p.cover, imageTitle: p.title });
   for (const c of postCats.results || []) add('/tin-tuc/chuyen-muc/' + c.category, { priority: '0.5', changefreq: 'weekly' });
-  // 8 trang thông tin (nội dung trong src/constants/info-content.js). Trước đây sitemap lấy slug từ bảng
+  // Các trang thông tin (nội dung trong src/constants/info-content.js). Trước đây sitemap lấy slug từ bảng
   // content_entries — các slug đó không có trang riêng nên Google thấy trùng nội dung trang Giới thiệu.
   for (const slug of INFO_PAGE_ORDER) add(infoPath(slug), { priority: slug === 've-chung-toi' || slug === 'lien-he' ? '0.6' : '0.4', changefreq: 'monthly', image: INFO_PAGES[slug].image, imageTitle: INFO_PAGES[slug].title });
 
@@ -480,6 +481,22 @@ function organizationLd(origin) {
   };
 }
 
+/** Các mục chính sách dạng văn bản (src/constants/policy-content.js) → HTML. */
+function policyHtml(sections) {
+  const inline = (t) => policyInline(t).map((x) => {
+    const body = x.href ? '<a href="' + escapeHtml(x.href) + '">' + escapeHtml(x.text) + '</a>' : escapeHtml(x.text);
+    return x.bold ? '<strong>' + body + '</strong>' : body;
+  }).join('');
+  const cells = (tag, row) => '<tr>' + row.map((t) => '<' + tag + '>' + escapeHtml(t) + '</' + tag + '>').join('') + '</tr>';
+  const block = (b) => {
+    if (typeof b === 'string') return '<p>' + inline(b) + '</p>';
+    if (b.h3) return '<h3>' + escapeHtml(b.h3) + '</h3>';
+    if (b.ul) return '<ul>' + b.ul.map((t) => '<li>' + inline(t) + '</li>').join('') + '</ul>';
+    return '<table><thead>' + cells('th', b.table.head) + '</thead><tbody>' + b.table.rows.map((r) => cells('td', r)).join('') + '</tbody></table>';
+  };
+  return sections.map((s) => '<h2>' + escapeHtml(s.h) + '</h2>' + s.blocks.map(block).join('')).join('');
+}
+
 function infoBodyHtml(slug, page) {
   const p = (t) => '<p>' + escapeHtml(t) + '</p>';
   const h2 = (t) => '<h2>' + escapeHtml(t) + '</h2>';
@@ -532,8 +549,10 @@ function infoBodyHtml(slug, page) {
   } else if (slug === 'lien-he') {
     html += list(page.channels.map((c) => c.label + ': ' + c.value + ' — ' + c.note));
     html += page.places.map((x) => h2(x.label) + p(x.address + (x.extra ? '. ' + x.extra : ''))).join('');
+  } else if (slug === 'bao-mat') {
+    html += page.sections.map((x) => h2(x.h) + p(x.p)).join('') + policyHtml(page.details);
   } else {
-    html += (page.sections || []).map((x) => h2(x.h) + p(x.p)).join('');
+    html += policyHtml(page.sections);
   }
   return html;
 }

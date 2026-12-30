@@ -98,6 +98,26 @@
       "destination": "/api"
     },
     {
+      "source": "/chinh-sach-thanh-toan",
+      "destination": "/api"
+    },
+    {
+      "source": "/chinh-sach-ve-gia",
+      "destination": "/api"
+    },
+    {
+      "source": "/giai-quyet-khieu-nai",
+      "destination": "/api"
+    },
+    {
+      "source": "/dieu-kien-cung-cap-hang-hoa",
+      "destination": "/api"
+    },
+    {
+      "source": "/quyen-va-nghia-vu-cac-ben",
+      "destination": "/api"
+    },
+    {
       "source": "/dieu-khoan-su-dung",
       "destination": "/api"
     },

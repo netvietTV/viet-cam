@@ -15,6 +15,7 @@ import {
   mapDirectionsUrl,
   mapEmbedUrl,
 } from '../../constants/info-content.js';
+import { policyInline } from '../../constants/policy-content.js';
 import { BRAND, HOTLINE_HREF } from '../../lib/brand.ts';
 import { setSeo } from '../../lib/seo.ts';
 import { useShipping } from '../../lib/shipping.ts';
@@ -60,6 +61,11 @@ function Related({ slug }: { slug: string }) {
     'van-chuyen': 'truck',
     'doi-tra': 'home',
     'bao-mat': 'jar',
+    'thanh-toan': 'credit',
+    've-gia': 'invest',
+    'khieu-nai': 'bowl',
+    'dieu-kien-cung-cap': 'combo',
+    'quyen-nghia-vu': 'parcel',
     'dieu-khoan': 'sack',
     'lien-he': 'gift',
   };
@@ -458,19 +464,75 @@ function Returns({ page }: { page: AnyPage }) {
   );
 }
 
+function PolicyText({ text }: { text: string }) {
+  return (
+    <>
+      {policyInline(text).map((part: AnyPage, i: number) => {
+        const body = part.href ? <a href={part.href}>{part.text}</a> : part.text;
+        return part.bold ? <strong key={i}>{body}</strong> : <React.Fragment key={i}>{body}</React.Fragment>;
+      })}
+    </>
+  );
+}
+
+function PolicyBlock({ block }: { block: AnyPage }) {
+  if (typeof block === 'string') return <p><PolicyText text={block} /></p>;
+  if (block.h3) return <h3>{block.h3}</h3>;
+  if (block.ul) return <ul>{block.ul.map((t: string) => <li key={t}><PolicyText text={t} /></li>)}</ul>;
+  return (
+    <div className="ip-doc-table">
+      <table>
+        <thead><tr>{block.table.head.map((t: string) => <th key={t} scope="col">{t}</th>)}</tr></thead>
+        <tbody>
+          {block.table.rows.map((row: string[]) => (
+            <tr key={row[0]}>{row.map((t, i) => <td key={i} data-label={block.table.head[i]}>{t}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Văn bản chính sách dài (nội dung ở policy-content.js): mục lục bên trái, các mục bên phải. */
+function PolicyDoc({ sections }: { sections: AnyPage[] }) {
+  return (
+    <div className="ip-doc">
+      <nav className="ip-toc" aria-label="Mục lục">
+        <b>Mục lục</b>
+        {sections.map((s, i) => <a key={s.h} href={'#muc-' + (i + 1)}>{s.h}</a>)}
+      </nav>
+      <div className="ip-card ip-doc-body ip-policy">
+        {sections.map((s, i) => (
+          <section key={s.h} id={'muc-' + (i + 1)}>
+            <h2>{s.h}</h2>
+            {s.blocks.map((b: AnyPage, j: number) => <PolicyBlock key={j} block={b} />)}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Policy({ page }: { page: AnyPage }) {
+  return <PolicyDoc sections={page.sections} />;
+}
+
 function Privacy({ page }: { page: AnyPage }) {
   return (
-    <section className="ip-privacy">
-      {page.sections.map((s: AnyPage) => (
-        <article key={s.h} className="ip-card ip-privacy-card">
-          <span className="ip-privacy-ico"><Icon name={s.icon} size={20} /></span>
-          <div>
-            <h2>{s.h}</h2>
-            <p>{s.p}</p>
-          </div>
-        </article>
-      ))}
-    </section>
+    <>
+      <section className="ip-privacy">
+        {page.sections.map((s: AnyPage) => (
+          <article key={s.h} className="ip-card ip-privacy-card">
+            <span className="ip-privacy-ico"><Icon name={s.icon} size={20} /></span>
+            <div>
+              <h2>{s.h}</h2>
+              <p>{s.p}</p>
+            </div>
+          </article>
+        ))}
+      </section>
+      <PolicyDoc sections={page.details} />
+    </>
   );
 }
 
@@ -674,6 +736,11 @@ const LAYOUTS: Record<string, (props: { page: AnyPage }) => any> = {
   'van-chuyen': Shipping,
   'doi-tra': Returns,
   'bao-mat': Privacy,
+  'thanh-toan': Policy,
+  've-gia': Policy,
+  'khieu-nai': Policy,
+  'dieu-kien-cung-cap': Policy,
+  'quyen-nghia-vu': Policy,
   'dieu-khoan': Terms,
   'lien-he': Contact,
   'chung-nhan': Certificates,

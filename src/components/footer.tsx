@@ -10,7 +10,7 @@ import { money } from '../lib/money.ts';
 
 // Footer cửa hàng: 3 tầng
 //  1. Dải cam kết (giao hàng · kiểm tra trước khi trả · bảo hiểm · hotline)
-//  2. Thông tin doanh nghiệp + 3 cột liên kết + thanh toán
+//  2. Thông tin doanh nghiệp + 4 cột liên kết + thanh toán
 //  3. Dòng pháp lý (bản quyền, MST, điều khoản)
 // Mọi liên kết đều trỏ tới trang có thật trong routes — không thêm nút mạng xã hội khi chưa có địa chỉ chính thức.
 
@@ -40,10 +40,20 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
       ['/tro-giup', 'Trung tâm trợ giúp'],
       ['/don-hang', 'Tra cứu đơn hàng'],
       ['/yeu-cau-bao-gia', 'Mua sỉ – Yêu cầu báo giá'],
+      ['/lien-he', 'Liên hệ & địa chỉ'],
+    ],
+  },
+  {
+    title: 'Chính sách',
+    links: [
+      ['/chinh-sach-thanh-toan', 'Chính sách thanh toán'],
+      ['/chinh-sach-ve-gia', 'Chính sách về giá'],
       ['/chinh-sach-van-chuyen', 'Chính sách vận chuyển'],
       ['/chinh-sach-doi-tra', 'Đổi trả & hoàn tiền'],
       ['/chinh-sach-bao-mat', 'Bảo mật thông tin'],
-      ['/lien-he', 'Liên hệ & địa chỉ'],
+      ['/giai-quyet-khieu-nai', 'Tiếp nhận & giải quyết khiếu nại'],
+      ['/dieu-kien-cung-cap-hang-hoa', 'Điều kiện hạn chế cung cấp hàng hóa'],
+      ['/quyen-va-nghia-vu-cac-ben', 'Quyền và nghĩa vụ các bên'],
     ],
   },
   {
