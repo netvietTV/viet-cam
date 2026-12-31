@@ -346,6 +346,46 @@ function registerUrlOf(order: Order): string {
   return slot ? location.origin + '/kich-hoat?suat=' + encodeURIComponent(slot.code) : '';
 }
 
+/** Popup báo đã nhận chuyển khoản. Đơn có bảo hiểm dùng InsuranceQrModal (cũng báo thanh toán thành công) để không hiện 2 popup. */
+function PaidModal({ order, onClose }: { order: Order; onClose: () => void }) {
+  const ok = React.useRef<HTMLButtonElement | null>(null);
+  const close = React.useRef(onClose);
+  close.current = onClose;
+  React.useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if (ok.current) ok.current.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = before; };
+  }, []);
+  return (
+    <div className="modal-backdrop" onClick={(event: any) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="modal modal-sm paid-modal" role="dialog" aria-modal="true" aria-labelledby="paid-modal-title">
+        <button className="modal-x" type="button" onClick={onClose} aria-label="Đóng"><Icon name="x" size={18} /></button>
+        <span className="paid-modal-icon" aria-hidden="true"><Icon name="check" size={40} /></span>
+        <h2 id="paid-modal-title">Chuyển khoản thành công</h2>
+        <p className="paid-modal-amount">{money(order.total)}</p>
+        <p>Việt Cam đã nhận được tiền. Cảm ơn bạn đã đặt hàng!</p>
+        <dl>
+          <div><dt>Mã đơn hàng</dt><dd>{order.code}</dd></div>
+          {order.paidAt ? <div><dt>Thời gian</dt><dd>{formatDate(order.paidAt, true)}</dd></div> : null}
+        </dl>
+        <button className="btn" type="button" ref={ok} onClick={onClose}>Xem đơn hàng</button>
+        <a className="btn btn-ghost" href="/">Tiếp tục mua hàng</a>
+      </div>
+    </div>
+  );
+}
+
+/** Khách trả tiền trong app ngân hàng rồi mới mở lại trang: vẫn báo, nếu tiền về trong 30 phút qua và chưa báo lần nào. */
+const PAID_SEEN_KEY = 'vc_paid_seen_';
+function paidRecently(order: Order): boolean {
+  if (order.paymentMethod !== 'bank' || order.paymentStatus !== 'paid' || order.status === 'cancelled' || !order.paidAt) return false;
+  if (Date.now() / 1000 - Number(order.paidAt) > 1800) return false;
+  try { return localStorage.getItem(PAID_SEEN_KEY + order.code) !== '1'; } catch (_) { return false; }
+}
+
 /** Popup QR bảo hiểm tự mở một lần cho mỗi đơn (ghi nhớ trên máy khách, không phải dữ liệu nhạy cảm). */
 const QR_SEEN_KEY = 'vc_insqr_seen_';
 function qrSeen(code: string): boolean {
@@ -359,12 +399,18 @@ function OrderDetail({ order: initial }: { order: Order }) {
   const [order, setOrder] = React.useState(initial);
   const [justPaid, setJustPaid] = React.useState(false);
   const [qrOpen, setQrOpen] = React.useState(false);
-  const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); toast('Thanh toán thành công — Việt Cam đã nhận được tiền cho đơn ' + initial.code, 'ok'); };
+  const [paidOpen, setPaidOpen] = React.useState(false);
+  const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); };
   const canRegister = !!registerUrlOf(order);
   React.useEffect(() => {
     // Tự mở khi vừa nhận tiền, hoặc lần đầu khách mở đơn đã đủ điều kiện đăng ký bảo hiểm.
     if (canRegister && (justPaid || !qrSeen(order.code))) { markQrSeen(order.code); setQrOpen(true); }
   }, [canRegister, justPaid, order.code]);
+  React.useEffect(() => {
+    if (!justPaid && !paidRecently(order)) return;
+    try { localStorage.setItem(PAID_SEEN_KEY + order.code, '1'); } catch (_) { /* trình duyệt chặn lưu trữ: bỏ qua */ }
+    if (!canRegister) setPaidOpen(true);
+  }, [justPaid, order.code]);
   const qrHeading = order.paymentMethod === 'bank' ? 'Thanh toán thành công' : 'Đặt hàng thành công';
   return (
     <div className="container page">
@@ -392,6 +438,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
           {qrOpen && canRegister && order.insuranceOffer ? (
             <InsuranceQrModal offer={order.insuranceOffer} url={registerUrlOf(order)} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
           ) : null}
+          {paidOpen ? <PaidModal order={order} onClose={() => setPaidOpen(false)} /> : null}
           <InsuranceCard order={order} />
           <section className="card pad">
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
