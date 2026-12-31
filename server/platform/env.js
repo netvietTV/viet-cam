@@ -11,7 +11,7 @@
 //                              (tự tạo ở chế độ private nếu chưa có; không bao giờ phục vụ công khai)
 //   LOCAL_STORAGE_DIR          chạy local không có Supabase: lưu ảnh vào thư mục này
 //                              (tài liệu riêng tư lưu ở thư mục anh em <dir>-private)
-//   SITE_URL                   tên miền chính, vd https://www.vietcam360.vn (canonical, sitemap).
+//   SITE_URL                   tên miền chính, vd https://www.vtvvietcam.vn (canonical, sitemap).
 //   SITE_HOSTS                 (tuỳ chọn) các tên miền chính chạy song song, cách nhau dấu phẩy — mỗi tên miền tự làm
 //                              canonical/sitemap cho mình. Bỏ trống = danh sách mặc định trong server/seo.js.
 //                              Không đặt → dùng tên miền của request.

@@ -1395,7 +1395,28 @@ const EXTRA_MIGRATIONS = [
         WHERE title LIKE '%vietcam360.vn%' OR body LIKE '%vietcam360.vn%' OR meta_description LIKE '%vietcam360.vn%';
       UPDATE products SET description = replace(description, 'vietcam360.vn', 'vtvvietcam.vn') WHERE description LIKE '%vietcam360.vn%';`,
   },
+  {
+    id: 89,
+    // v89 — (31/12/2026) Bỏ tên gọi "Việt Cam 360 / VietCam 360" khỏi bài viết. Chỉ thay đúng câu cũ, bài đã sửa tay thì giữ nguyên.
+    sql: removeName360Sql(),
+  },
 ];
+
+function removeName360Sql() {
+  const swaps = [
+    ['title', ' (VietCam 360)', ''],
+    ['meta_title', ' (VietCam 360)', ''],
+    ['meta_description', ' (VietCam 360)', ''],
+    ['excerpt', 'Gạo Việt Cam, Việt Cam hay VietCam 360 đều là một thương hiệu.', 'Gạo Việt Cam, Việt Cam hay VietCam đều là một thương hiệu.'],
+    ['body', '<strong>VietCam 360</strong>', '<strong>VietCam</strong>'],
+    ['body', '<h2>Việt Cam, VietCam, Việt Cam 360: có phải là một?</h2>', '<h2>Việt Cam và VietCam có phải là một?</h2>'],
+    ['body', '“VietCam” là cách viết không dấu, còn <strong>Việt Cam 360</strong> là tên của hệ sinh thái mà công ty xây dựng, với thông điệp', '“VietCam” là cách viết không dấu. Công ty xây dựng hệ sinh thái gạo với thông điệp'],
+    ['body', '“Việt Cam 360 – Kết nối', '“Việt Cam – Kết nối'],
+    ['tags', '["việt cam 360",', '["việt cam",'],
+    ['tags', ',"vietcam 360"]', ']'],
+  ];
+  return swaps.map(([col, from, to]) => `UPDATE posts SET ${col} = replace(${col}, ${sqlText(from)}, ${sqlText(to)}) WHERE position(${sqlText(from)} in ${col}) > 0;`).join('\n');
+}
 
 function investNewsSql() {
   const now = 'CAST(EXTRACT(EPOCH FROM now()) AS INTEGER)';

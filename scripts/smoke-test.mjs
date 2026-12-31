@@ -1391,7 +1391,7 @@ try {
       }
       check('tên miền: trang đầu tư có canonical vietcam360.vn', (await visit(I, '/')).body.includes('rel="canonical" href="https://www.vietcam360.vn/"'));
       const shop = (await visit('www.vtvvietcam.vn', '/')).body;
-      check('tên miền: web gạo chỉ ghi vtvvietcam.vn', shop.includes('rel="canonical" href="' + SHOP + '/"') && !shop.includes('vietcam360.vn'));
+      check('tên miền: web gạo chỉ ghi vtvvietcam.vn', shop.includes('rel="canonical" href="' + SHOP + '/"') && !/cam ?360/i.test(shop));
     }
     await call('đầu tư: thiếu đồng ý liên hệ → 400', 'POST', '/invest/inquiries', { ...lead0, consent: false }, { auth: false, expect: [400] });
     await call('đầu tư: nhà đầu tư để lại thông tin', 'POST', '/invest/inquiries', { ...lead0, projectId: made.id }, { auth: false });

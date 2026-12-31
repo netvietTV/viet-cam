@@ -63,9 +63,9 @@ export const INFO_PAGES = {
   've-chung-toi': {
     title: 'Giới thiệu Việt Cam',
     nav: 'Về Việt Cam',
-    seoTitle: 'Giới thiệu Việt Cam 360 — Hệ sinh thái gạo chất lượng và an tâm',
+    seoTitle: 'Giới thiệu Việt Cam — Hệ sinh thái gạo chất lượng và an tâm',
     description: 'Việt Cam phát triển hệ sinh thái gạo chất lượng cao: vùng nguyên liệu, nhà máy sản xuất, kiểm soát chất lượng, phân phối và 5 lớp bảo vệ bằng bảo hiểm — từ vùng trồng đến người tiêu dùng.',
-    kicker: 'Việt Cam 360 · Gạo ngon mỗi nhà',
+    kicker: 'Việt Cam · Gạo ngon mỗi nhà',
     lead: 'Chất lượng trong từng hạt gạo – An tâm trong mỗi bữa cơm. Việt Cam kết nối vùng trồng, nhà máy, đối tác bảo hiểm và người tiêu dùng trong một chuỗi giá trị minh bạch.',
     image: '/images/hero-1.jpg',
     imageAlt: 'Cánh đồng lúa chín vàng',
@@ -155,7 +155,7 @@ export const INFO_PAGES = {
     coreValues: ['Chất lượng', 'Minh bạch', 'Uy tín', 'Liên kết', 'Phát triển bền vững'],
     message: {
       title: 'Việt Cam – Gạo ngon mỗi nhà',
-      lines: ['Chất lượng trong từng hạt gạo – An tâm trong mỗi bữa cơm.', 'Việt Cam 360 – Kết nối chuỗi giá trị gạo Việt Nam.'],
+      lines: ['Chất lượng trong từng hạt gạo – An tâm trong mỗi bữa cơm.', 'Việt Cam – Kết nối chuỗi giá trị gạo Việt Nam.'],
     },
     values: [
       { icon: 'ear', title: 'Một người bán', text: 'Một hoá đơn, một chính sách đổi trả, một đầu mối hỗ trợ cho toàn bộ đơn hàng.' },

@@ -137,7 +137,7 @@ export function ProtectionLayers() {
       <div className="container">
         <div className="hm-layers-box">
           <div className="hm-layers-head">
-            <span className="hm-kicker">Việt Cam 360 · Gạo ngon mỗi nhà</span>
+            <span className="hm-kicker">Việt Cam · Gạo ngon mỗi nhà</span>
             <h2>5 lớp bảo vệ – từ vùng trồng đến người tiêu dùng</h2>
             <p>Chất lượng trong từng hạt gạo – An tâm trong mỗi bữa cơm.</p>
             <a className="btn" href="/gioi-thieu#5-lop-bao-ve">Tìm hiểu hệ sinh thái Việt Cam <Icon name="arrow-right" size={16} /></a>

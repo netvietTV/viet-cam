@@ -462,7 +462,7 @@ function organizationLd(origin) {
     '@type': ['Organization', 'Store'],
     '@id': origin + '/#organization',
     name: B.name,
-    alternateName: ['Gạo Việt Cam', 'VietCam', 'Việt Cam 360', 'VietCam 360', 'Gao Viet Cam'],
+    alternateName: ['Gạo Việt Cam', 'VietCam', 'Gao Viet Cam'],
     url: origin + '/',
     logo: origin + '/images/logo.png',
     image: origin + '/images/hero-1.jpg',

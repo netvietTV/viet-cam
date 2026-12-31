@@ -152,7 +152,7 @@ function About({ page }: { page: AnyPage }) {
     <>
       <section className="ip-story">
         <div className="ip-story-text">
-          <span className="ab-kicker">Việt Cam 360</span>
+          <span className="ab-kicker">Việt Cam</span>
           <h2>{page.storyTitle}</h2>
           {page.story.map((p: string) => <p key={p}>{p}</p>)}
         </div>
