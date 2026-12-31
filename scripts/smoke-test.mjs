@@ -517,7 +517,9 @@ try {
   const custom = await call('tạo vai trò tự đặt', 'POST', '/admin/roles', { label: 'Smoke CSKH ' + run, description: 'smoke', permissions: { 'don-hang': 'r', 'khach-hang': 'w' } });
   await call('sửa bộ quyền vai trò tự đặt', 'PUT', '/admin/roles/' + custom.key, { permissions: { 'don-hang': 'w', 'khach-hang': 'w' } });
   await call('không sửa được Quản trị cấp cao', 'PUT', '/admin/roles/super_admin', { label: 'x' }, { expect: [409] });
-  await call('không sửa bộ quyền của Quản trị hệ thống', 'PUT', '/admin/roles/admin', { permissions: { dashboard: 'r' } }, { expect: [409] });
+  // Quản trị cấp cao sửa được bộ quyền của Quản trị hệ thống — lưu lại đúng bộ đang có để không ảnh hưởng các bài sau.
+  const adminPerms = Object.fromEntries((await sql`SELECT module_key, level FROM role_permissions WHERE role_key = 'admin'`).map((r) => [r.module_key, r.level]).filter(([k]) => !['chuong-trinh', 'qr', 'phi-bao-hiem'].includes(k)));
+  await call('Quản trị cấp cao sửa bộ quyền Quản trị hệ thống', 'PUT', '/admin/roles/admin', { permissions: adminPerms });
   await call('mức quyền sai bị từ chối', 'PUT', '/admin/roles/' + custom.key, { permissions: { 'don-hang': 'x' } }, { expect: [400] });
   const multiEmail = 'smoke-' + run + '-ketoan@test.local';
   const multi = await call('tạo nhân viên kiêm 2 vai trò', 'POST', '/admin/staff', { email: multiEmail, name: 'Ke toan kho', roles: ['accountant', custom.key] });
