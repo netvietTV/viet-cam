@@ -253,6 +253,28 @@ function pagerHtml(path, page, pages) {
   return '<nav aria-label="Các trang"><p>Trang: ' + links.join(' ') + '</p></nav>';
 }
 
+/**
+ * Trang chủ: tiêu đề, mô tả, JSON-LD lấy nguyên từ index.html; thêm nội dung chính và link tới danh mục, sản phẩm,
+ * bài mới, trang thông tin ngay trong HTML. Thiếu phần này Google thấy trang chủ trống, không có đường đi tới các trang khác.
+ */
+async function homePage(env, template) {
+  const [products, categories, list] = await Promise.all([
+    env.DB.prepare('SELECT id, name FROM products WHERE active = 1 ORDER BY sort_index ASC').all(),
+    env.DB.prepare('SELECT c.slug, c.name FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.active = 1 AND p.category_slug = c.slug) ORDER BY c.sort_order ASC').all(),
+    listPublicPosts(env, { page: 1, pageSize: 12 }),
+  ]);
+  const links = (title, rows) => (rows.length ? '<h2>' + title + '</h2><ul>' + rows.map(([href, text]) => '<li><a href="' + escapeHtml(href) + '">' + escapeHtml(text) + '</a></li>').join('') + '</ul>' : '');
+  const body = '<h1>Gạo Việt Cam — gửi trọn an tâm trong từng túi gạo</h1>' +
+    '<p>Cửa hàng gạo trực tuyến chính hãng của Việt Cam: gạo đặc sản, gạo thơm hàng ngày, gạo lứt và gạo nếp, giao toàn quốc.</p>' +
+    links('Danh mục gạo', (categories.results || []).map((c) => ['/danh-muc/' + c.slug, c.name])) +
+    links('Sản phẩm', (products.results || []).map((p) => ['/san-pham/' + encodeURIComponent(p.id), p.name])) +
+    links('Bài viết mới', list.posts.map((p) => ['/tin-tuc/' + p.slug, p.title])) +
+    links('Thông tin', [['/bao-hiem', 'Mua gạo tặng bảo hiểm'], ['/tin-tuc', 'Tất cả bài viết'], ['/yeu-cau-bao-gia', 'Mua sỉ, yêu cầu báo giá'], ['/dang-ky-dai-ly', 'Đăng ký đại lý'], ['/dang-ky-cong-no', 'Đăng ký mua công nợ'],
+      ...INFO_PAGE_ORDER.map((slug) => [infoPath(slug), INFO_PAGES[slug].title])]);
+  // Thay bằng hàm: nội dung có "$&" không bị hiểu là mẫu thay thế.
+  return htmlResponse(template.replace(/<!--\/ssr-->/, () => '<div class="container page ssr-page">' + body + '</div><!--/ssr-->'), 200, 600);
+}
+
 async function blogListPage(env, url, origin, template, { category, tag }) {
   const page = Math.max(1, Math.min(500, Number(url.searchParams.get('page')) || 1));
   const categories = await loadPostCategories(env);
@@ -627,9 +649,8 @@ export async function handleSeo(request, env, url) {
 
   const raw = await loadTemplate(url);
   const template = origin === TEMPLATE_ORIGIN ? raw : raw.split(TEMPLATE_ORIGIN).join(origin);
-  // Trang chủ: khung gốc (tiêu đề, mô tả, JSON-LD trong index.html), chỉ đổi tên miền.
-  if (path === '/') return htmlResponse(template, 200, 3600);
   try {
+    if (path === '/') return await homePage(env, template);
     let response = null;
     let m;
     const infoKey = infoSlugOf(path);
