@@ -105,7 +105,7 @@ function RoleEditor({ role, modules, onClose, onSaved }: {
                 <button className="link-btn" type="button" onClick={() => setAll('w')}>Toàn quyền</button>
               </span>
             ) : (
-              <span className="tiny muted">Bộ quyền của vai trò này được khoá để không ai tự mất quyền quản lý hệ thống.</span>
+              <span className="tiny muted">Chỉ Quản trị cấp cao mới sửa được bộ quyền của vai trò này.</span>
             )}
           </div>
           <div className="role-perm-list" id="role-perm-list">

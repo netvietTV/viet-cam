@@ -5,7 +5,7 @@
 //  PUT    /admin/roles/:key     sửa tên / mô tả / bộ quyền
 //  DELETE /admin/roles/:key     xoá vai trò tự tạo chưa ai giữ
 //
-// An toàn: 'super_admin' và 'admin' không sửa được bộ quyền (tránh tự khoá ngoài hệ thống); vai trò
+// An toàn: 'super_admin' luôn toàn quyền, không sửa được; bộ quyền của 'admin' chỉ Quản trị cấp cao sửa được; vai trò
 // phía khách không có quyền vào /admin; vai trò hệ thống không xoá được. Thay đổi bộ quyền có hiệu
 // lực ngay ở request kế tiếp (quyền đọc trực tiếp từ database, không cache).
 
@@ -38,6 +38,9 @@ function readPermissions(raw) {
   return { permissions: out };
 }
 
+/** super_admin khoá với mọi người (luôn còn người giữ toàn quyền); admin chỉ khoá với người không phải Quản trị cấp cao. */
+const permissionsLocked = (key, guard) => LOCKED_PERMISSION_ROLES.includes(key) && (key === 'super_admin' || !guard.isSuper);
+
 /** Phân hệ nội bộ (hồ sơ tài sản): chỉ Quản trị cấp cao được thêm / bớt trong bộ quyền của một vai trò. */
 function superOnlyProblem(guard, before, after) {
   if (guard.isSuper || SUPER_ONLY_MODULES.every((key) => (before[key] || '') === (after[key] || ''))) return '';
@@ -64,7 +67,7 @@ async function listRoles(env, guard) {
       kind: r.kind,
       description: r.description || '',
       isSystem: !!Number(r.is_system),
-      permissionsLocked: r.kind !== 'staff' || LOCKED_PERMISSION_ROLES.includes(r.key),
+      permissionsLocked: r.kind !== 'staff' || permissionsLocked(r.key, guard),
       permissions: r.kind === 'staff' ? perms[r.key] || {} : {},
       members: counts[r.key] || 0,
     })),
@@ -122,7 +125,7 @@ async function updateRole(request, env, key, guard) {
   const statements = [];
   if (body.permissions !== undefined) {
     if (role.kind !== 'staff') return bad('Vai trò phía khách không có quyền vào khu quản trị', 409);
-    if (LOCKED_PERMISSION_ROLES.includes(key)) return bad('Không sửa được bộ quyền của vai trò quản trị (tránh mất quyền quản lý hệ thống)', 409);
+    if (permissionsLocked(key, guard)) return bad('Chỉ Quản trị cấp cao mới sửa được bộ quyền của vai trò này', 403);
     const parsed = readPermissions(body.permissions);
     if (parsed.error) return bad(parsed.error);
     // Quản trị hệ thống không thấy phân hệ nội bộ trong bảng quyền ("Đặt nhanh" cũng bỏ nó) → giữ nguyên mức đang có.
