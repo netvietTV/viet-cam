@@ -128,7 +128,7 @@ export function InsuranceBand({ program }: { program: HomeProgram | null }) {
 type CertDoc = { id: string; title: string; issuer: string; date: string; pages: string[] };
 type CertGroup = { id: string; title: string; docs: CertDoc[] };
 
-/** Ba bằng chứng đã đăng nguyên bản ở trang Chứng nhận: vùng trồng, kiểm nghiệm, đối tác. */
+/** Ba bằng chứng đã đăng nguyên bản ở trang Chứng nhận: nhà máy, kiểm nghiệm, đối tác. */
 /** Trang chủ: tóm tắt 5 lớp bảo vệ (nội dung dùng chung với trang Giới thiệu). */
 export function ProtectionLayers() {
   const layers = INFO_PAGES['ve-chung-toi'].layers;
@@ -160,18 +160,18 @@ export function ProtectionLayers() {
 export function TrustDocs() {
   const groups: CertGroup[] = ((INFO_PAGES as any)['chung-nhan'] || {}).groups || [];
   const byId = (id: string) => groups.find((g) => g.id === id);
-  const farm = byId('vung-nguyen-lieu');
+  const factory = byId('nha-may-san-xuat');
   const lab = byId('kiem-nghiem');
   const partners = byId('doi-tac');
   const cards = [
-    farm && farm.docs[0]
-      ? { key: 'farm', icon: 'sprout', label: 'Vùng trồng', title: farm.docs[0].title, text: 'Hợp tác xã có ngành nghề chính là trồng lúa — phường Ngã Năm, thành phố Cần Thơ.', img: farm.docs[0].pages[0] }
+    factory && factory.docs[0]
+      ? { key: 'nha-may-san-xuat', icon: 'factory', label: 'Nhà máy đóng gói', title: 'Công Thành Út Hạnh', text: 'Giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm: xay xát và sản xuất lúa gạo.', img: factory.docs[0].pages[0] }
       : null,
     lab && lab.docs.length
-      ? { key: 'lab', icon: 'flask-conical', label: 'Kiểm nghiệm', title: lab.docs.length + ' mẫu gạo × 29 chỉ tiêu', text: 'CASE-SMQ chi nhánh Cần Thơ, ngày ' + viDate(lab.docs[0].date) + ': độc tố vi nấm, kim loại nặng, thuốc BVTV, vi sinh.', img: lab.docs[0].pages[0] }
+      ? { key: 'kiem-nghiem', icon: 'flask-conical', label: 'Kiểm nghiệm', title: lab.docs.length + ' mẫu gạo × 29 chỉ tiêu', text: 'CASE-SMQ chi nhánh Cần Thơ, ngày ' + viDate(lab.docs[0].date) + ': độc tố vi nấm, kim loại nặng, thuốc BVTV, vi sinh.', img: lab.docs[0].pages[0] }
       : null,
     partners && partners.docs.length
-      ? { key: 'partner', icon: 'handshake', label: 'Đối tác chiến lược', title: partners.docs.slice(0, 2).map((d) => d.title.replace(/^Đối tác chiến lược — /, '')).join(' · '), text: 'Giấy chứng nhận đối tác — nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.', img: partners.docs[0].pages[0] }
+      ? { key: 'doi-tac', icon: 'handshake', label: 'Đối tác chiến lược', title: partners.docs.slice(0, 2).map((d) => d.title.replace(/^Đối tác chiến lược — /, '')).join(' · '), text: 'Giấy chứng nhận đối tác — nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.', img: partners.docs[0].pages[0] }
       : null,
   ].filter(Boolean) as { key: string; icon: string; label: string; title: string; text: string; img: string }[];
   if (!cards.length) return null;
@@ -188,7 +188,7 @@ export function TrustDocs() {
       </div>
       <div className="hm-docs">
         {cards.map((c) => (
-          <a className="hm-doc" href={'/chung-nhan#' + (c.key === 'farm' ? 'vung-nguyen-lieu' : c.key === 'lab' ? 'kiem-nghiem' : 'doi-tac')} key={c.key}>
+          <a className="hm-doc" href={'/chung-nhan#' + c.key} key={c.key}>
             <span className="hm-doc-img">
               <img src={certImage(c.img, true)} alt={c.title} loading="lazy" />
             </span>

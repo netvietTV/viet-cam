@@ -1364,7 +1364,23 @@ const EXTRA_MIGRATIONS = [
       );
       ${newModuleSeedSql('ho-so-tai-san')}`,
   },
+  {
+    id: 84,
+    // v84 — (31/12/2026) Gỡ Hợp tác xã Nông nghiệp Xanh Việt Nam khỏi bài viết (trang Chứng nhận gỡ trong code). Chỉ thay đúng câu cũ.
+    sql: removeCoopTextSql(),
+  },
 ];
+
+function removeCoopTextSql() {
+  return [
+    ['Các mẫu do Hợp tác xã Nông nghiệp Xanh Việt Nam (phường Ngã Năm, thành phố Cần Thơ) gửi, đựng trong túi nhựa kín, ép chân không.', 'Các mẫu được đựng trong túi nhựa kín, ép chân không.'],
+    ['giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh và giấy chứng nhận của hợp tác xã trồng lúa.', 'giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.'],
+    ['giấy chứng nhận đối tác bảo hiểm, giấy tờ hợp tác xã trồng lúa và phiếu kết quả', 'giấy chứng nhận đối tác bảo hiểm và phiếu kết quả'],
+    ['<li><strong>Vùng trồng:</strong> các mẫu gạo kiểm nghiệm do <strong>Hợp tác xã Nông nghiệp Xanh Việt Nam</strong> (phường Ngã Năm, thành phố Cần Thơ) gửi; ngành nghề chính của hợp tác xã là trồng lúa.</li>', ''],
+    ['<li>Giấy chứng nhận đăng ký của hợp tác xã trồng lúa.</li>', ''],
+  ].map(([from, to]) => `UPDATE posts SET body = REPLACE(body, ${sqlText(from)}, ${sqlText(to)}) WHERE POSITION(${sqlText(from)} IN body) > 0;`).join('\n')
+    + " DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');";
+}
 
 /** v80: thay câu "mỗi túi 2kg / 5kg = 1 suất" trong bài viết bằng quy tắc 10kg — chỉ thay đúng câu cũ, phần khác giữ nguyên. */
 function insuranceRuleTextSql() {

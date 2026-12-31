@@ -173,7 +173,7 @@ export const INFO_PAGES = {
     description:
       'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
     kicker: 'Minh bạch',
-    lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo, vùng trồng và nhà máy đóng gói.',
+    lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo và nhà máy đóng gói.',
     image: '/images/hero-3.jpg',
     imageAlt: 'Bông lúa chín trĩu hạt',
     company: 'Công ty Cổ phần Xuất nhập khẩu Đầu tư Thương mại Dịch vụ Việt Cam',
@@ -254,22 +254,6 @@ export const INFO_PAGES = {
             summary: 'Mẫu gạo tím than lứt đen đựng trong túi nhựa kín, ép chân không; 29 chỉ tiêu kiểm nghiệm.',
             link: { href: '/san-pham/gao-tim-than-2kg', label: 'Xem Gạo Tím Than' },
             pages: ['kiemnghiem-1', 'kiemnghiem-2', 'kiemnghiem-3'],
-          },
-        ],
-      },
-      {
-        id: 'vung-nguyen-lieu',
-        title: 'Hợp tác xã trồng lúa',
-        intro: 'Các mẫu gạo trên do Hợp tác xã Nông nghiệp Xanh Việt Nam (phường Ngã Năm, thành phố Cần Thơ) gửi kiểm nghiệm. Ngành nghề kinh doanh chính của hợp tác xã là trồng lúa.',
-        docs: [
-          {
-            id: 'htx-nong-nghiep-xanh',
-            kind: 'Giấy chứng nhận đăng ký hợp tác xã',
-            title: 'Hợp tác xã Nông nghiệp Xanh Việt Nam',
-            issuer: 'Phòng Kinh tế, Hạ tầng và Đô thị phường Ngã Năm · Mã số HTX 2200827337',
-            date: '2026-09-10',
-            summary: 'Giấy chứng nhận đăng ký hợp tác xã (đăng ký lần đầu 24/12/2025, thay đổi lần 1 ngày 10/09/2026) và giấy xác nhận ngành nghề kinh doanh — ngành chính: trồng lúa. Thông tin cá nhân của người đại diện đã được che.',
-            pages: ['htx-1', 'htx-2', 'htx-3', 'htx-4'],
           },
         ],
       },
