@@ -29,8 +29,9 @@ import * as payments from './admin/payments.js';
 import * as notifications from './admin/notifications.js';
 import * as settings from './admin/settings.js';
 import * as integrations from './admin/integrations.js';
+import * as assets from './admin/assets.js';
 
-const MODULES = [reports, settings, integrations, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales];
+const MODULES = [reports, settings, integrations, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales, assets];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);
@@ -53,15 +54,18 @@ export async function handle(request, env, segments, url) {
   const allowed = modules.some((key) => can(guard.permissions, key, level));
   const mutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
   // Tải tài liệu hồ sơ công nợ (giấy phép, báo cáo tài chính…) cũng ghi nhật ký: ai đã xem tài liệu nào.
-  const audited = mutating || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files')
+  const audited = (mutating && !(rest[0] === 'assets' && rest[3] === 'chunks')) || AUDITED_READS.has(rest[0]) || (rest[0] === 'credit-applications' && rest[2] === 'files')
     // Xuất danh sách người được bảo hiểm (có đủ CCCD, ngày sinh) ra Excel: ghi ai đã tải.
     || (rest[0] === 'policies' && rest[1] === 'export')
     // Xem ảnh mua hàng của suất bảo hiểm bao bì (có thể chứa thông tin cá nhân trên hoá đơn).
-    || (rest[0] === 'policies' && rest[2] === 'proof');
+    || (rest[0] === 'policies' && rest[2] === 'proof')
+    // Hồ sơ tài sản: ghi ai đã mở / tải tệp nào (tệp lớn tải nhiều phần → chỉ ghi phần đầu).
+    || (method === 'GET' && rest[0] === 'assets' && rest[1] === 'files' && !Number(url.searchParams.get('part')));
   const actor = guard.user ? { ...guard.user, role: guard.role } : { id: 'owner', email: 'owner@nexrall', role: 'admin' };
 
   let body;
-  if (audited && mutating && rest[0] !== 'upload') {
+  // Hồ sơ tài sản: không chép nội dung (giá trị, số giấy chứng nhận…) vào nhật ký chung — đã có asset_history.
+  if (audited && mutating && rest[0] !== 'upload' && rest[0] !== 'assets') {
     try { body = await request.clone().json(); } catch (_) { body = undefined; }
   }
   const info = describe(method, rest, url);

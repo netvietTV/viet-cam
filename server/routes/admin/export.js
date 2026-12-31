@@ -3,11 +3,17 @@
 // local/dev. Endpoint chỉ đọc (không ghi gì vào DB) và chỉ dành cho quản trị viên.
 
 import { json } from '../../lib/http.js';
+import { can } from '../../lib/roles.js';
 
 // Bảng hồ sơ bảo hiểm chứa thông tin cá nhân (người mua, người thụ hưởng, CCCD, ngày sinh).
 // Mặc định KHÔNG xuất; chỉ xuất khi gọi kèm ?include_sensitive=1.
 // order_invoices: mã số thuế / CCCD người mua trên hoá đơn.
 const SENSITIVE_TABLES = ['insurance_policies', 'order_invoices'];
+
+// Hồ sơ tài sản & ngân hàng: chỉ người có quyền 'ho-so-tai-san' mới xuất được (và vẫn phải kèm include_sensitive=1).
+const ASSET_TABLES = ['asset_records', 'asset_history', 'asset_files', 'asset_dossiers'];
+// Phần tệp đang tải dở (nhị phân) — không bao giờ xuất.
+const NEVER_EXPORT = ['asset_chunks', 'upload_chunks'];
 
 // Cột không bao giờ được rời khỏi DB, kể cả với quản trị viên.
 const HIDDEN_COLUMNS = { app_users: ['password_hash', 'salt'] };
@@ -43,7 +49,7 @@ function fileStamp() {
   );
 }
 
-async function exportAll(env, url) {
+async function exportAll(env, url, guard) {
   const includeSensitive = url.searchParams.get('include_sensitive') === '1';
 
   const [tablesRes, versionRow] = await Promise.all([
@@ -52,7 +58,9 @@ async function exportAll(env, url) {
   ]);
 
   const allTables = (tablesRes.results || []).map((row) => row.name).filter(Boolean);
-  const skippedTables = includeSensitive ? [] : allTables.filter((name) => SENSITIVE_TABLES.includes(name));
+  const assetsAllowed = includeSensitive && can(guard.permissions, 'ho-so-tai-san', 'r');
+  const skippedTables = allTables.filter((name) =>
+    NEVER_EXPORT.includes(name) || (!assetsAllowed && ASSET_TABLES.includes(name)) || (!includeSensitive && SENSITIVE_TABLES.includes(name)));
   const tablesToRead = allTables.filter((name) => !skippedTables.includes(name));
 
   // Một round-trip cho toàn bộ các bảng thay vì một await cho mỗi bảng.
@@ -92,16 +100,16 @@ async function exportAll(env, url) {
   return { payload, skippedTables };
 }
 
-async function exportData(request, env, url) {
-  const { payload } = await exportAll(env, url);
+async function exportData(env, url, guard) {
+  const { payload } = await exportAll(env, url, guard);
   return json(payload, 200, {
     'Content-Disposition': 'attachment; filename="vietcam-data-' + fileStamp() + '.json"',
     'Cache-Control': 'no-store',
   });
 }
 
-export async function handle(request, env, segments, url) {
+export async function handle(request, env, segments, url, guard) {
   if (segments[0] !== 'export' || segments[1]) return null;
   if (request.method !== 'GET') return null;
-  return exportData(request, env, url);
+  return exportData(env, url, guard);
 }

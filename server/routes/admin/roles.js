@@ -11,7 +11,7 @@
 
 import { json, bad, cleanText } from '../../lib/http.js';
 import { nowSeconds } from '../../lib/admin.js';
-import { MODULE_KEYS, LOCKED_PERMISSION_ROLES } from '../../lib/roles.js';
+import { MODULE_KEYS, LOCKED_PERMISSION_ROLES, SUPER_ONLY_MODULES } from '../../lib/roles.js';
 
 function slugKey(label) {
   return String(label || '')
@@ -38,7 +38,13 @@ function readPermissions(raw) {
   return { permissions: out };
 }
 
-async function listRoles(env) {
+/** Phân hệ nội bộ (hồ sơ tài sản): chỉ Quản trị cấp cao được thêm / bớt trong bộ quyền của một vai trò. */
+function superOnlyProblem(guard, before, after) {
+  if (guard.isSuper || SUPER_ONLY_MODULES.every((key) => (before[key] || '') === (after[key] || ''))) return '';
+  return 'Chỉ Quản trị cấp cao mới cấp / gỡ được quyền Hồ sơ tài sản & đầu tư';
+}
+
+async function listRoles(env, guard) {
   const [rolesRes, permsRes, countRes] = await Promise.all([
     env.DB.prepare('SELECT key, label, kind, description, is_system, sort_order FROM roles ORDER BY kind DESC, sort_order, label').all(),
     env.DB.prepare('SELECT role_key, module_key, level FROM role_permissions').all(),
@@ -62,7 +68,7 @@ async function listRoles(env) {
       permissions: r.kind === 'staff' ? perms[r.key] || {} : {},
       members: counts[r.key] || 0,
     })),
-    modules: MODULE_KEYS,
+    modules: MODULE_KEYS.filter((key) => guard.isSuper || !SUPER_ONLY_MODULES.includes(key)),
   });
 }
 
@@ -75,7 +81,7 @@ function writePermissions(env, key, permissions) {
   ];
 }
 
-async function createRole(request, env) {
+async function createRole(request, env, guard) {
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
   const label = cleanText(body.label, 60);
@@ -83,6 +89,9 @@ async function createRole(request, env) {
   const parsed = readPermissions(body.permissions || {});
   if (parsed.error) return bad(parsed.error);
   if (!Object.keys(parsed.permissions).length) return bad('Vai trò cần ít nhất một phân hệ được xem');
+
+  const problem = superOnlyProblem(guard, {}, parsed.permissions);
+  if (problem) return bad(problem, 403);
 
   const base = slugKey(label) || 'vai_tro';
   let key = 'custom_' + base;
@@ -103,7 +112,7 @@ async function createRole(request, env) {
   return json({ ok: true, key }, 201);
 }
 
-async function updateRole(request, env, key) {
+async function updateRole(request, env, key, guard) {
   let body;
   try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
   const role = await env.DB.prepare('SELECT * FROM roles WHERE key = ?').bind(key).first();
@@ -116,6 +125,14 @@ async function updateRole(request, env, key) {
     if (LOCKED_PERMISSION_ROLES.includes(key)) return bad('Không sửa được bộ quyền của vai trò quản trị (tránh mất quyền quản lý hệ thống)', 409);
     const parsed = readPermissions(body.permissions);
     if (parsed.error) return bad(parsed.error);
+    // Quản trị hệ thống không thấy phân hệ nội bộ trong bảng quyền ("Đặt nhanh" cũng bỏ nó) → giữ nguyên mức đang có.
+    const { results } = await env.DB.prepare('SELECT module_key, level FROM role_permissions WHERE role_key = ?').bind(key).all();
+    const before = Object.fromEntries((results || []).map((r) => [r.module_key, r.level]));
+    if (!guard.isSuper) {
+      for (const m of SUPER_ONLY_MODULES) if (before[m] && !parsed.permissions[m]) parsed.permissions[m] = before[m];
+    }
+    const problem = superOnlyProblem(guard, before, parsed.permissions);
+    if (problem) return bad(problem, 403);
     statements.push(...writePermissions(env, key, parsed.permissions));
   }
   const label = body.label !== undefined ? cleanText(body.label, 60) : role.label;
@@ -145,13 +162,13 @@ async function deleteRole(env, key) {
 export async function handle(request, env, segments, url, guard) {
   if (segments[0] !== 'roles') return null;
   const key = segments[1] ? cleanText(segments[1], 60) : '';
-  if (!key && request.method === 'GET') return listRoles(env);
+  if (!key && request.method === 'GET') return listRoles(env, guard);
   // Sửa vai trò = cấp quyền gián tiếp → chỉ Quản trị (cấp cao / hệ thống), dù vai trò khác có được 'phan-quyen'.
   if (!guard || (!guard.isSuper && !(guard.roles || []).includes('admin'))) {
     return bad('Chỉ Quản trị hệ thống mới thay đổi được vai trò và phân quyền', 403);
   }
-  if (!key && request.method === 'POST') return createRole(request, env);
-  if (key && !segments[2] && request.method === 'PUT') return updateRole(request, env, key);
+  if (!key && request.method === 'POST') return createRole(request, env, guard);
+  if (key && !segments[2] && request.method === 'PUT') return updateRole(request, env, key, guard);
   if (key && !segments[2] && request.method === 'DELETE') return deleteRole(env, key);
   return null;
 }

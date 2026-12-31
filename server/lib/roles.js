@@ -36,14 +36,20 @@ export const ROLE_LABELS = {
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
   'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'bao-hiem', 'doi-soat', 'bao-cao',
-  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu', 'tich-hop',
+  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu', 'tich-hop', 'ho-so-tai-san',
 ];
 
-const ALL_WRITE = Object.fromEntries(MODULE_KEYS.map((key) => [key, 'w']));
+/**
+ * Phân hệ chỉ Quản trị cấp cao có sẵn, và chỉ Quản trị cấp cao mới cấp cho vai trò / người khác được:
+ * hồ sơ đất đai, tài sản, bộ hồ sơ ngân hàng. Vai trò 'admin' KHÔNG tự có (đối tác ngoài cũng có thể giữ 'admin').
+ */
+export const SUPER_ONLY_MODULES = ['ho-so-tai-san'];
+
+const ALL_WRITE = Object.fromEntries(MODULE_KEYS.filter((key) => !SUPER_ONLY_MODULES.includes(key)).map((key) => [key, 'w']));
 
 export const ROLE_PERMISSIONS = {
-  super_admin: ALL_WRITE,
-  // Toàn quyền, kể cả tạo tài khoản nhân viên, xem nhật ký, sao lưu dữ liệu.
+  super_admin: Object.fromEntries(MODULE_KEYS.map((key) => [key, 'w'])),
+  // Toàn quyền trừ SUPER_ONLY_MODULES, kể cả tạo tài khoản nhân viên, xem nhật ký, sao lưu dữ liệu.
   admin: ALL_WRITE,
   // Điều hành mọi nghiệp vụ; xem (không sửa) danh sách nhân viên & vai trò; xem nhật ký; không tải bản sao lưu.
   manager: { ...ALL_WRITE, 'nhan-vien': 'r', 'phan-quyen': 'r', 'nhat-ky': 'r', 'sao-luu': undefined, 'tich-hop': 'r' },
@@ -149,6 +155,8 @@ export function modulesForEndpoint(rest, method) {
     // Thu hồi phiên đăng nhập của khách: thuộc quản lý khách hàng.
     case 'users': return ['khach-hang'];
     case 'audit': return ['nhat-ky'];
+    // Trung tâm hồ sơ tài sản & đầu tư — nội bộ.
+    case 'assets': return ['ho-so-tai-san'];
     default: return [];
   }
 }

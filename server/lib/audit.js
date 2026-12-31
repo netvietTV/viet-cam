@@ -16,7 +16,7 @@ const MODULE_LABELS = {
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
   export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner', posts: 'Bài viết', 'post-categories': 'Chuyên mục bài viết',
-  'flash-sales': 'Flash Sale', roles: 'Vai trò & phân quyền', users: 'Tài khoản khách',
+  'flash-sales': 'Flash Sale', roles: 'Vai trò & phân quyền', assets: 'Hồ sơ tài sản', users: 'Tài khoản khách',
 };
 
 const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
@@ -124,6 +124,14 @@ export function describe(method, rest, url) {
   }
   if (head === 'partner-applications' && method === 'POST') {
     summary = { approve: 'Duyệt hồ sơ đối tác', reject: 'Từ chối hồ sơ đối tác', revoke: 'Thu hồi quyền đối tác' }[rest[2]] || summary;
+  }
+  if (head === 'assets') {
+    summary = {
+      'records POST': 'Thêm mục hồ sơ tài sản', 'records PUT': 'Cập nhật mục hồ sơ tài sản', 'records DELETE': 'Xoá mục hồ sơ tài sản',
+      'files POST': rest[3] === 'complete' ? 'Hoàn tất tải tệp hồ sơ tài sản' : 'Bắt đầu tải tệp hồ sơ tài sản',
+      'files GET': 'Mở / tải tệp hồ sơ tài sản', 'files PATCH': 'Sửa thông tin tệp hồ sơ tài sản', 'files DELETE': 'Gỡ tệp hồ sơ tài sản',
+      'dossiers POST': 'Xuất bộ hồ sơ ngân hàng',
+    }[rest[1] + ' ' + method] || summary;
   }
   if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
   const action = summary;

@@ -15,7 +15,7 @@ import { json, bad, cleanText } from '../../lib/http.js';
 import { paging, searchTerm, rangeOf, nowSeconds } from '../../lib/admin.js';
 import { hashPassword, revokeUserSessions } from '../../lib/auth.js';
 import { roleCatalog, setUserRoles, activeHolders, primaryRoleOf } from '../../lib/rbac.js';
-import { ROLE_LABELS } from '../../lib/roles.js';
+import { ROLE_LABELS, SUPER_ONLY_MODULES, can } from '../../lib/roles.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -110,12 +110,21 @@ async function readStaffRoles(env, body) {
   return { keys };
 }
 
+/** Trong các vai trò `keys` có vai trò nào mở được phân hệ nội bộ (hồ sơ tài sản) không. */
+async function hasSuperOnly(env, keys) {
+  if (!keys.length) return false;
+  return !!(await env.DB.prepare(
+    `SELECT 1 AS x FROM role_permissions WHERE role_key IN (${keys.map(() => '?').join(',')}) AND module_key IN (${SUPER_ONLY_MODULES.map(() => '?').join(',')}) LIMIT 1`,
+  ).bind(...keys, ...SUPER_ONLY_MODULES).first());
+}
+
 /** Người thao tác có được cấp / gỡ các vai trò `changed` không. */
-function privilegeProblem(guard, changed) {
+async function privilegeProblem(env, guard, changed) {
   if (changed.includes('super_admin') && !guard.isSuper) return 'Chỉ Quản trị cấp cao mới cấp / gỡ được quyền Quản trị cấp cao';
   if (changed.includes('admin') && !guard.isSuper && !(guard.roles || []).includes('admin')) {
     return 'Chỉ Quản trị hệ thống mới cấp / gỡ được quyền quản trị';
   }
+  if (!guard.isSuper && (await hasSuperOnly(env, changed))) return 'Chỉ Quản trị cấp cao mới cấp / gỡ được vai trò có quyền Hồ sơ tài sản & đầu tư';
   return '';
 }
 
@@ -131,7 +140,7 @@ async function createStaff(request, env, guard) {
 
   if (!EMAIL_RE.test(email)) return bad('Email không hợp lệ');
   if (!roles.length) return bad('Vui lòng chọn ít nhất một vai trò');
-  const problem = privilegeProblem(guard, roles);
+  const problem = await privilegeProblem(env, guard, roles);
   if (problem) return bad(problem, 403);
 
   const existing = await env.DB.prepare('SELECT * FROM app_users WHERE email = ?').bind(email).first();
@@ -185,7 +194,7 @@ async function updateStaff(request, env, id, guard) {
     ...nextRoles.filter((k) => !current.staffKeys.includes(k)),
     ...current.staffKeys.filter((k) => !nextRoles.includes(k)),
   ];
-  const problem = privilegeProblem(guard, changed);
+  const problem = await privilegeProblem(env, guard, changed);
   if (problem) return bad(problem, 403);
 
   const losesSuper = current.staffKeys.includes('super_admin') && (!nextRoles.includes('super_admin') || status !== 'active');
@@ -205,18 +214,20 @@ async function updateStaff(request, env, id, guard) {
 }
 
 /** Kiểm tra người thao tác có được động vào tài khoản nhân viên `current` không (đặt mật khẩu, thu hồi phiên). */
-function targetProblem(guard, current) {
+async function targetProblem(env, guard, current) {
   if (current.staffKeys.includes('super_admin') && !guard.isSuper) return 'Chỉ Quản trị cấp cao mới thao tác được trên tài khoản Quản trị cấp cao';
   if (current.staffKeys.includes('admin') && !guard.isSuper && !(guard.roles || []).includes('admin')) {
     return 'Chỉ Quản trị hệ thống mới thao tác được trên tài khoản quản trị viên';
   }
+  // Đặt lại mật khẩu = vào được tài khoản đó → cũng phải là Quản trị cấp cao.
+  if (!guard.isSuper && (await hasSuperOnly(env, current.staffKeys))) return 'Chỉ Quản trị cấp cao mới thao tác được trên tài khoản có quyền Hồ sơ tài sản & đầu tư';
   return '';
 }
 
 async function resetStaffPassword(env, id, guard) {
   const current = await loadStaff(env, id);
   if (!current || !current.staffKeys.length) return bad('Không tìm thấy nhân viên', 404);
-  const problem = targetProblem(guard, current);
+  const problem = await targetProblem(env, guard, current);
   if (problem) return bad(problem, 403);
   const password = randomPassword();
   const { hash, salt } = await hashPassword(password);
@@ -229,7 +240,7 @@ async function resetStaffPassword(env, id, guard) {
 async function revokeStaffSessions(env, id, guard) {
   const current = await loadStaff(env, id);
   if (!current || !current.staffKeys.length) return bad('Không tìm thấy nhân viên', 404);
-  const problem = targetProblem(guard, current);
+  const problem = await targetProblem(env, guard, current);
   if (problem) return bad(problem, 403);
   const self = guard.user && guard.user.id === id;
   const revoked = await revokeUserSessions(env, id, 'admin_revoke', self ? guard.user.session_id : '');
@@ -245,7 +256,7 @@ async function revokeCustomerSessions(env, id) {
   return json({ ok: true, revoked });
 }
 
-async function listAudit(env, url) {
+async function listAudit(env, url, guard) {
   const { page, pageSize, offset } = paging(url, 30);
   const q = searchTerm(url);
   const module = cleanText(url.searchParams.get('module'), 30);
@@ -255,6 +266,9 @@ async function listAudit(env, url) {
 
   const clauses = ['created_at BETWEEN ? AND ?'];
   const binds = [from, to];
+  // Thao tác trên hồ sơ tài sản chỉ hiện với người có quyền vào phân hệ đó.
+  const seeAssets = can(guard.permissions, 'ho-so-tai-san', 'r');
+  if (!seeAssets) clauses.push("module <> 'assets'");
   if (module) { clauses.push('module = ?'); binds.push(module); }
   if (actor) { clauses.push('actor_id = ?'); binds.push(actor); }
   if (onlyDenied) clauses.push('status = 403');
@@ -279,7 +293,7 @@ async function listAudit(env, url) {
       module: r.module, action: r.action, target: r.target || '', summary: r.summary,
       detail: r.detail || '', ip: r.ip || '', status: Number(r.status), createdAt: r.created_at,
     })),
-    modules: (modulesRes.results || []).map((r) => r.module),
+    modules: (modulesRes.results || []).map((r) => r.module).filter((m) => seeAssets || m !== 'assets'),
     total,
     page,
     hasMore: offset + (rows.results || []).length < total,
@@ -301,6 +315,6 @@ export async function handle(request, env, segments, url, guard) {
     }
     if (segments[1] && !segments[2] && request.method === 'PATCH') return updateStaff(request, env, segments[1], guard);
   }
-  if (segments[0] === 'audit' && !segments[1] && request.method === 'GET') return listAudit(env, url);
+  if (segments[0] === 'audit' && !segments[1] && request.method === 'GET') return listAudit(env, url, guard);
   return null;
 }

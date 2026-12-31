@@ -153,6 +153,15 @@ export class SupabaseBucket {
     if (!res.ok) throw new Error('Supabase Storage download failed: ' + res.status);
     return { body: res.body, httpMetadata: { contentType: res.headers.get('content-type') || undefined } };
   }
+
+  /** Đoạn [start, end) của tệp, hoặc null nếu không có. */
+  async getRange(key, start, end) {
+    const res = await fetch(this.objectUrl(key), { headers: { ...this.headers, Range: 'bytes=' + start + '-' + (end - 1) } });
+    if (res.status === 400 || res.status === 404) return null;
+    if (!res.ok) throw new Error('Supabase Storage download failed: ' + res.status);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return res.status === 206 ? bytes : bytes.subarray(start, end); // kho bỏ qua Range → tự cắt
+  }
 }
 
 export class FsBucket {
@@ -192,5 +201,9 @@ export class FsBucket {
     } catch (_) {
       return null;
     }
+  }
+
+  async getRange(key, start, end) {
+    try { return (await fs.readFile(this.filePath(key))).subarray(start, end); } catch (_) { return null; }
   }
 }

@@ -1302,6 +1302,68 @@ const EXTRA_MIGRATIONS = [
         WHERE sub LIKE '%giao 1–3 ngày toàn quốc%';
       DELETE FROM _kv WHERE key IN ('cache:home', 'cache:categories');`,
   },
+  {
+    id: 83,
+    // v83 — (31/12/2026) Trung tâm quản lý hồ sơ tài sản & đầu tư (nội bộ, /admin/ho-so-tai-san).
+    //  - asset_records: mục trong 4 thư mục (thửa đất, lô hàng, hạng mục dự án); asset_history: mốc giá trị / số lượng / tiến độ.
+    //  - asset_files: PDF / ảnh trong kho RIÊNG TƯ; asset_chunks: phần đang tải; asset_dossiers: bộ hồ sơ đã xuất cho ngân hàng.
+    //  - Quyền: chỉ super_admin (xem SUPER_ONLY_MODULES).
+    sql: `CREATE TABLE IF NOT EXISTS asset_records (
+        id TEXT PRIMARY KEY,
+        folder TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL,
+        location TEXT, owner TEXT, note TEXT,
+        unit TEXT,
+        value BIGINT CHECK (value >= 0),
+        quantity NUMERIC(16,3) CHECK (quantity >= 0),
+        spent BIGINT CHECK (spent >= 0),
+        progress INTEGER CHECK (progress BETWEEN 0 AND 100),
+        valued_on TEXT, start_on TEXT, due_on TEXT,
+        details TEXT NOT NULL DEFAULT '{}',
+        version INTEGER NOT NULL DEFAULT 1,
+        created_by TEXT, updated_by TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS asset_history (
+        id TEXT PRIMARY KEY,
+        record_id TEXT NOT NULL REFERENCES asset_records(id),
+        value BIGINT, quantity NUMERIC(16,3), unit TEXT, spent BIGINT, progress INTEGER,
+        status TEXT NOT NULL, note TEXT, created_by TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_asset_history_record ON asset_history(record_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS asset_files (
+        id TEXT PRIMARY KEY,
+        folder TEXT NOT NULL,
+        record_id TEXT REFERENCES asset_records(id),
+        doc_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        size INTEGER NOT NULL CHECK (size > 0),
+        status TEXT NOT NULL CHECK (status IN ('uploading', 'ready', 'removed')),
+        storage_key TEXT, sha256 TEXT, uploaded_by TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_asset_files_record ON asset_files(record_id);
+      CREATE TABLE IF NOT EXISTS asset_chunks (
+        file_id TEXT NOT NULL REFERENCES asset_files(id) ON DELETE CASCADE,
+        idx INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        PRIMARY KEY (file_id, idx)
+      );
+      CREATE TABLE IF NOT EXISTS asset_dossiers (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        bank TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_by TEXT,
+        created_at INTEGER NOT NULL
+      );
+      ${newModuleSeedSql('ho-so-tai-san')}`,
+  },
 ];
 
 /** v80: thay câu "mỗi túi 2kg / 5kg = 1 suất" trong bài viết bằng quy tắc 10kg — chỉ thay đúng câu cũ, phần khác giữ nguyên. */
