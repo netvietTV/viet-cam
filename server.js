@@ -14,9 +14,11 @@ import { handle as pricingRoutes } from './server/routes/pricing.js';
 import { handle as quotationRoutes } from './server/routes/quotations.js';
 import { handle as creditRoutes } from './server/routes/credit.js';
 import { handle as webhookRoutes } from './server/routes/webhooks.js';
+import { handle as investRoutes } from './server/routes/invest.js';
 import { handleSeo, isSeoPath } from './server/seo.js';
+import { handleInvestPage, isInvestPath } from './server/invest-page.js';
 
-const ROUTES = [webhookRoutes, authRoutes, accountRoutes, partnerRoutes, pricingRoutes, quotationRoutes, creditRoutes, catalogRoutes, postRoutes, dealerRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, adminRoutes];
+const ROUTES = [webhookRoutes, authRoutes, accountRoutes, partnerRoutes, pricingRoutes, quotationRoutes, creditRoutes, catalogRoutes, postRoutes, dealerRoutes, orderRoutes, affiliateRoutes, insuranceRoutes, mediaRoutes, investRoutes, adminRoutes];
 
 function notFound() {
   return new Response(JSON.stringify({ error: 'Không tìm thấy API' }), {
@@ -27,6 +29,11 @@ function notFound() {
 
 export async function handle(request, env) {
   const url = new URL(request.url);
+
+  // Website Việt Cam Đầu Tư (tên miền vietcam360.vn hoặc /dau-tu) — kiểm tra trước vì "/" của tên miền đó là site khác.
+  if ((request.method === 'GET' || request.method === 'HEAD') && isInvestPath(url)) {
+    return handleInvestPage(request, env, url, () => migrate(env));
+  }
 
   // Trang dựng sẵn cho Google (robots.txt, sitemap.xml, tin tức, sản phẩm, danh mục) — xem server/seo.js.
   // Database lỗi thì handleSeo vẫn trả trang gốc: SEO không bao giờ được làm hỏng trang bán hàng.

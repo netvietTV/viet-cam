@@ -6,6 +6,7 @@ Chạy trên **Vercel** (giao diện tĩnh + một Vercel Function cho `/api/*`)
 |---|---|
 | Giao diện | React 18 + TypeScript (`src/`), build từng file bằng esbuild ra `dist/`. URL sạch (History API), không dùng `#` |
 | Trang quản trị | Ứng dụng riêng tại `/admin` (`admin.html` + `src/admin/`), trang đăng nhập riêng `/admin/login`, phiên đăng nhập riêng |
+| Website đầu tư | Site riêng (`invest.html` + `src/invest/`), chạy ở **www.vietcam360.vn** (web bán gạo ở www.vtvvietcam.vn; link gạo cũ trên vietcam360.vn tự chuyển sang), localhost xem tại `/dau-tu`. Nội dung nhập tại `/admin/dau-tu`, tách hẳn hồ sơ tài sản nội bộ. Bật tên miền: Vercel → Settings → Domains thêm `dautu.vietcam360.vn`, rồi tạo bản ghi DNS Vercel yêu cầu |
 | API | `server.js` + `server/routes/*`, chạy trong Vercel Function `api/index.js` |
 | Database | Supabase PostgreSQL. Route vẫn viết theo API kiểu D1 (`env.DB.prepare(...)`), lớp `server/platform/pg-d1.js` dịch sang Postgres |
 | Ảnh sản phẩm | Supabase Storage (bucket `media`), phục vụ qua `/api/media/<key>` |

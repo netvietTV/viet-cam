@@ -1,4 +1,5 @@
 import { ensurePlatformTables } from '../platform/services.js';
+import { INFO_PAGES, certImage } from '../../src/constants/info-content.js';
 import { STAFF_ROLES, CUSTOMER_ROLES, ROLE_LABELS, MODULE_KEYS, permissionsFor } from './roles.js';
 
 let _migratePromise = null;
@@ -1369,7 +1370,153 @@ const EXTRA_MIGRATIONS = [
     // v84 — (31/12/2026) Gỡ Hợp tác xã Nông nghiệp Xanh Việt Nam khỏi bài viết (trang Chứng nhận gỡ trong code). Chỉ thay đúng câu cũ.
     sql: removeCoopTextSql(),
   },
+  {
+    id: 85,
+    // v85 — (31/12/2026) Website Việt Cam Đầu Tư: dự án, đối tác công khai và thông tin nhà đầu tư để lại.
+    // Tách hẳn asset_records (hồ sơ nội bộ). Hai dự án trong kho nội bộ chỉ tạo BẢN NHÁP có tên, chờ nhập nội dung rồi mới đăng.
+    // Mục đã đăng sẵn chỉ dùng thông tin đang công khai ở /gioi-thieu và /chung-nhan.
+    sql: investSql(),
+  },
+  {
+    id: 86,
+    // v86 — (31/12/2026) Website đầu tư: giấy tờ công khai (lấy từ trang /chung-nhan của web gạo) + nội dung trang chủ sửa được.
+    // Ba phiếu CASE-SMQ ghi tên Hợp tác xã Nông nghiệp Xanh Việt Nam (đã gỡ ở v84) → để bản nháp, người quản trị quyết định.
+    sql: investDocsSql(),
+  },
+  {
+    id: 87,
+    // v87 — (31/12/2026) Website đầu tư: tin tức. Ba bài đầu chỉ tóm tắt giấy tờ đã công khai ở v86, không thêm thông tin mới.
+    sql: investNewsSql(),
+  },
+  {
+    id: 88,
+    // v88 — (31/12/2026) Web gạo chỉ dùng vtvvietcam.vn; vietcam360.vn thành website đầu tư. Đổi tên miền ghi trong bài viết và mô tả sản phẩm.
+    sql: `UPDATE posts SET title = replace(title, 'vietcam360.vn', 'vtvvietcam.vn'), body = replace(body, 'vietcam360.vn', 'vtvvietcam.vn'), meta_description = replace(meta_description, 'vietcam360.vn', 'vtvvietcam.vn')
+        WHERE title LIKE '%vietcam360.vn%' OR body LIKE '%vietcam360.vn%' OR meta_description LIKE '%vietcam360.vn%';
+      UPDATE products SET description = replace(description, 'vietcam360.vn', 'vtvvietcam.vn') WHERE description LIKE '%vietcam360.vn%';`,
+  },
 ];
+
+function investNewsSql() {
+  const now = 'CAST(EXTRACT(EPOCH FROM now()) AS INTEGER)';
+  const posts = [
+    ['bao-minh-ben-nghe-doi-tac-chien-luoc', 'Bảo Minh Bến Nghé xác nhận Việt Cam là đối tác chiến lược', 'Hai bên hợp tác triển khai các sản phẩm bảo hiểm của Bảo Minh Bến Nghé, theo giấy chứng nhận ngày 30/11/2026.',
+      'Ngày 30/11/2026, Công ty Bảo Minh Bến Nghé, thuộc Tổng Công ty Cổ phần Bảo Minh, cấp giấy chứng nhận Việt Cam là đối tác chiến lược.\n## Nội dung hợp tác\nHai bên cùng triển khai các sản phẩm bảo hiểm của Bảo Minh Bến Nghé. Danh sách sản phẩm nằm trong Phụ lục 1 kèm theo giấy chứng nhận, theo Hợp đồng hợp tác số 03/2026/HĐHT/BMBNg-VietCam.\n## Xem giấy chứng nhận\nBản scan đủ 4 trang được đăng ở mục Giấy tờ của website này.', '/images/dau-tu/tphcm.jpg'],
+    ['mitsubishi-truong-chinh-doi-tac-chien-luoc', 'Mitsubishi Ô tô Trường Chinh xác nhận hợp tác chiến lược với Việt Cam', 'Công ty Cổ phần Ô tô Trường Chinh xác nhận Việt Cam là đối tác chiến lược, cùng triển khai các sản phẩm ô tô.',
+      'Ngày 04/12/2026, Công ty Cổ phần Ô tô Trường Chinh cấp giấy xác nhận Việt Cam là đối tác chiến lược.\nTheo giấy xác nhận, hai bên hợp tác triển khai các sản phẩm ô tô cùng Mitsubishi Ô tô Trường Chinh.\nBản scan giấy xác nhận được đăng ở mục Giấy tờ của website này.', '/images/chung-nhan/oto-1.jpg'],
+    ['ket-qua-thu-nghiem-gao-st25-tai-eurofins', 'Kết quả thử nghiệm hai mẫu gạo ST25 tại Eurofins Sắc Ký Hải Đăng', 'Hai mẫu gạo ST25 Lúa Tôm và ST25 Dak Lak không phát hiện cadimi, chì, aflatoxin và ochratoxin A.',
+      'Eurofins Sắc Ký Hải Đăng trả kết quả thử nghiệm sơ bộ ngày 15/01/2026 cho hai mẫu gạo ST25.\n## Gạo ST25 Lúa Tôm\n- Không phát hiện cadimi, chì, aflatoxin, ochratoxin A và côn trùng.\n- Arsen 0,06 mg/kg.\n- Azoxystrobin và imidacloprid ở mức vết, dưới 0,01 mg/kg.\n## Gạo ST25 Dak Lak\n- Không phát hiện cadimi, chì, aflatoxin, ochratoxin A và côn trùng.\n- Arsen 0,14 mg/kg.\n- Pirimiphos-methyl, isoprothiolane và tricyclazole ở mức vết, dưới 0,01 mg/kg.\n## Lưu ý\nKết quả chỉ áp dụng cho mẫu đã gửi thử nghiệm. Bản scan đầy đủ được đăng ở mục Giấy tờ.', '/images/dau-tu/hat-gao.jpg'],
+  ];
+  return `CREATE TABLE IF NOT EXISTS invest_news (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        summary TEXT, body TEXT, cover TEXT,
+        posted_on TEXT NOT NULL,
+        published INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      ${posts.map(([slug, title, summary, body, cover], i) => `INSERT INTO invest_news (id, slug, title, summary, body, cover, posted_on, published, sort_order, created_at, updated_at)
+        VALUES (${[slug, slug, title, summary, body, cover, '2026-12-31'].map(sqlText).join(', ')}, 1, ${i + 1}, ${now}, ${now}) ON CONFLICT DO NOTHING;`).join('\n      ')}`;
+}
+
+function investDocsSql() {
+  const now = 'CAST(EXTRACT(EPOCH FROM now()) AS INTEGER)';
+  const groups = { 'giay-phep': 'license', 'doi-tac': 'partner', 'nha-may-san-xuat': 'license', 'kiem-nghiem-ut-hanh': 'quality', 'kiem-nghiem': 'quality' };
+  const partnerOf = { 'bao-minh-ben-nghe': 'bao-minh-ben-nghe', 'mitsubishi-truong-chinh': 'mitsubishi-truong-chinh', 'ut-hanh-attp': 'cong-thanh-ut-hanh' };
+  const all = INFO_PAGES['chung-nhan'].groups;
+  const rows = Object.keys(groups).flatMap((id) => {
+    const group = all.find((g) => g.id === id);
+    return (group ? group.docs : []).map((d) => [
+      d.id, d.title, d.kind, groups[id], d.issuer, d.date, d.summary, JSON.stringify(d.pages.map((p) => certImage(p))), partnerOf[d.id] || '', groups[id] === 'partner' ? '' : id === 'giay-phep' ? '' : 'chuoi-lua-gao-viet-cam', id === 'kiem-nghiem' ? 0 : 1,
+    ]);
+  });
+  return `CREATE TABLE IF NOT EXISTS invest_docs (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT, category TEXT NOT NULL, issuer TEXT, issued_on TEXT, summary TEXT,
+        pages TEXT NOT NULL DEFAULT '[]',
+        partner_id TEXT, project_id TEXT,
+        published INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS invest_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT, updated_at INTEGER NOT NULL);
+      ${rows.map((r, i) => `INSERT INTO invest_docs (id, title, kind, category, issuer, issued_on, summary, pages, partner_id, project_id, published, sort_order, created_at, updated_at)
+        VALUES (${r.slice(0, 10).map(sqlText).join(', ')}, ${r[10]}, ${i + 1}, ${now}, ${now}) ON CONFLICT DO NOTHING;`).join('\n      ')}
+      UPDATE invest_partners SET link = '' WHERE link = 'https://www.vietcam360.vn/chung-nhan';`;
+}
+
+function investSql() {
+  const now = 'CAST(EXTRACT(EPOCH FROM now()) AS INTEGER)';
+  const project = (id, order, v) => `INSERT INTO invest_projects (id, slug, title, category, phase, location, summary, body, cover, gallery, facts, milestones, calling, published, sort_order, created_at, updated_at)
+      VALUES (${[id, id, v.title, v.category, v.phase, v.location || '', v.summary || '', v.body || '', v.cover || '', '[]', JSON.stringify(v.facts || []), '[]'].map(sqlText).join(', ')}, 0, ${v.published ? 1 : 0}, ${order}, ${now}, ${now})
+      ON CONFLICT DO NOTHING;`;
+  const partner = (id, order, name, field, role, logo, link) => `INSERT INTO invest_partners (id, name, field, role, logo, link, published, sort_order, created_at, updated_at)
+      VALUES (${[id, name, field, role, logo, link].map(sqlText).join(', ')}, 1, ${order}, ${now}, ${now}) ON CONFLICT DO NOTHING;`;
+  return `CREATE TABLE IF NOT EXISTS invest_projects (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        location TEXT, summary TEXT, body TEXT, cover TEXT,
+        gallery TEXT NOT NULL DEFAULT '[]',
+        facts TEXT NOT NULL DEFAULT '[]',
+        milestones TEXT NOT NULL DEFAULT '[]',
+        progress INTEGER CHECK (progress BETWEEN 0 AND 100),
+        calling INTEGER NOT NULL DEFAULT 0,
+        offer TEXT,
+        published INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS invest_partners (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        field TEXT, role TEXT, logo TEXT, link TEXT,
+        published INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS invest_leads (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT, company TEXT,
+        investor_type TEXT NOT NULL,
+        project_id TEXT, project_title TEXT,
+        message TEXT,
+        status TEXT NOT NULL DEFAULT 'new',
+        note TEXT, updated_by TEXT,
+        consent_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_invest_leads_created ON invest_leads(created_at DESC);
+      ${project('khu-cong-nghiep-long-phung', 1, { title: 'Khu công nghiệp Long Phụng', category: 'industrial', phase: 'planning' })}
+      ${project('nha-may-che-bien', 2, { title: 'Nhà máy chế biến', category: 'factory', phase: 'planning' })}
+      ${project('chuoi-lua-gao-viet-cam', 3, {
+        title: 'Chuỗi sản xuất và kinh doanh lúa gạo Việt Cam', category: 'agri', phase: 'operating', published: true, cover: '/images/hero-2.jpg',
+        location: 'Nhà máy tại phường Khánh Hậu, tỉnh Tây Ninh',
+        summary: 'Việt Cam hợp tác cùng Công Thành Út Hạnh từ vùng nguyên liệu, thu mua, chế biến, đóng gói đến tiêu thụ trong nước và xuất khẩu.',
+        body: '## Mô hình hợp tác\nViệt Cam tổ chức vùng nguyên liệu, thu mua lúa theo kế hoạch, phát triển thương hiệu và hệ thống phân phối.\nCông Thành Út Hạnh tiếp nhận, sấy, xay xát, chế biến, đóng gói và bảo quản gạo tại nhà máy.\n## Sản phẩm\nGạo ST25, gạo thơm, gạo lứt, gạo nếp và các dòng gạo theo nhu cầu của gia đình, đại lý, siêu thị và doanh nghiệp.',
+        facts: [
+          { label: 'Đơn vị sản xuất', value: 'Công ty TNHH MTV Công Thành Út Hạnh' },
+          { label: 'Thị trường', value: 'Trong nước và xuất khẩu' },
+          { label: 'An toàn thực phẩm', value: 'Giấy chứng nhận số 76/2025/NNPTNT-LAN, hiệu lực đến 19/05/2028' },
+        ],
+      })}
+      ${partner('cong-thanh-ut-hanh', 1, 'Công Thành Út Hạnh', 'Sản xuất lúa gạo', 'Đối tác sản xuất: sấy, xay xát, chế biến và đóng gói gạo Việt Cam.', '', 'https://congthanhuthanh.com/')}
+      ${partner('bao-minh-ben-nghe', 2, 'Bảo Minh Bến Nghé', 'Bảo hiểm', 'Đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm.', '/images/doi-tac/bao-minh.svg', 'https://www.vietcam360.vn/chung-nhan')}
+      ${partner('mitsubishi-truong-chinh', 3, 'Mitsubishi Ô tô Trường Chinh', 'Ô tô', 'Đối tác chiến lược, hợp tác triển khai các sản phẩm ô tô.', '', 'https://www.vietcam360.vn/chung-nhan')}
+      ${newModuleSeedSql('dau-tu')}`;
+}
 
 function removeCoopTextSql() {
   return [

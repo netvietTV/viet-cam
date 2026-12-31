@@ -16,7 +16,7 @@ const MODULE_LABELS = {
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
   export: 'Sao lưu', auth: 'Đăng nhập', banners: 'Banner', posts: 'Bài viết', 'post-categories': 'Chuyên mục bài viết',
-  'flash-sales': 'Flash Sale', roles: 'Vai trò & phân quyền', assets: 'Hồ sơ tài sản', users: 'Tài khoản khách',
+  'flash-sales': 'Flash Sale', roles: 'Vai trò & phân quyền', assets: 'Hồ sơ tài sản', invest: 'Website đầu tư', users: 'Tài khoản khách',
 };
 
 const METHOD_LABELS = { POST: 'Tạo / thực hiện', PATCH: 'Cập nhật', PUT: 'Cập nhật', DELETE: 'Xoá / ẩn' };
@@ -132,6 +132,11 @@ export function describe(method, rest, url) {
       'files GET': 'Mở / tải tệp hồ sơ tài sản', 'files PATCH': 'Sửa thông tin tệp hồ sơ tài sản', 'files DELETE': 'Gỡ tệp hồ sơ tài sản',
       'dossiers POST': 'Xuất bộ hồ sơ ngân hàng',
     }[rest[1] + ' ' + method] || summary;
+  }
+  if (head === 'invest') {
+    const what = { projects: 'dự án', partners: 'đối tác', docs: 'giấy tờ', news: 'bài viết', settings: 'nội dung trang', leads: 'nhà đầu tư' }[rest[1]] || '';
+    const verb = rest[2] === 'reorder' ? 'Sắp xếp' : { POST: 'Thêm', PUT: 'Sửa', PATCH: 'Cập nhật', DELETE: 'Xoá' }[method] || 'Xem';
+    summary = verb + ' ' + what + ' trên website đầu tư';
   }
   if (!summary) summary = (METHOD_LABELS[method] || (method === 'GET' ? 'Xem' : method)) + ' ' + label.toLowerCase();
   const action = summary;

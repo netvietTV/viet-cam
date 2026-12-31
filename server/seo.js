@@ -24,12 +24,12 @@ import { BRAND_DATA } from '../src/lib/brand-data.js';
 import { policyInline } from '../src/constants/policy-content.js';
 import { INFO_PAGES, INFO_PAGE_ORDER, INFO_PATHS, LEGACY_INFO_SLUGS, ABOUT_PRODUCTS, faqItems, certImage, viDate, infoPath, infoSlugOf } from '../src/constants/info-content.js';
 
-// Các tên miền CHÍNH chạy song song (cùng nội dung): mỗi tên miền tự làm canonical / sitemap / robots cho mình.
+// Tên miền của web bán gạo (vietcam360.vn là website đầu tư — xem server/invest-page.js).
 // Thêm tên miền: biến môi trường SITE_HOSTS (cách nhau dấu phẩy) hoặc sửa danh sách này. Tên miền khác
 // (bản preview *.vercel.app…) → dùng SITE_URL như trước để Google không lập chỉ mục bản preview.
-const DEFAULT_SITE_HOSTS = ['www.vietcam360.vn', 'vietcam360.vn', 'www.vtvvietcam.vn', 'vtvvietcam.vn'];
+const DEFAULT_SITE_HOSTS = ['www.vtvvietcam.vn', 'vtvvietcam.vn'];
 // Tên miền ghi cứng trong index.html (canonical, og, JSON-LD) — thay bằng tên miền đang truy cập khi dựng trang.
-const TEMPLATE_ORIGIN = 'https://www.vietcam360.vn';
+const TEMPLATE_ORIGIN = 'https://www.vtvvietcam.vn';
 
 export function siteOrigin(env, url) {
   const hosts = String(env.SITE_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);

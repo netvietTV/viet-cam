@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle } from '../server.js';
 import { isSeoPath } from '../server/seo.js';
+import { isInvestPath } from '../server/invest-page.js';
 import { getEnv } from '../server/platform/env.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,7 +78,7 @@ const server = http
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:' + port));
     try {
       // Giống vercel.json: /api/* và các trang SEO dựng sẵn (server/seo.js) đi qua function.
-      if (url.pathname === '/api' || url.pathname.startsWith('/api/') || isSeoPath(url.pathname)) await serveApi(req, res, url);
+      if (url.pathname === '/api' || url.pathname.startsWith('/api/') || isInvestPath(url) || isSeoPath(url.pathname)) await serveApi(req, res, url);
       else serveStatic(req, res, url);
     } catch (error) {
       console.error('[dev] ' + req.method + ' ' + url.pathname + ' → ' + (error.stack || error));

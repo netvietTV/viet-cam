@@ -1106,3 +1106,21 @@
   .as-info { grid-template-columns: 1fr; }
   .as-dossier { flex-direction: column; align-items: stretch; }
 }
+
+/* ---------------------------------------------------------------- website đầu tư (features/admin/invest.tsx) */
+.iva-warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--gold-50); font-size: 13px; }
+.iva-warn svg { flex: none; margin-top: 2px; }
+.iva-pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; }
+.iva-imgs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.iva-thumb { position: relative; width: 104px; height: 70px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.iva-thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.iva-thumb button { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: rgba(15, 25, 40, .75); color: #fff; }
+.iva-pick { position: relative; cursor: pointer; }
+.iva-pick.off { opacity: .6; }
+.iva-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.iva-imgs.doc .iva-thumb { width: 84px; height: 118px; }
+.iva-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.iva-todo button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 10px 15px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.iva-todo li:last-child button { border-bottom: 0; }
+.iva-todo button:hover { background: var(--bg); }
+.iva-act { display: flex; flex-wrap: wrap; gap: 6px; }

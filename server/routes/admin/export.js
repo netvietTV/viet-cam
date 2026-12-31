@@ -8,7 +8,8 @@ import { can } from '../../lib/roles.js';
 // Bảng hồ sơ bảo hiểm chứa thông tin cá nhân (người mua, người thụ hưởng, CCCD, ngày sinh).
 // Mặc định KHÔNG xuất; chỉ xuất khi gọi kèm ?include_sensitive=1.
 // order_invoices: mã số thuế / CCCD người mua trên hoá đơn.
-const SENSITIVE_TABLES = ['insurance_policies', 'order_invoices'];
+// invest_leads: họ tên, số điện thoại nhà đầu tư để lại trên website đầu tư.
+const SENSITIVE_TABLES = ['insurance_policies', 'order_invoices', 'invest_leads'];
 
 // Hồ sơ tài sản & ngân hàng: chỉ người có quyền 'ho-so-tai-san' mới xuất được (và vẫn phải kèm include_sensitive=1).
 const ASSET_TABLES = ['asset_records', 'asset_history', 'asset_files', 'asset_dossiers'];

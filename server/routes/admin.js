@@ -30,8 +30,9 @@ import * as notifications from './admin/notifications.js';
 import * as settings from './admin/settings.js';
 import * as integrations from './admin/integrations.js';
 import * as assets from './admin/assets.js';
+import * as invest from './admin/invest.js';
 
-const MODULES = [reports, settings, integrations, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales, assets];
+const MODULES = [reports, settings, integrations, catalog, sales, customers, partners, pricing, quotations, credit, payments, insurance, marketing, dump, staff, roles, banners, posts, flashSales, assets, invest];
 
 /** GET cũng ghi nhật ký với các API nhạy cảm: tải toàn bộ dữ liệu ra ngoài. */
 const AUDITED_READS = new Set(['export']);

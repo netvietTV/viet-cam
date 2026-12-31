@@ -29,8 +29,8 @@ function copy(from, to) {
 
 const hashOf = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
 
-// Hai điểm vào: trang bán hàng và trang quản trị. Khoá = tên file đầu ra.
-const ENTRIES = { main: 'src/main.tsx', admin: 'src/admin/main.tsx' };
+// Ba điểm vào: trang bán hàng, trang quản trị, website đầu tư. Khoá = tên file đầu ra.
+const ENTRIES = { main: 'src/main.tsx', admin: 'src/admin/main.tsx', invest: 'src/invest/main.tsx' };
 const assetNames = {}; // 'main' → 'assets/main-ab12cd34ef.js', 'styles/main.css' → 'styles/main-….css'
 
 async function buildScripts() {
@@ -78,7 +78,7 @@ function buildStyles() {
 
 function buildHtml() {
   // index.html = trang bán hàng, admin.html = trang quản trị (/admin).
-  for (const [page, entry] of [['index.html', 'main'], ['admin.html', 'admin']]) {
+  for (const [page, entry] of [['index.html', 'main'], ['admin.html', 'admin'], ['invest.html', 'invest']]) {
     let html = fs.readFileSync(path.join(root, page), 'utf8');
     html = html.replace(/<script type="module" src="\/src\/[^"]+"><\/script>/, '<script type="module" src="/' + assetNames[entry] + '"></script>');
     html = html.replace(/href="\/(styles\/[^"]+\.css)"/g, (m, rel) => (assetNames[rel] ? 'href="/' + assetNames[rel] + '"' : m));
@@ -168,4 +168,5 @@ if (watch) {
   fs.watch(path.join(root, 'styles'), { recursive: true }, () => rebuild('styles'));
   fs.watch(path.join(root, 'index.html'), () => rebuild('html'));
   fs.watch(path.join(root, 'admin.html'), () => rebuild('html'));
+  fs.watch(path.join(root, 'invest.html'), () => rebuild('html'));
 }

@@ -45,4 +45,5 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'sao-luu': 'Sao lưu dữ liệu',
   'tich-hop': 'Tích hợp API',
   'ho-so-tai-san': 'Hồ sơ tài sản & đầu tư (nội bộ)',
+  'dau-tu': 'Website đầu tư (dự án, đối tác, giấy tờ, nhà đầu tư quan tâm)',
 };

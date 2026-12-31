@@ -1346,6 +1346,91 @@ try {
   check('hết thời gian khoá → đăng nhập lại được, bộ đếm về 0', unlocked.status === 200, 'status ' + unlocked.status);
   const legacyHash = await sql`SELECT password_hash FROM app_users WHERE email = ${custEmail}`;
   check('mật khẩu lưu bằng bcrypt', /^\$2[aby]\$/.test(legacyHash[0].password_hash || ''));
+
+  // ---------- website đầu tư ----------
+  {
+    const T = 'Smoke dự án ' + run;
+    const N = 'Smoke NĐT ' + run;
+    const project = { title: T, category: 'factory', phase: 'active', summary: 'Mô tả ngắn cho dự án kiểm thử.', facts: [{ label: 'Quy mô', value: '1 ha' }], milestones: [], gallery: [], progress: 40, published: false };
+    const lead0 = { name: N, phone: '0900 000 000', investorType: 'personal', consent: true };
+    const made = await call('đầu tư: thêm dự án nháp', 'POST', '/admin/invest/projects', project);
+    let site = await call('đầu tư: trang công khai', 'GET', '/invest', undefined, { auth: false });
+    check('đầu tư: bản nháp không lộ ra ngoài', !JSON.stringify(site).includes(T));
+    await call('đầu tư: quan tâm dự án nháp → 400', 'POST', '/invest/inquiries', { ...lead0, projectId: made.id }, { auth: false, expect: [400] });
+    await call('đầu tư: ảnh javascript: → 400', 'POST', '/admin/invest/projects', { ...project, cover: 'javascript:alert(1)' }, { expect: [400] });
+    await call('đầu tư: đăng khi thiếu mô tả → 400', 'PUT', '/admin/invest/projects/' + made.id, { ...project, summary: '', published: true }, { expect: [400] });
+    await call('đầu tư: đăng dự án', 'PUT', '/admin/invest/projects/' + made.id, { ...project, published: true });
+    site = await call('đầu tư: tải lại trang công khai', 'GET', '/invest', undefined, { auth: false });
+    const shown = site.projects.find((p) => p.title === T);
+    check('đầu tư: dự án đã đăng hiện đủ thông số', shown && shown.progress === 40 && shown.facts[0].value === '1 ha');
+    const page = await fetch(BASE + '/dau-tu/du-an/' + shown.slug);
+    check('đầu tư: trang dự án dựng sẵn tiêu đề', page.status === 200 && (await page.text()).includes('<title>' + T));
+    for (const [path, name] of [['du-an', 'Dự án'], ['doi-tac', 'Đối tác'], ['gioi-thieu', 'Giới thiệu'], ['giay-to', 'Giấy tờ'], ['hop-tac', 'Hợp tác đầu tư'], ['linh-vuc', 'Lĩnh vực hoạt động'], ['linh-vuc/nong-nghiep', 'Nông nghiệp'], ['linh-vuc/cong-nghiep', 'Bất động sản, công nghiệp'], ['linh-vuc/thuong-mai', 'Thương mại, xuất nhập khẩu'], ['tin-tuc', 'Tin tức'], ['lien-he', 'Liên hệ đầu tư'], ['tim-kiem?q=gao', 'Tìm kiếm']]) {
+      const res = await fetch(BASE + '/dau-tu/' + path);
+      check('đầu tư: trang ' + name, res.status === 200 && (await res.text()).includes('<title>' + name + ' — Việt Cam Đầu Tư</title>'), String(res.status));
+    }
+    check('đầu tư: trang lạ → 404', (await fetch(BASE + '/dau-tu/constructor')).status === 404);
+    check('đầu tư: dự án không tồn tại → 404', (await fetch(BASE + '/dau-tu/du-an/khong-co')).status === 404);
+    if (/localhost|127\.0\.0\.1/.test(BASE)) {
+      const http = await import('node:http');
+      const visit = (host, path) => new Promise((resolve, reject) => http.get(BASE + path, { headers: { Host: host } }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; }).on('end', () => resolve({ status: res.statusCode, to: res.headers.location || '', body }));
+      }).on('error', reject));
+      const I = 'www.vietcam360.vn';
+      const SHOP = 'https://www.vtvvietcam.vn';
+      for (const [host, path, status, to] of [
+        [I, '/', 200, ''], [I, '/du-an/' + shown.slug, 200, ''], [I, '/lien-he?utm_source=a', 200, ''], [I, '/du-an/khong-co', 404, ''],
+        [I, '/kich-hoat?code=abc&path=kich-hoat', 301, SHOP + '/kich-hoat?code=abc'], [I, '/bao-hiem', 301, SHOP + '/bao-hiem'], [I, '/san-pham/x', 301, SHOP + '/san-pham/x'],
+        [I, '/tin-tuc/bai-cu-web-gao', 301, SHOP + '/tin-tuc/bai-cu-web-gao'], [I, '/?ref=VC1', 301, SHOP + '/?ref=VC1'], [I, '/admin/don-hang', 302, SHOP + '/admin/don-hang'],
+        [I, '/dau-tu/du-an', 301, 'https://' + I + '/du-an'], ['www.vtvvietcam.vn', '/dau-tu/du-an', 301, 'https://' + I + '/du-an'],
+        ['www.vtvvietcam.vn', '/', 200, ''], ['www.vtvvietcam.vn', '/tin-tuc', 200, ''], [I, '/api/products', 200, ''],
+      ]) {
+        const res = await visit(host, path);
+        check('tên miền: ' + host + path + ' → ' + (to || status), res.status === status && res.to === to, res.status + ' ' + res.to);
+      }
+      check('tên miền: trang đầu tư có canonical vietcam360.vn', (await visit(I, '/')).body.includes('rel="canonical" href="https://www.vietcam360.vn/"'));
+      const shop = (await visit('www.vtvvietcam.vn', '/')).body;
+      check('tên miền: web gạo chỉ ghi vtvvietcam.vn', shop.includes('rel="canonical" href="' + SHOP + '/"') && !shop.includes('vietcam360.vn'));
+    }
+    await call('đầu tư: thiếu đồng ý liên hệ → 400', 'POST', '/invest/inquiries', { ...lead0, consent: false }, { auth: false, expect: [400] });
+    await call('đầu tư: nhà đầu tư để lại thông tin', 'POST', '/invest/inquiries', { ...lead0, projectId: made.id }, { auth: false });
+    const adm = await call('đầu tư: admin xem danh sách', 'GET', '/admin/invest');
+    const lead = adm.leads.find((l) => l.name === N);
+    check('đầu tư: admin nhận đúng nhà đầu tư', lead && lead.phone === '0900000000' && lead.projectTitle === T && lead.status === 'new');
+    await call('đầu tư: cập nhật nhà đầu tư', 'PATCH', '/admin/invest/leads/' + lead.id, { status: 'contacted', note: 'smoke' });
+    await call('đầu tư: chưa đăng nhập không xem được nhà đầu tư', 'GET', '/admin/invest', undefined, { auth: false, expect: [401] });
+    const doc = { title: T, kind: 'Giấy chứng nhận', category: 'license', issuedOn: '2026-01-15', pages: ['/images/chung-nhan/oto-1.jpg'], projectId: made.id, published: true };
+    await call('đầu tư: đăng giấy tờ chưa có ảnh → 400', 'POST', '/admin/invest/docs', { ...doc, pages: [] }, { expect: [400] });
+    const madeDoc = await call('đầu tư: thêm giấy tờ', 'POST', '/admin/invest/docs', doc);
+    site = await call('đầu tư: giấy tờ ra trang công khai', 'GET', '/invest', undefined, { auth: false });
+    check('đầu tư: giấy tờ đúng dự án, đúng ngày', site.docs.some((d) => d.id === madeDoc.id && d.projectId === made.id && d.issuedOn === '2026-01-15'));
+    await call('đầu tư: ẩn giấy tờ', 'PUT', '/admin/invest/docs/' + madeDoc.id, { ...doc, published: false });
+    site = await call('đầu tư: tải lại sau khi ẩn', 'GET', '/invest', undefined, { auth: false });
+    check('đầu tư: giấy tờ ẩn không lộ ra ngoài', !site.docs.some((d) => d.id === madeDoc.id));
+    await call('đầu tư: xoá giấy tờ', 'DELETE', '/admin/invest/docs/' + madeDoc.id);
+    const post = { title: T, summary: 'Mô tả ngắn cho bài viết kiểm thử.', body: 'Nội dung bài viết kiểm thử, đủ dài để được phép đăng lên website.', postedOn: '2026-01-15', published: false };
+    await call('đầu tư: bài viết thiếu ngày → 400', 'POST', '/admin/invest/news', { ...post, postedOn: '' }, { expect: [400] });
+    const madePost = await call('đầu tư: thêm bài viết nháp', 'POST', '/admin/invest/news', post);
+    site = await call('đầu tư: tin tức công khai', 'GET', '/invest', undefined, { auth: false });
+    check('đầu tư: bài nháp không lộ ra ngoài', !site.news.some((n) => n.id === madePost.id));
+    await call('đầu tư: đăng bài viết', 'PUT', '/admin/invest/news/' + madePost.id, { ...post, published: true });
+    site = await call('đầu tư: tin tức sau khi đăng', 'GET', '/invest', undefined, { auth: false });
+    const shownPost = site.news.find((n) => n.id === madePost.id);
+    const postPage = await fetch(BASE + '/dau-tu/tin-tuc/' + shownPost.slug);
+    check('đầu tư: trang bài viết dựng sẵn tiêu đề', postPage.status === 200 && (await postPage.text()).includes('<title>' + T));
+    check('đầu tư: bài viết không tồn tại → 404', (await fetch(BASE + '/dau-tu/tin-tuc/khong-co')).status === 404);
+    await call('đầu tư: xoá bài viết', 'DELETE', '/admin/invest/news/' + madePost.id);
+    const oldSettings = adm.settings;
+    await call('đầu tư: email nội dung trang sai → 400', 'PUT', '/admin/invest/settings', { email: 'sai' }, { expect: [400] });
+    await call('đầu tư: ảnh đầu trang từ web ngoài → 400', 'PUT', '/admin/invest/settings', { heroImage: 'https://example.com/a.jpg' }, { expect: [400] });
+    await call('đầu tư: lưu nội dung trang', 'PUT', '/admin/invest/settings', { ...oldSettings, headline: T, heroImage: '/images/hero-1.jpg' });
+    site = await call('đầu tư: nội dung trang mới', 'GET', '/invest', undefined, { auth: false });
+    check('đầu tư: tiêu đề trang đổi theo admin', site.settings.headline === T && site.settings.heroImage === '/images/hero-1.jpg');
+    await call('đầu tư: trả lại nội dung trang', 'PUT', '/admin/invest/settings', oldSettings);
+    await call('đầu tư: xoá nhà đầu tư', 'DELETE', '/admin/invest/leads/' + lead.id);
+    await call('đầu tư: xoá dự án', 'DELETE', '/admin/invest/projects/' + made.id);
+  }
 } catch (error) {
   results.push({ ok: false, label: 'LỖI SCRIPT', status: '-', note: String(error.stack || error).slice(0, 300) });
 } finally {
@@ -1409,6 +1494,11 @@ try {
     if (/localhost|127\.0\.0\.1/.test(BASE)) await sql`DELETE FROM _rate_limits WHERE key LIKE 'login-ip:%' OR key LIKE 'signup:%'`;
     await sql`DELETE FROM roles WHERE key LIKE 'custom_smoke%'`.catch(() => {});
     await sql`DELETE FROM banners WHERE title LIKE ${'Smoke%' + run}`;
+    await sql`DELETE FROM invest_projects WHERE title = ${'Smoke dự án ' + run}`;
+    await sql`DELETE FROM invest_docs WHERE title = ${'Smoke dự án ' + run}`;
+    await sql`DELETE FROM invest_news WHERE title = ${'Smoke dự án ' + run}`;
+    await sql`DELETE FROM invest_leads WHERE name = ${'Smoke NĐT ' + run}`;
+    if (/localhost|127\.0\.0\.1/.test(BASE)) await sql`DELETE FROM _rate_limits WHERE key LIKE 'invest-lead:%'`;
     await sql`DELETE FROM _kv`;
   } catch (error) {
     console.warn('[smoke] dọn dữ liệu lỗi: ' + error.message);

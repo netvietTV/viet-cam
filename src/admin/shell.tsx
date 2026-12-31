@@ -35,6 +35,7 @@ import { RolesModule } from '../features/admin/roles.tsx';
 import { BannersModule } from '../features/admin/banners.tsx';
 import { AuditModule } from '../features/admin/audit.tsx';
 import { AssetsModule } from '../features/admin/assets.tsx';
+import { InvestModule } from '../features/admin/invest.tsx';
 import { BackupModule } from '../features/admin/backup.tsx';
 import { getSession } from '../features/auth/store.ts';
 import { canRead, permissionOf } from './perms.ts';
@@ -81,6 +82,7 @@ const MODULES: ModuleDef[] = [
   },
   { key: 'doi-soat', label: 'Đối soát', icon: 'scale', group: 'Tài chính', render: () => <ReconciliationModule /> },
   { key: 'bao-cao', label: 'Báo cáo', icon: 'table', group: 'Tài chính', render: () => <ReportsModule /> },
+  { key: 'dau-tu', label: 'Website đầu tư', icon: 'building-2', group: 'Đầu tư', render: (query) => <InvestModule initialTab={query.tab || ''} /> },
   { key: 'ho-so-tai-san', label: 'Hồ sơ tài sản & đầu tư', icon: 'folder-lock', group: 'Nội bộ', render: () => <AssetsModule /> },
   { key: 'nhan-vien', label: 'Nhân viên', icon: 'users-round', group: 'Hệ thống', render: () => <StaffModule /> },
   { key: 'phan-quyen', label: 'Vai trò & phân quyền', icon: 'key-round', group: 'Hệ thống', render: () => <RolesModule /> },
@@ -90,7 +92,7 @@ const MODULES: ModuleDef[] = [
   { key: 'sao-luu', label: 'Sao lưu dữ liệu', icon: 'database-backup', group: 'Hệ thống', render: () => <BackupModule /> },
 ];
 
-const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính', 'Nội bộ', 'Hệ thống', 'Cài đặt'];
+const GROUPS = ['Tổng quan', 'Bán hàng', 'Tăng trưởng', 'Bảo hiểm', 'Tài chính', 'Đầu tư', 'Nội bộ', 'Hệ thống', 'Cài đặt'];
 
 export function moduleHref(key: string): string {
   return key === 'dashboard' ? '/admin' : '/admin/' + key;

@@ -36,7 +36,7 @@ export const ROLE_LABELS = {
 export const MODULE_KEYS = [
   'dashboard', 'san-pham', 'ton-kho', 'don-hang', 'thanh-toan', 'khach-hang', 'van-chuyen',
   'marketing', 'flash-sale', 'banner', 'noi-dung', 'bai-viet', 'tao-qr', 'dai-ly', 'doi-tac', 'bang-gia', 'bao-gia', 'cong-no', 'bao-hiem', 'doi-soat', 'bao-cao',
-  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu', 'tich-hop', 'ho-so-tai-san',
+  'nhan-vien', 'phan-quyen', 'nhat-ky', 'sao-luu', 'tich-hop', 'ho-so-tai-san', 'dau-tu',
 ];
 
 /**
@@ -107,7 +107,7 @@ export function modulesForEndpoint(rest, method) {
     case 'reports': return ['bao-cao'];
     case 'reconciliations': return ['doi-soat'];
     case 'products': return ['san-pham'];
-    case 'upload': return ['san-pham', 'noi-dung', 'banner', 'bai-viet', 'dai-ly'];
+    case 'upload': return ['san-pham', 'noi-dung', 'banner', 'bai-viet', 'dai-ly', 'dau-tu'];
     case 'banners': return ['banner'];
     case 'inventory': return ['ton-kho'];
     case 'orders':
@@ -157,6 +157,8 @@ export function modulesForEndpoint(rest, method) {
     case 'audit': return ['nhat-ky'];
     // Trung tâm hồ sơ tài sản & đầu tư — nội bộ.
     case 'assets': return ['ho-so-tai-san'];
+    // Website Việt Cam Đầu Tư: dự án, đối tác, nhà đầu tư quan tâm.
+    case 'invest': return ['dau-tu'];
     default: return [];
   }
 }
