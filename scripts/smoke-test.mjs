@@ -1381,7 +1381,7 @@ try {
       const SHOP = 'https://www.vtvvietcam.vn';
       for (const [host, path, status, to] of [
         [I, '/', 200, ''], [I, '/du-an/' + shown.slug, 200, ''], [I, '/lien-he?utm_source=a', 200, ''], [I, '/du-an/khong-co', 404, ''],
-        [I, '/kich-hoat?code=abc&path=kich-hoat', 301, SHOP + '/kich-hoat?code=abc'], [I, '/bao-hiem', 301, SHOP + '/bao-hiem'], [I, '/san-pham/x', 301, SHOP + '/san-pham/x'],
+        [I, '/kich-hoat?code=abc&path=kich-hoat&host=www.vietcam360.vn', 301, SHOP + '/kich-hoat?code=abc'], [I, '/bao-hiem', 301, SHOP + '/bao-hiem'], [I, '/san-pham/x', 301, SHOP + '/san-pham/x'],
         [I, '/tin-tuc/bai-cu-web-gao', 301, SHOP + '/tin-tuc/bai-cu-web-gao'], [I, '/?ref=VC1', 301, SHOP + '/?ref=VC1'], [I, '/admin/don-hang', 302, SHOP + '/admin/don-hang'],
         [I, '/dau-tu/du-an', 301, 'https://' + I + '/du-an'], ['www.vtvvietcam.vn', '/dau-tu/du-an', 301, 'https://' + I + '/du-an'],
         ['www.vtvvietcam.vn', '/', 200, ''], ['www.vtvvietcam.vn', '/tin-tuc', 200, ''], [I, '/api/products', 200, ''],

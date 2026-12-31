@@ -36,10 +36,11 @@ const PAGES = {
 export const isInvestHost = (hostname) => /^(www\.)?vietcam360\.vn$/i.test(hostname);
 const isShopHost = (hostname) => /^(www\.)?vtvvietcam\.vn$/i.test(hostname);
 
-/** Chuyển sang tên miền kia, giữ ?query của khách. "path" là tham số Vercel tự gắn khi rewrite → bỏ. Chỉ nhớ 1 giờ để còn đổi lại được. */
+/** Chuyển sang tên miền kia, giữ ?query của khách. "path" và "host" là tham số Vercel tự gắn khi rewrite → bỏ. Chỉ nhớ 1 giờ để còn đổi lại được. */
 function moveTo(origin, path, url, status = 301) {
   const params = new URLSearchParams(url.search);
   params.delete('path');
+  params.delete('host');
   const query = params.toString();
   return new Response(null, { status, headers: { Location: origin + path + (query ? '?' + query : ''), 'Cache-Control': status === 301 ? 'public, max-age=3600' : 'no-store' } });
 }
