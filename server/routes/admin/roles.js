@@ -25,11 +25,15 @@ function slugKey(label) {
     .slice(0, 30);
 }
 
+/** Phân hệ cũ đã gộp vào 'bao-hiem' (21/12/2026) — database còn dòng cũ; bỏ qua khi đọc, tự mất khi lưu vai trò. */
+const RETIRED_MODULES = ['chuong-trinh', 'qr', 'phi-bao-hiem'];
+
 /** { phân hệ: 'r' | 'w' } hợp lệ từ body; phân hệ lạ hoặc mức lạ → lỗi. */
 function readPermissions(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Bộ quyền không hợp lệ' };
   const out = {};
   for (const [key, level] of Object.entries(raw)) {
+    if (RETIRED_MODULES.includes(key)) continue;
     if (level === '' || level === null || level === undefined || level === 'none') continue;
     if (!MODULE_KEYS.includes(key)) return { error: 'Phân hệ không hợp lệ: ' + key };
     if (level !== 'r' && level !== 'w') return { error: 'Mức quyền không hợp lệ ở ' + key };
@@ -57,7 +61,7 @@ async function listRoles(env, guard) {
     ).all(),
   ]);
   const perms = {};
-  for (const p of permsRes.results || []) (perms[p.role_key] = perms[p.role_key] || {})[p.module_key] = p.level;
+  for (const p of permsRes.results || []) if (MODULE_KEYS.includes(p.module_key)) (perms[p.role_key] = perms[p.role_key] || {})[p.module_key] = p.level;
   const counts = {};
   for (const c of countRes.results || []) counts[c.role_key] = Number(c.n);
   return json({
