@@ -12,7 +12,7 @@
 // thường; không bao giờ để SEO làm hỏng trang bán hàng.
 
 import { loadStock, loadWholesale } from './lib/wholesale.js';
-import { KG_PER_TON, tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
+import { KG_PER_TON, tonsText, totalTons, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
 import { ruleText } from '../src/lib/insurance-rule.js';
 import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
@@ -825,7 +825,7 @@ async function quoteRequestPage(env, origin, template) {
     '<h1>' + esc(QUOTE_TITLE) + '</h1>' +
     '<p>Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp cần mua gạo Việt Cam số lượng lớn. Gửi yêu cầu trực tuyến, bộ phận kinh doanh lập báo giá và gửi lại trong tài khoản của bạn.</p>' +
     (priceGroups.length
-      ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + '. Đặt mua sỉ online theo tấn, tối thiểu ' + esc(tonsText(table.minTons)) + ' tấn mỗi loại. Giá chưa gồm phí vận chuyển.</p>' +
+      ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + '. ' + (totalTons(table.items) ? 'Tổng tồn kho ' + tonsText(totalTons(table.items)) + ' tấn. ' : '') + 'Đặt mua sỉ online theo tấn, tối thiểu ' + esc(tonsText(table.minTons)) + ' tấn mỗi loại. Giá chưa gồm phí vận chuyển.</p>' +
         priceGroups.map((g) => '<h3>' + esc(g.label) + '</h3><table><thead><tr><th>Loại hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ 1 kg</th><th>Giá sỉ 1 tấn</th></tr></thead><tbody>' + g.items.map((item) =>
           '<tr><td>' + (item.productId ? '<a href="/san-pham/' + encodeURIComponent(item.productId) + '">' + esc(item.name) + '</a>' : esc(item.name)) + '</td><td>' + tonsText(item.tons) + '</td><td>' + item.price.toLocaleString('vi-VN') + '₫</td><td>' + (item.price * KG_PER_TON).toLocaleString('vi-VN') + '₫</td></tr>').join('') + '</tbody></table>').join('') + '</section>'
       : '') +

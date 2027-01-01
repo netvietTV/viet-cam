@@ -4,7 +4,7 @@ import { Icon } from '../../components/icon.tsx';
 import { get } from '../../lib/api.ts';
 import { money } from '../../lib/money.ts';
 import { HOTLINE_HREF, BRAND } from '../../lib/brand.ts';
-import { KG_PER_TON, tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
+import { KG_PER_TON, tonsText, totalTons, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
 
 import { WholesaleOrder } from './wholesale-order.tsx';
 
@@ -58,11 +58,12 @@ export function WholesaleSection() {
   }, []);
   const groups = wholesaleGroups(table);
   if (!table || !groups.length) return null;
+  const total = totalTons(table.items);
   return (
     <section id="bang-gia-si" aria-labelledby="ws-h">
       <div className="ws-head">
         <h2 id="ws-h" className="pa-h2">Bảng giá sỉ lúa, gạo</h2>
-        <span>{'Áp dụng từ ' + wholesaleDate(table.date)}</span>
+        <span>{total ? <><b>{'Tổng tồn kho ' + tonsText(total) + ' tấn'}</b>{' · '}</> : null}{'Áp dụng từ ' + wholesaleDate(table.date)}</span>
       </div>
       <div className="ws-groups">
         {groups.map((g) => (
@@ -80,6 +81,7 @@ export function WholesaleSection() {
                   </tr>
                 ))}
               </tbody>
+              {totalTons(g.items) ? <tfoot><tr><th scope="row">{'Tổng ' + g.label.toLowerCase()}</th><td>{tonsText(totalTons(g.items))}</td><td className="ws-kg" /><td /></tr></tfoot> : null}
             </table>
           </div>
         ))}

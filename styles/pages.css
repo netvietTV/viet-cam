@@ -3128,6 +3128,10 @@ ul.gcn-p { padding-left: 18px; }
 .ws-table tbody th { text-align: left; font-weight: 500; padding: 9px 10px 9px 0; border-top: 1px solid var(--line); }
 .ws-table tbody th a { color: var(--brand); }
 .ws-table tbody td { text-align: right; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 9px 0 9px 8px; border-top: 1px solid var(--line); }
+.ws-table tfoot th, .ws-table tfoot td { border-top: 2px solid var(--line); padding: 10px 0; font-weight: 700; color: var(--brand-900); font-variant-numeric: tabular-nums; }
+.ws-table tfoot th { text-align: left; }
+.ws-table tfoot td { text-align: right; }
+.ws-head span b { color: var(--ink); }
 .ws-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-top: 16px; }
 .ws-foot p { margin: 0; font-size: 13.5px; color: var(--muted); }
 .ws-foot > div { display: flex; gap: 10px; flex-wrap: wrap; }

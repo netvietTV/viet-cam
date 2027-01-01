@@ -137,6 +137,9 @@ export const tonsText = (tons) => (tons === null || tons === undefined ? 'Liên 
 
 export const KG_PER_TON = 1000;
 
+/** Tổng số tấn của các dòng có ghi số lượng (bỏ qua dòng "Liên hệ"). */
+export const totalTons = (items) => round3((items || []).reduce((sum, item) => sum + (Number(item.tons) || 0), 0));
+
 /** Số tấn khách gõ: '2,5' = '2.5' = hai tấn rưỡi; '1.000' = một nghìn (dấu chấm + đúng 3 số là hàng nghìn); sai hoặc quá giới hạn → 0. */
 export function parseTons(value) {
   let t = String(value || '').trim();

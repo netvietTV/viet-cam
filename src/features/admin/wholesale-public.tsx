@@ -5,7 +5,7 @@ import { PageError } from '../../components/page-error.tsx';
 import { useLoad } from '../../hooks/use-load.ts';
 import { toast } from '../../features/toast/store.ts';
 import { errorMessage, get, put } from '../../lib/api.ts';
-import { WHOLESALE_GROUPS, WHOLESALE_MAX_ITEMS, validateWholesale } from '../../lib/wholesale.js';
+import { WHOLESALE_GROUPS, WHOLESALE_MAX_ITEMS, tonsText, totalTons, validateWholesale } from '../../lib/wholesale.js';
 import type { WholesaleItem, WholesaleTable } from '../pricing/wholesale.tsx';
 import { EmptyRow } from './ui.tsx';
 
@@ -58,6 +58,8 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
   // Chỉ sản phẩm "Giá liên hệ" mới hiện giá sỉ; giữ lại sản phẩm đang gắn dù đã có giá lẻ.
   const options = (current: string) => data.products.filter((p) => p.id === current || (p.active && !(p.retailPrice > 0)));
 
+  const tonsOf = (group?: string) => totalTons(rows.filter((r) => !group || r.group === group).map((r) => ({ tons: Number(r.tons.replace(',', '.')) })));
+
   return (
     <section className="adm-panel adm-table-tight" id="ws-admin">
       <div className="ws-edit-bar">
@@ -67,6 +69,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
         <a className="tiny" href="/yeu-cau-bao-gia" target="_blank" rel="noopener">Xem trang Mua sỉ</a>
       </div>
       <p className="tiny muted" style={{ margin: 0, padding: '0 16px 14px' }}>Số tấn tự trừ khi bạn xác nhận đơn sỉ và tự cộng lại nếu huỷ đơn đã xác nhận. Để trống: khách phải gọi để đặt. Nhập 0: hết hàng.</p>
+      {tonsOf() ? <p id="ws-sum" style={{ margin: 0, padding: '0 16px 14px' }}><b>{'Tổng tồn kho: ' + tonsText(tonsOf()) + ' tấn'}</b>{' (' + WHOLESALE_GROUPS.filter((g) => tonsOf(g.key)).map((g) => g.label.toLowerCase() + ' ' + tonsText(tonsOf(g.key))).join(', ') + ')'}</p> : null}
       <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
         <table className="tbl ws-edit">
           <thead><tr><th>Nhóm</th><th>Tên hàng</th><th>Còn bán (tấn)</th><th>Giá sỉ (đồng/kg)</th><th>Hiện ở sản phẩm</th>{editable ? <th aria-label="Xoá" /> : null}</tr></thead>
