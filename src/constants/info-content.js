@@ -171,7 +171,7 @@ export const INFO_PAGES = {
     nav: 'Chứng nhận & đối tác',
     seoTitle: 'Giấy chứng nhận đối tác & kết quả kiểm nghiệm gạo | Việt Cam',
     description:
-      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
+      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Bảo hiểm MIC Đông Sài Gòn, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
     kicker: 'Minh bạch',
     lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo và nhà máy đóng gói.',
     image: '/images/hero-3.jpg',
@@ -208,6 +208,15 @@ export const INFO_PAGES = {
             summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm của Bảo Minh Bến Nghé. Kèm Phụ lục 1: danh sách sản phẩm bảo hiểm hợp tác triển khai (Hợp đồng hợp tác số 03/2026/HĐHT/BMBNg-VietCam).',
             link: { href: '/bao-hiem', label: 'Xem chương trình bảo hiểm' },
             pages: ['baominh-1', 'baominh-2', 'baominh-3', 'baominh-4'],
+          },
+          {
+            id: 'mic-dong-sai-gon',
+            kind: 'Giấy chứng nhận',
+            title: 'Đối tác chiến lược — Bảo hiểm MIC Đông Sài Gòn',
+            issuer: 'Công ty Bảo hiểm MIC Đông Sài Gòn (Tổng Công ty Cổ phần Bảo hiểm Quân đội)',
+            date: '2026-11-01',
+            summary: 'Xác nhận Việt Cam là đối tác chiến lược, hợp tác triển khai các sản phẩm bảo hiểm của MIC Đông Sài Gòn: tài sản và cháy nổ bắt buộc, trách nhiệm sản phẩm, tai nạn và sức khỏe, du lịch, vận chuyển hàng hóa, nhà tư nhân, ung thư…',
+            pages: ['mic-1'],
           },
           {
             id: 'mitsubishi-truong-chinh',

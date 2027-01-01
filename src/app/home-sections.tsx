@@ -171,7 +171,7 @@ export function TrustDocs() {
       ? { key: 'kiem-nghiem', icon: 'flask-conical', label: 'Kiểm nghiệm', title: lab.docs.length + ' mẫu gạo × 29 chỉ tiêu', text: 'CASE-SMQ chi nhánh Cần Thơ, ngày ' + viDate(lab.docs[0].date) + ': độc tố vi nấm, kim loại nặng, thuốc BVTV, vi sinh.', img: lab.docs[0].pages[0] }
       : null,
     partners && partners.docs.length
-      ? { key: 'doi-tac', icon: 'handshake', label: 'Đối tác chiến lược', title: partners.docs.slice(0, 2).map((d) => d.title.replace(/^Đối tác chiến lược — /, '')).join(' · '), text: 'Giấy chứng nhận đối tác — nền tảng của chương trình mua gạo nhận quyền lợi bảo hiểm.', img: partners.docs[0].pages[0] }
+      ? { key: 'doi-tac', icon: 'handshake', label: 'Đối tác chiến lược', title: partners.docs.slice(0, 3).map((d) => d.title.replace(/^Đối tác chiến lược — /, '')).join(' · '), text: 'Giấy chứng nhận, giấy xác nhận đối tác chiến lược do từng đơn vị cấp cho Việt Cam.', img: partners.docs[0].pages[0] }
       : null,
   ].filter(Boolean) as { key: string; icon: string; label: string; title: string; text: string; img: string }[];
   if (!cards.length) return null;
