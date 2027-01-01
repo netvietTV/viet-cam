@@ -10,38 +10,39 @@ export const WHOLESALE_GROUPS = [
 ];
 export const WHOLESALE_MAX_ITEMS = 120;
 export const WHOLESALE_MAX_PRICE = 1_000_000;
+export const WHOLESALE_MAX_TONS = 1_000_000;
 
-const row = (group, name, price, productId = '') => ({ group, name, price, productId });
+const row = (group, name, price, tons, productId = '') => ({ group, name, price, tons, productId });
 
 export const WHOLESALE_DEFAULTS = {
   enabled: true,
   date: '2027-01-01',
   items: [
-    row('gao', 'Gạo Đài Thơm 8', 12875, 'ut-hanh-dai-thom-8-5kg'),
-    row('gao', 'Gạo Hương Lài', 19055),
-    row('gao', 'Gạo Sóc', 13390),
-    row('gao', 'Nếp Long An', 11948, 'ut-hanh-nep-5kg'),
-    row('gao', 'Gạo 5451', 12669, 'ut-hanh-5451-5kg'),
-    row('gao', 'Tấm', 12669),
-    row('lua-kho', 'Lúa Đài Thơm 8 Đắk Lắk', 10475),
-    row('lua-kho', 'Lúa Huyết Rồng', 8240),
-    row('lua-kho', 'Nếp khô Long An', 8827),
-    row('lua-kho', 'Lúa Hương Lài', 10341),
-    row('lua-kho', 'Lúa ST vuông tôm', 13411),
-    row('lua-kho', 'Lúa Đài Thơm 8', 10341),
-    row('lua-kho', 'Lúa Sóc', 8940),
-    row('lua-tuoi', 'Lúa Đài Thơm 8 Bạc Liêu', 7828),
-    row('lua-tuoi', 'Lúa OM Bạc Liêu', 7519),
-    row('lua-tuoi', 'Lúa Nàng Hoa Bạc Liêu', 8034),
-    row('lua-tuoi', 'Lúa ST Bạc Liêu', 8549),
-    row('lua-tuoi', 'Lúa Đài Thơm Cà Mau', 7828),
-    row('lua-tuoi', 'Lúa ST Cà Mau', 9064),
-    row('lua-tuoi', 'Lúa Đài Thơm Sóc Trăng', 7983),
-    row('lua-tuoi', 'Lúa ST Sóc Trăng', 9116),
-    row('lua-tuoi', 'Nếp Cẩm Sóc Trăng', 8137),
-    row('lua-tuoi', 'Lúa Nhật Sóc Trăng', 8343),
-    row('lua-tuoi', 'Lúa ST vuông tôm', 9476),
-    row('lua-tuoi', 'Lúa Jasmine', 7107),
+    row('gao', 'Gạo Đài Thơm 8', 12875, 8500, 'ut-hanh-dai-thom-8-5kg'),
+    row('gao', 'Gạo Hương Lài', 19055, 2450),
+    row('gao', 'Gạo Sóc', 13390, 2400),
+    row('gao', 'Nếp Long An', 11948, 1752, 'ut-hanh-nep-5kg'),
+    row('gao', 'Gạo 5451', 12669, 1850, 'ut-hanh-5451-5kg'),
+    row('gao', 'Tấm', 12669, 1150),
+    row('lua-kho', 'Lúa Đài Thơm 8 Đắk Lắk', 10475, 1652),
+    row('lua-kho', 'Lúa Huyết Rồng', 8240, 1100),
+    row('lua-kho', 'Nếp khô Long An', 8827, 1270),
+    row('lua-kho', 'Lúa Hương Lài', 10341, 2535),
+    row('lua-kho', 'Lúa ST vuông tôm', 13411, 1570),
+    row('lua-kho', 'Lúa Đài Thơm 8', 10341, 5800),
+    row('lua-kho', 'Lúa Sóc', 8940, 2750),
+    row('lua-tuoi', 'Lúa Đài Thơm 8 Bạc Liêu', 7828, 1203),
+    row('lua-tuoi', 'Lúa OM Bạc Liêu', 7519, 1652),
+    row('lua-tuoi', 'Lúa Nàng Hoa Bạc Liêu', 8034, 1800),
+    row('lua-tuoi', 'Lúa ST Bạc Liêu', 8549, 1050),
+    row('lua-tuoi', 'Lúa Đài Thơm Cà Mau', 7828, 3650),
+    row('lua-tuoi', 'Lúa ST Cà Mau', 9064, 1850),
+    row('lua-tuoi', 'Lúa Đài Thơm Sóc Trăng', 7983, 1500),
+    row('lua-tuoi', 'Lúa ST Sóc Trăng', 9116, 1300),
+    row('lua-tuoi', 'Nếp Cẩm Sóc Trăng', 8137, 1465),
+    row('lua-tuoi', 'Lúa Nhật Sóc Trăng', 8343, 4800),
+    row('lua-tuoi', 'Lúa ST vuông tôm', 9476, 2560),
+    row('lua-tuoi', 'Lúa Jasmine', 7107, 2130),
   ],
 };
 
@@ -62,6 +63,9 @@ export function validateWholesale(raw) {
     if (!text(item.name, 120)) return at + 'nhập tên hàng';
     const price = Number(item.price);
     if (!Number.isInteger(price) || price <= 0 || price > WHOLESALE_MAX_PRICE) return at + 'giá phải là số nguyên từ 1 đến 1.000.000 đồng/kg';
+    // Số lượng (tấn) không bắt buộc; 0 hoặc để trống → web hiện "Liên hệ".
+    const tons = Number(item.tons || 0);
+    if (!Number.isFinite(tons) || tons < 0 || tons > WHOLESALE_MAX_TONS) return at + 'số lượng phải từ 0 đến 1.000.000 tấn';
     const productId = text(item.productId, 80);
     if (productId && linked.has(productId)) return at + 'sản phẩm này đã gắn ở dòng khác';
     if (productId) linked.add(productId);
@@ -76,7 +80,7 @@ export function normalizeWholesale(raw) {
     enabled: src.enabled !== false,
     date: src.date,
     items: src.items.map((item) => ({
-      group: item.group, name: text(item.name, 120), price: Number(item.price), productId: text(item.productId, 80),
+      group: item.group, name: text(item.name, 120), price: Number(item.price), tons: Math.round(Number(item.tons || 0) * 1000) / 1000, productId: text(item.productId, 80),
     })),
   };
 }
@@ -95,6 +99,9 @@ export function wholesalePriceOf(table, productId) {
   const found = table.items.find((item) => item.productId === productId);
   return found ? found.price : 0;
 }
+
+/** 1652 → '1.652', 0 → 'Liên hệ' */
+export const tonsText = (tons) => (Number(tons) > 0 ? Number(tons).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : 'Liên hệ');
 
 /** '2027-01-01' → '01/01/2027' */
 export const wholesaleDate = (date) => String(date || '').split('-').reverse().join('/');

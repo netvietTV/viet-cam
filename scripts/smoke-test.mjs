@@ -692,13 +692,14 @@ try {
   // Giá sỉ công khai trên web
   const wsBefore = await sql`SELECT value, updated_at, updated_by FROM app_settings WHERE key = 'wholesale'`;
   const ws = await call('admin xem giá sỉ công khai', 'GET', '/admin/wholesale-prices');
-  const wsBody = { ...ws.wholesale, items: [{ group: 'gao', name: 'Smoke gạo ' + run, price: 12345, productId: siProductId }] };
+  const wsBody = { ...ws.wholesale, items: [{ group: 'gao', name: 'Smoke gạo ' + run, price: 12345, tons: 1652.5, productId: siProductId }] };
+  await call('giá sỉ công khai: số tấn âm → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, items: [{ ...wsBody.items[0], tons: -1 }] }, { expect: [422] });
   await call('giá sỉ công khai: giá 0 → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, items: [{ ...wsBody.items[0], price: 0 }] }, { expect: [422] });
   await call('giá sỉ công khai: ngày sai → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, date: '2027-02-31' }, { expect: [422] });
   await call('giá sỉ công khai: sản phẩm không tồn tại → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, items: [{ ...wsBody.items[0], productId: 'khong-co' }] }, { expect: [422] });
   await call('admin lưu giá sỉ công khai', 'PUT', '/admin/wholesale-prices', wsBody);
   const wsPublic = await call('khách xem giá sỉ công khai', 'GET', '/pricing/wholesale', undefined, { auth: false });
-  check('giá sỉ công khai đúng giá vừa lưu', wsPublic.wholesale.items.length === 1 && wsPublic.wholesale.items[0].price === 12345, JSON.stringify(wsPublic).slice(0, 200));
+  check('giá sỉ công khai đúng giá vừa lưu', wsPublic.wholesale.items.length === 1 && wsPublic.wholesale.items[0].price === 12345 && wsPublic.wholesale.items[0].tons === 1652.5, JSON.stringify(wsPublic).slice(0, 200));
   await call('admin tắt giá sỉ công khai', 'PUT', '/admin/wholesale-prices', { ...wsBody, enabled: false });
   const wsOff = await call('tắt → web không trả giá', 'GET', '/pricing/wholesale', undefined, { auth: false });
   check('tắt giá sỉ → danh sách rỗng', wsOff.wholesale.enabled === false && wsOff.wholesale.items.length === 0, JSON.stringify(wsOff));

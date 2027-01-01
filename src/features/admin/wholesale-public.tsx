@@ -10,10 +10,10 @@ import type { WholesaleItem, WholesaleTable } from '../pricing/wholesale.tsx';
 import { EmptyRow } from './ui.tsx';
 
 interface Option { id: string; name: string; retailPrice: number; active: boolean }
-interface Row extends Omit<WholesaleItem, 'price'> { key: number; price: string }
+interface Row extends Omit<WholesaleItem, 'price' | 'tons'> { key: number; price: string; tons: string }
 
 let nextKey = 1;
-const toRows = (items: WholesaleItem[]): Row[] => items.map((item) => ({ ...item, price: String(item.price), key: nextKey++ }));
+const toRows = (items: WholesaleItem[]): Row[] => items.map((item) => ({ ...item, price: String(item.price), tons: item.tons ? String(item.tons).replace('.', ',') : '', key: nextKey++ }));
 
 export function WholesalePublicTab({ editable }: { editable: boolean }) {
   const { data, error, loading } = useLoad<{ wholesale: WholesaleTable; products: Option[] }>(() => get('/admin/wholesale-prices'), []);
@@ -39,7 +39,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
     setDirty(true);
   };
   const save = async () => {
-    const body = { enabled, date, items: rows.map((r) => ({ group: r.group, name: r.name, price: Number(r.price), productId: r.productId })) };
+    const body = { enabled, date, items: rows.map((r) => ({ group: r.group, name: r.name, price: Number(r.price), tons: Number(r.tons.replace(',', '.')), productId: r.productId })) };
     const problem = validateWholesale(body);
     if (problem) { toast(problem, 'err'); return; }
     setSaving(true);
@@ -65,7 +65,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
       </div>
       <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
         <table className="tbl ws-edit">
-          <thead><tr><th>Nhóm</th><th>Tên hàng</th><th>Giá sỉ (đồng/kg)</th><th>Hiện ở sản phẩm</th>{editable ? <th aria-label="Xoá" /> : null}</tr></thead>
+          <thead><tr><th>Nhóm</th><th>Tên hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ (đồng/kg)</th><th>Hiện ở sản phẩm</th>{editable ? <th aria-label="Xoá" /> : null}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
@@ -75,6 +75,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
                   </select>
                 </td>
                 <td><input className="input" aria-label={'Tên hàng dòng ' + (i + 1)} maxLength={120} value={r.name} disabled={!editable} onChange={(e: any) => change(r.key, { name: e.target.value })} /></td>
+                <td><input className="input" aria-label={'Số tấn dòng ' + (i + 1)} inputMode="decimal" placeholder="Liên hệ" value={r.tons} disabled={!editable} onChange={(e: any) => change(r.key, { tons: e.target.value.replace(/[^\d,]/g, '').slice(0, 11) })} /></td>
                 <td><input className="input" aria-label={'Giá dòng ' + (i + 1)} inputMode="numeric" value={r.price ? Number(r.price).toLocaleString('vi-VN') : ''} disabled={!editable} onChange={(e: any) => change(r.key, { price: e.target.value.replace(/\D/g, '').slice(0, 7) })} /></td>
                 <td>
                   <select className="select" aria-label={'Sản phẩm dòng ' + (i + 1)} value={r.productId} disabled={!editable} onChange={(e: any) => change(r.key, { productId: e.target.value })}>
@@ -85,13 +86,13 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
                 {editable ? <td><button className="btn btn-ghost btn-sm" type="button" aria-label={'Xoá ' + (r.name || 'dòng ' + (i + 1))} onClick={() => { setRows((list) => list.filter((x) => x.key !== r.key)); setDirty(true); }}>Xoá</button></td> : null}
               </tr>
             ))}
-            {!rows.length ? <EmptyRow colSpan={5} text="Chưa có dòng nào." /> : null}
+            {!rows.length ? <EmptyRow colSpan={6} text="Chưa có dòng nào." /> : null}
           </tbody>
         </table>
       </div>
       {editable ? (
         <div className="ws-edit-bar">
-          <button className="btn btn-outline" type="button" disabled={rows.length >= WHOLESALE_MAX_ITEMS} onClick={() => { setRows((list) => [...list, { key: nextKey++, group: 'gao', name: '', price: '', productId: '' }]); setDirty(true); }}>+ Thêm dòng</button>
+          <button className="btn btn-outline" type="button" disabled={rows.length >= WHOLESALE_MAX_ITEMS} onClick={() => { setRows((list) => [...list, { key: nextKey++, group: 'gao', name: '', price: '', tons: '', productId: '' }]); setDirty(true); }}>+ Thêm dòng</button>
           <button className="btn" type="button" id="ws-save" disabled={!dirty || saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu giá sỉ'}</button>
         </div>
       ) : null}

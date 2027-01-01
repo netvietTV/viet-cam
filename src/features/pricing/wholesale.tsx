@@ -4,9 +4,9 @@ import { Icon } from '../../components/icon.tsx';
 import { get } from '../../lib/api.ts';
 import { money } from '../../lib/money.ts';
 import { HOTLINE_HREF, BRAND } from '../../lib/brand.ts';
-import { wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
+import { tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
 
-export interface WholesaleItem { group: string; name: string; price: number; productId: string }
+export interface WholesaleItem { group: string; name: string; price: number; tons: number; productId: string }
 export interface WholesaleTable { enabled: boolean; date: string; items: WholesaleItem[] }
 
 let cached: WholesaleTable | null = null;
@@ -52,18 +52,19 @@ export function WholesaleSection() {
     <section id="bang-gia-si" aria-labelledby="ws-h">
       <div className="ws-head">
         <h2 id="ws-h" className="pa-h2">Bảng giá sỉ lúa, gạo</h2>
-        <span>{'Áp dụng từ ' + wholesaleDate(table.date) + ' · đồng/kg'}</span>
+        <span>{'Áp dụng từ ' + wholesaleDate(table.date)}</span>
       </div>
       <div className="ws-groups">
         {groups.map((g) => (
           <div className="card ws-group" key={g.key}>
             <table className="ws-table">
               <caption>{g.label}</caption>
-              <thead className="qt-sr"><tr><th scope="col">Loại hàng</th><th scope="col">Giá sỉ mỗi kg</th></tr></thead>
+              <thead><tr><th scope="col">Loại hàng</th><th scope="col">Số lượng (tấn)</th><th scope="col">Giá sỉ/kg</th></tr></thead>
               <tbody>
                 {g.items.map((item: WholesaleItem, i: number) => (
                   <tr key={i}>
                     <th scope="row">{item.productId ? <a href={'/san-pham/' + encodeURIComponent(item.productId)}>{item.name}</a> : item.name}</th>
+                    <td className="ws-tons">{tonsText(item.tons)}</td>
                     <td>{money(item.price)}</td>
                   </tr>
                 ))}
