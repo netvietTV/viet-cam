@@ -133,7 +133,8 @@ export function modulesForEndpoint(rest, method) {
     // Duyệt hồ sơ đăng ký khách sỉ / đại lý / NPP: cấp quyền thương mại → quyền riêng.
     case 'partner-applications': return ['doi-tac'];
     case 'price-lists':
-    case 'customer-prices': return ['bang-gia'];
+    case 'customer-prices':
+    case 'wholesale-prices': return ['bang-gia'];
     // Yêu cầu báo giá (RFQ) của khách sỉ: nhân viên kinh doanh lập báo giá.
     case 'quotations': return ['bao-gia'];
     // Hồ sơ đăng ký mua hàng công nợ + chính sách công nợ đã duyệt (GĐ5).

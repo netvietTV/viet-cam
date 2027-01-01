@@ -11,6 +11,7 @@ import { CreditInsuranceBand } from '../../components/credit-insurance.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
 import { useStore } from '../../hooks/use-store.ts';
+import { WholesaleSection } from '../../features/pricing/wholesale.tsx';
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { getCart } from '../../features/cart/store.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -303,8 +304,8 @@ function RequestView({ query }: { query: Record<string, string> }) {
   const session = useStore(subscribeSession, getSession);
   React.useEffect(() => {
     setSeo({
-      title: 'Yêu cầu báo giá gạo số lượng lớn | Việt Cam',
-      description: 'Gửi yêu cầu báo giá gạo Việt Cam số lượng lớn cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp. Nhận báo giá trực tuyến, xác nhận và đặt hàng ngay trong tài khoản.',
+      title: 'Giá sỉ lúa gạo, yêu cầu báo giá số lượng lớn | Việt Cam',
+      description: 'Bảng giá sỉ lúa, gạo Việt Cam theo kg: Đài Thơm 8, Hương Lài, 5451, nếp, tấm. Gửi yêu cầu báo giá số lượng lớn và đặt hàng ngay trong tài khoản.',
       image: '/images/banner-bao-gia.jpg',
       path: PATH,
     });
@@ -323,7 +324,7 @@ function RequestView({ query }: { query: Record<string, string> }) {
             <span aria-current="page">Yêu cầu báo giá</span>
           </nav>
           <span className="ip-kicker">Mua sỉ · Bếp ăn · Doanh nghiệp</span>
-          <h1>Yêu cầu báo giá gạo số lượng lớn</h1>
+          <h1>Giá sỉ lúa gạo, yêu cầu báo giá số lượng lớn</h1>
           <p className="ip-lead">
             Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp. Gửi yêu cầu trực tuyến — bộ phận kinh doanh Việt Cam lập báo giá và gửi lại ngay trong tài khoản của bạn.
           </p>
@@ -331,6 +332,7 @@ function RequestView({ query }: { query: Record<string, string> }) {
       </header>
 
       <div className="container pa-body">
+        <WholesaleSection />
         <CreditInsuranceBand id="qt-insurance" />
         <section aria-labelledby="qt-steps-h">
           <h2 id="qt-steps-h" className="pa-h2">Quy trình nhận báo giá</h2>
@@ -344,7 +346,7 @@ function RequestView({ query }: { query: Record<string, string> }) {
           </ol>
         </section>
 
-        <section className="pa-grid" aria-label="Gửi yêu cầu báo giá">
+        <section id="gui-yeu-cau" className="pa-grid" aria-label="Gửi yêu cầu báo giá">
           {!session.loaded ? <div className="card pad"><div className="spinner" /></div>
             : !session.user ? <LoginGate next={next} title="Đăng nhập để gửi yêu cầu" text="Yêu cầu và báo giá được lưu trong tài khoản để bạn theo dõi và xác nhận đặt hàng." />
               : <RequestForm query={query} />}

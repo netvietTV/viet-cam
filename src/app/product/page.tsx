@@ -11,6 +11,7 @@ import { submitReview as submitReviewApi, fetchProduct, fetchCategories } from '
 import { getSession, subscribeSession } from '../../features/auth/store.ts';
 import { addToCart } from '../../features/cart/store.ts';
 import { BRAND, HOTLINE_HREF, ZALO_HREF } from '../../lib/brand.ts';
+import { useWholesalePrice } from '../../features/pricing/wholesale.tsx';
 import { PARTNER_MAX_QTY, partnerUnitPrice, usePartnerPrices } from '../../features/pricing/hooks.ts';
 import type { PartnerProductPrice } from '../../features/pricing/hooks.ts';
 import { toast } from '../../features/toast/store.ts';
@@ -73,6 +74,7 @@ export default function ProductPage({ params }: PageProps) {
   const { data, error, loading, reload } = useLoad(() => fetchProduct(id), [id]);
   const session = useStore(subscribeSession, getSession);
   const partnerPrices = usePartnerPrices(id ? [id] : []);
+  const wholesalePrice = useWholesalePrice(data && data.product && data.product.contactPrice ? data.product.id : '');
 
   const [imageIndex, setImageIndex] = React.useState(0);
   const [qty, setQty] = React.useState(1);
@@ -249,8 +251,13 @@ export default function ProductPage({ params }: PageProps) {
             <div className="pd-price-box">
               {contact ? (
                 <div className="pd-contact-price">
-                  <span className="pd-price-big">Giá liên hệ</span>
-                  <span className="tiny muted">{(product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
+                  {wholesalePrice ? (
+                    <div className="pd-price-line">
+                      <span className="pd-price-big">{money(wholesalePrice)}</span>
+                      <span className="pd-price-unit">/kg · giá sỉ</span>
+                    </div>
+                  ) : <span className="pd-price-big">Giá liên hệ</span>}
+                  <span className="tiny muted">{wholesalePrice ? <>Giá tham khảo, giá chốt theo báo giá. <a className="pa-link" href="/yeu-cau-bao-gia#bang-gia-si">Xem bảng giá sỉ</a></> : (product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
                 </div>
               ) : (
                 <>
@@ -388,7 +395,7 @@ export default function ProductPage({ params }: PageProps) {
             <img src={product.thumb} alt="" width={44} height={44} />
             <div className="pd-buybar-price">
               {contact ? (
-                <><b>Giá liên hệ</b><span>{product.name}</span></>
+                <>{wholesalePrice ? <b>{money(wholesalePrice)}<small>/kg giá sỉ</small></b> : <b>Giá liên hệ</b>}<span>{product.name}</span></>
               ) : (
                 <>
                   <b>{money(product.pricePerKg || price)}{product.pricePerKg ? <small>/kg</small> : null}</b>

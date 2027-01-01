@@ -9,6 +9,7 @@ import { cartCount, subscribeCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { api } from '../lib/api.ts';
 import { navigate, refreshApp } from '../lib/format.ts';
+import { ContactPrice } from '../features/pricing/wholesale.tsx';
 import { UserAvatar } from './avatar.tsx';
 import { money } from '../lib/money.ts';
 import { BRAND } from '../lib/brand.ts';
@@ -230,7 +231,7 @@ function SearchBox() {
                 <button key={product.id} type="button" onClick={() => openSuggestion(product.id)}>
                   <img src={product.thumb} alt="" width={38} height={38} loading="lazy" />
                   <span>{product.name}</span>
-                  <span className="ss-price">{product.contactPrice ? 'Giá liên hệ' : money(product.finalPrice)}</span>
+                  <span className="ss-price">{product.contactPrice ? <ContactPrice id={product.id} /> : money(product.finalPrice)}</span>
                 </button>
               ))
             : (

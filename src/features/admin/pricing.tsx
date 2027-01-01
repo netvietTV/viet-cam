@@ -12,6 +12,7 @@ import { errorMessage, get, post, put } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
 import { canWrite } from '../../admin/perms.ts';
+import { WholesalePublicTab } from './wholesale-public.tsx';
 import { Chip, EmptyRow, Kpi, Modal, ModuleHead, SearchBox, confirmDialog } from './ui.tsx';
 
 interface Group { key: string; label: string }
@@ -371,7 +372,7 @@ function CustomerPricesTab() {
 
 // ------------------------------------------------------------------ module
 export function PricingModule() {
-  const [tab, setTab] = React.useState<'bang-gia' | 'gia-rieng'>('bang-gia');
+  const [tab, setTab] = React.useState<'bang-gia' | 'gia-rieng' | 'cong-khai'>('cong-khai');
   const [openId, setOpenId] = React.useState('');
   const { data, error, loading, reload } = useLoad<{ priceLists: PriceList[]; groups: Group[] }>(() => get('/admin/price-lists'), []);
   const editable = canWrite('bang-gia');
@@ -382,23 +383,24 @@ export function PricingModule() {
 
   return (
     <>
-      <ModuleHead title="Bảng giá sỉ" sub="Giá theo bậc khối lượng cho khách sỉ / đại lý / nhà phân phối đã duyệt, và giá thoả thuận riêng. Ưu tiên: giá riêng → giá sỉ → giá lẻ.">
+      <ModuleHead title="Bảng giá sỉ" sub="Giá sỉ công khai hiện cho mọi khách trên web. Ngoài ra có giá theo bậc khối lượng cho khách sỉ / đại lý / nhà phân phối đã duyệt, và giá thoả thuận riêng. Ưu tiên: giá riêng → giá sỉ → giá lẻ.">
         {editable && tab === 'bang-gia' ? <button className="btn" type="button" id="pl-new" onClick={() => setOpenId('new')}>+ Tạo bảng giá</button> : null}
       </ModuleHead>
 
-      <div className="adm-kpi">
+      {tab === 'bang-gia' ? <div className="adm-kpi">
         <Kpi label="Đang áp dụng" value={count('live')} tone="green" icon="badge-check" />
         <Kpi label="Sắp áp dụng" value={count('scheduled')} icon="calendar-clock" />
         <Kpi label="Hết hạn" value={count('expired')} icon="calendar-x" />
         <Kpi label="Đang tắt" value={count('inactive')} tone="dark" icon="circle-pause" />
-      </div>
+      </div> : null}
 
       <div className="adm-tabs" role="tablist" style={{ marginBottom: 12 }}>
+        <button type="button" role="tab" aria-selected={tab === 'cong-khai'} className={tab === 'cong-khai' ? 'active' : ''} onClick={() => setTab('cong-khai')}>Giá sỉ công khai</button>
         <button type="button" role="tab" aria-selected={tab === 'bang-gia'} className={tab === 'bang-gia' ? 'active' : ''} onClick={() => setTab('bang-gia')}>Bảng giá theo nhóm</button>
         <button type="button" role="tab" aria-selected={tab === 'gia-rieng'} className={tab === 'gia-rieng' ? 'active' : ''} onClick={() => setTab('gia-rieng')}>Giá riêng từng khách</button>
       </div>
 
-      {tab === 'bang-gia' ? (
+      {tab === 'cong-khai' ? <WholesalePublicTab editable={editable} /> : tab === 'bang-gia' ? (
         <section className="adm-panel adm-table-tight">
           <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
             <table className="tbl" id="pl-table">

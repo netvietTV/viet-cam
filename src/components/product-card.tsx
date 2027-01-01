@@ -1,6 +1,7 @@
 import { Icon } from './icon.tsx';
 import { GiftTag } from './insurance-gift.tsx';
 import { addToCart } from '../features/cart/store.ts';
+import { useWholesalePrice } from '../features/pricing/wholesale.tsx';
 import { toast } from '../features/toast/store.ts';
 import { money } from '../lib/money.ts';
 import { HOTLINE_HREF } from '../lib/brand.ts';
@@ -33,6 +34,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const reference = Number(product.priceOld) || (product.flash ? Number(product.price) : 0);
   const old = reference > Number(price) ? reference : 0;
   const contact = !!product.contactPrice;
+  const wholesalePrice = useWholesalePrice(contact ? product.id : '');
   // Giá liên hệ: không bán online nên tồn kho web không có ý nghĩa — không hiện "Tạm hết hàng".
   const soldOut = !contact && Number(product.stock) <= 0;
 
@@ -65,7 +67,12 @@ export function ProductCard({ product }: ProductCardProps) {
         {product.short && product.short.trim().toLowerCase() !== bag.toLowerCase() ? <p className="pcard-short">{product.short}</p> : null}
         <div className="pcard-foot">
           <div className="pcard-prices">
-            {contact ? (
+            {wholesalePrice ? (
+              <>
+                <span className="price">{money(wholesalePrice)}<small>/kg</small></span>
+                <span className="pcard-bag">Giá sỉ</span>
+              </>
+            ) : contact ? (
               <>
                 <span className="price">Giá liên hệ</span>
                 <span className="pcard-bag">Gọi / Zalo để báo giá</span>

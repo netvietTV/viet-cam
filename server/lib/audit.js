@@ -11,7 +11,7 @@ const MAX_DETAIL = 4000;
 
 const MODULE_LABELS = {
   products: 'Sản phẩm', upload: 'Tải ảnh', inventory: 'Tồn kho', orders: 'Đơn hàng',
-  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá', 'credit-applications': 'Hồ sơ công nợ', 'credit-profiles': 'Chính sách công nợ', 'credit-accounts': 'Sổ công nợ', receivables: 'Công nợ phải thu', 'bank-accounts': 'Tài khoản ngân hàng', 'bank-transactions': 'Giao dịch chuyển khoản',
+  'price-lists': 'Bảng giá', 'customer-prices': 'Giá riêng', 'wholesale-prices': 'Giá sỉ công khai', 'partner-applications': 'Hồ sơ đối tác', quotations: 'Báo giá', 'credit-applications': 'Hồ sơ công nợ', 'credit-profiles': 'Chính sách công nợ', 'credit-accounts': 'Sổ công nợ', receivables: 'Công nợ phải thu', 'bank-accounts': 'Tài khoản ngân hàng', 'bank-transactions': 'Giao dịch chuyển khoản',
   customers: 'Khách hàng', shipments: 'Vận chuyển', 'shipping-settings': 'Phí giao hàng', 'invoice-settings': 'Thuế & hoá đơn', integrations: 'Tích hợp API', campaigns: 'Chiến dịch', vouchers: 'Mã giảm giá',
   content: 'Nội dung', programs: 'Chương trình bảo hiểm', policies: 'Suất bảo hiểm',
   premiums: 'Phí bảo hiểm', agents: 'Đại lý', reconciliations: 'Đối soát', staff: 'Nhân viên',
@@ -44,6 +44,7 @@ const SPECIFIC = {
   'price-lists POST': 'Tạo bảng giá',
   'price-lists PUT id': 'Sửa bảng giá',
   'customer-prices POST': 'Đặt giá riêng cho khách',
+  'wholesale-prices PUT': 'Cập nhật giá sỉ công khai trên web',
   'products POST': 'Thêm sản phẩm',
   'products PATCH id': 'Sửa sản phẩm',
   'upload POST': 'Tải ảnh lên',

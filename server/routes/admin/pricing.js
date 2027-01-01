@@ -6,12 +6,15 @@
 //   GET  /api/admin/customer-prices?q=          giá thoả thuận riêng
 //   POST /api/admin/customer-prices             tạo / cập nhật giá riêng (khách + sản phẩm)
 //   POST /api/admin/customer-prices/:id/end     kết thúc giá riêng (không xoá — giữ lịch sử)
+//   GET | PUT /api/admin/wholesale-prices      bảng giá sỉ công khai trên web (app_settings, khoá 'wholesale')
 // Mọi con số do admin nhập. Bảng giá không xoá được (chỉ tắt) để giữ lịch sử chính sách.
 
 import { json, bad, cleanText } from '../../lib/http.js';
 import { nowSeconds, shortCode } from '../../lib/admin.js';
 import { PARTNER_TYPES } from '../../lib/partners.js';
 import { TYPE_LABELS } from '../../lib/customers.js';
+import { loadWholesale } from '../../lib/wholesale.js';
+import { normalizeWholesale, validateWholesale } from '../../../src/lib/wholesale.js';
 
 const MAX_ITEMS = 500;
 const MAX_PRICE = 1_000_000_000;
@@ -263,8 +266,37 @@ async function endCustomerPrice(env, id) {
   return json({ customerPrice: formatCustomerPrice(row, now) });
 }
 
+async function getWholesale(env) {
+  const row = await env.DB.prepare("SELECT updated_at, updated_by FROM app_settings WHERE key = 'wholesale'").first();
+  return json({
+    wholesale: await loadWholesale(env), products: await products(env),
+    updatedAt: row ? Number(row.updated_at || 0) : 0, updatedBy: row ? row.updated_by || '' : '',
+  });
+}
+
+async function putWholesale(request, env, guard) {
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const error = validateWholesale(body);
+  if (error) return bad(error, 422);
+  const table = normalizeWholesale(body);
+  const known = new Set((await products(env)).map((p) => p.id));
+  const unknown = table.items.find((item) => item.productId && !known.has(item.productId));
+  if (unknown) return bad('Sản phẩm gắn với "' + unknown.name + '" không còn tồn tại', 422);
+  await env.DB.prepare(
+    `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('wholesale', ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+  ).bind(JSON.stringify(table), nowSeconds(), (guard && guard.user && guard.user.email) || 'owner').run();
+  return json({ ok: true, wholesale: table });
+}
+
 export async function handle(request, env, segments, url, guard) {
   const [head, id, action] = segments;
+  if (head === 'wholesale-prices' && !id) {
+    if (request.method === 'GET') return getWholesale(env);
+    if (request.method === 'PUT') return putWholesale(request, env, guard);
+    return null;
+  }
   if (head === 'price-lists') {
     if (!id && request.method === 'GET') return lists(env);
     if (!id && request.method === 'POST') return create(request, env, guard);

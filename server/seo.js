@@ -11,6 +11,8 @@
 // Nguyên tắc an toàn: mọi lỗi (database, thiếu dữ liệu) → trả index.html gốc, trang vẫn chạy bình
 // thường; không bao giờ để SEO làm hỏng trang bán hàng.
 
+import { loadWholesale } from './lib/wholesale.js';
+import { wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
 import { ruleText } from '../src/lib/insurance-rule.js';
 import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
@@ -381,10 +383,11 @@ async function productPage(env, origin, template, id) {
   const canonical = origin + '/san-pham/' + encodeURIComponent(product.id);
   const price = product.finalPrice;
   const contact = product.contactPrice;
+  const wholesale = contact ? wholesalePriceOf(await loadWholesale(env), product.id) : 0;
   const perKg = !contact && product.pricePerKg ? ' (' + product.pricePerKg.toLocaleString('vi-VN') + '₫/kg)' : '';
-  const priceText = contact ? 'Giá liên hệ' : price.toLocaleString('vi-VN') + '₫';
+  const priceText = wholesale ? 'Giá sỉ ' + wholesale.toLocaleString('vi-VN') + '₫/kg' : contact ? 'Giá liên hệ' : price.toLocaleString('vi-VN') + '₫';
   const description = truncate(
-    (product.short || textOf(product.description) || product.name) + (contact ? ' Giá liên hệ — gọi hoặc nhắn Zalo Việt Cam để được báo giá.' : ' Giá ' + priceText + perKg + '. Giao toàn quốc.'),
+    (product.short || textOf(product.description) || product.name) + (wholesale ? ' ' + priceText + ', gửi yêu cầu để nhận báo giá theo số lượng.' : contact ? ' Giá liên hệ — gọi hoặc nhắn Zalo Việt Cam để được báo giá.' : ' Giá ' + priceText + perKg + '. Giao toàn quốc.'),
     160,
   );
   const images = (product.images.length ? product.images : [product.thumb]).filter(Boolean).map((src) => absolute(origin, src));
@@ -450,6 +453,8 @@ async function categoryPage(env, origin, template, slug) {
       ).bind(slug).all();
   const products = (results || []).map(mapProduct);
   const canonical = origin + '/danh-muc/' + slug;
+  const wholesale = products.some((p) => p.contactPrice) ? await loadWholesale(env) : null;
+  const contactText = (id) => { const si = wholesalePriceOf(wholesale, id); return si ? 'Giá sỉ ' + si.toLocaleString('vi-VN') + '₫/kg' : 'Giá liên hệ'; };
   const description = truncate(
     category.name + ' chính hãng Việt Cam' + (products.length ? ': ' + products.slice(0, 4).map((p) => p.name.replace(/\s+—.*$/, '')).join(', ') : '') + '. Giao toàn quốc, mua gạo nhận quyền lợi bảo hiểm.',
     160,
@@ -458,7 +463,7 @@ async function categoryPage(env, origin, template, slug) {
   const body =
     crumbsHtml(crumbs) + '<h1>' + escapeHtml(category.name) + '</h1>' +
     (products.length
-      ? '<ul>' + products.map((p) => '<li><a href="/san-pham/' + encodeURIComponent(p.id) + '">' + escapeHtml(p.name) + '</a> — ' + (p.contactPrice ? 'Giá liên hệ' : p.finalPrice.toLocaleString('vi-VN') + '₫') + '</li>').join('') + '</ul>'
+      ? '<ul>' + products.map((p) => '<li><a href="/san-pham/' + encodeURIComponent(p.id) + '">' + escapeHtml(p.name) + '</a> — ' + (p.contactPrice ? contactText(p.id) : p.finalPrice.toLocaleString('vi-VN') + '₫') + '</li>').join('') + '</ul>'
       : '<p>Danh mục đang cập nhật sản phẩm.</p>');
   return htmlResponse(render(template, {
     title: category.name + ' | Việt Cam',
@@ -657,7 +662,7 @@ export async function handleSeo(request, env, url) {
     if (path === '/bao-hiem') response = await insurancePosterPage(env, origin, template);
     else if (path === '/dai-ly') response = await dealersPage(env, origin, template);
     else if (path === '/dang-ky-dai-ly') response = partnerPage(origin, template);
-    else if (path === '/yeu-cau-bao-gia') response = quoteRequestPage(origin, template);
+    else if (path === '/yeu-cau-bao-gia') response = await quoteRequestPage(env, origin, template);
     else if (path === '/dang-ky-cong-no') response = creditPage(origin, template);
     else if (path === '/tin-tuc') response = await blogListPage(env, url, origin, template, {});
     else if ((m = path.match(/^\/tin-tuc\/chuyen-muc\/([^/]+)$/))) response = await blogListPage(env, url, origin, template, { category: decodeURIComponent(m[1]) });
@@ -800,7 +805,7 @@ function partnerPage(origin, template) {
 }
 
 // ------------------------------------------------------------------ trang Yêu cầu báo giá /yeu-cau-bao-gia
-const QUOTE_TITLE = 'Yêu cầu báo giá gạo số lượng lớn';
+const QUOTE_TITLE = 'Giá sỉ lúa gạo, yêu cầu báo giá số lượng lớn';
 const QUOTE_STEPS_SEO = [
   ['Chọn sản phẩm và số lượng', 'Chọn các loại gạo Việt Cam cần mua và số túi dự kiến.'],
   ['Nhập địa điểm giao hàng', 'Cho biết nơi nhận hàng, ngày cần hàng và yêu cầu riêng.'],
@@ -808,15 +813,22 @@ const QUOTE_STEPS_SEO = [
   ['Xác nhận và đặt hàng', 'Đồng ý báo giá ngay trong tài khoản, đơn hàng được tạo theo đúng báo giá.'],
 ];
 
-function quoteRequestPage(origin, template) {
+async function quoteRequestPage(env, origin, template) {
+  const table = await loadWholesale(env);
+  const priceGroups = wholesaleGroups(table);
   const canonical = origin + '/yeu-cau-bao-gia';
-  const description = 'Gửi yêu cầu báo giá gạo Việt Cam số lượng lớn cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp. Nhận báo giá trực tuyến, xác nhận và đặt hàng ngay trong tài khoản.';
+  const description = 'Bảng giá sỉ lúa, gạo Việt Cam theo kg: Đài Thơm 8, Hương Lài, 5451, nếp, tấm. Gửi yêu cầu báo giá số lượng lớn và đặt hàng ngay trong tài khoản.';
   const crumbs = [{ name: 'Trang chủ', path: '/' }, { name: 'Yêu cầu báo giá', path: '/yeu-cau-bao-gia' }];
   const esc = escapeHtml;
   const body =
     crumbsHtml(crumbs) +
     '<h1>' + esc(QUOTE_TITLE) + '</h1>' +
     '<p>Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp cần mua gạo Việt Cam số lượng lớn. Gửi yêu cầu trực tuyến, bộ phận kinh doanh lập báo giá và gửi lại trong tài khoản của bạn.</p>' +
+    (priceGroups.length
+      ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + ', đơn vị đồng/kg. Giá tham khảo, giá chốt cho từng đơn theo báo giá của Việt Cam.</p>' +
+        priceGroups.map((g) => '<h3>' + esc(g.label) + '</h3><table><thead><tr><th>Loại hàng</th><th>Giá sỉ mỗi kg</th></tr></thead><tbody>' + g.items.map((item) =>
+          '<tr><td>' + (item.productId ? '<a href="/san-pham/' + encodeURIComponent(item.productId) + '">' + esc(item.name) + '</a>' : esc(item.name)) + '</td><td>' + item.price.toLocaleString('vi-VN') + '₫</td></tr>').join('') + '</tbody></table>').join('') + '</section>'
+      : '') +
     '<section><h2>Quy trình nhận báo giá</h2><ol>' + QUOTE_STEPS_SEO.map(([t, d]) => '<li><strong>' + esc(t) + '</strong>: ' + esc(d) + '</li>').join('') + '</ol></section>' +
     '<section><h2>Báo giá gồm những gì?</h2><p>Danh sách sản phẩm, số lượng, đơn giá, chiết khấu, phí vận chuyển, tổng tiền và thời hạn hiệu lực của báo giá.</p></section>' +
     '<p>Muốn nhận giá sỉ thường xuyên? <a href="/dang-ky-dai-ly">Đăng ký khách mua sỉ, đại lý, nhà phân phối</a> hoặc gọi hotline ' + esc(BRAND_DATA.hotline) + '.</p>';

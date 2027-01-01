@@ -82,7 +82,7 @@ try {
   const ADMIN_HEADS = ['agents', 'audit', 'bank-accounts', 'bank-transactions', 'banners', 'campaigns', 'content', 'credit-accounts', 'credit-insurance-settings',
     'credit-applications', 'credit-profiles', 'customer-prices', 'customers', 'export', 'flash-sales', 'inventory', 'orders', 'overview',
     'partner-applications', 'policies', 'post-categories', 'posts', 'premiums', 'price-lists', 'products', 'programs', 'receivables',
-    'reconciliations', 'reports', 'roles', 'shipments', 'staff', 'upload', 'users', 'vouchers'];
+    'reconciliations', 'reports', 'roles', 'shipments', 'staff', 'upload', 'users', 'vouchers', 'wholesale-prices'];
   const sweep = { anonGet: [], anonPost: [], customerGet: [], customerPost: [] };
   for (const head of ADMIN_HEADS) {
     const probe = async (method, bearer) => {
@@ -689,6 +689,21 @@ try {
   const retEmail = 'smoke-' + run + '-le@test.local';
   const retUser = await call('tạo khách lẻ', 'POST', '/auth/signup', { email: retEmail, password: 'smokepass123', name: 'Khach Le Smoke', phone: '0900000007' }, { auth: false });
 
+  // Giá sỉ công khai trên web
+  const wsBefore = await sql`SELECT value, updated_at, updated_by FROM app_settings WHERE key = 'wholesale'`;
+  const ws = await call('admin xem giá sỉ công khai', 'GET', '/admin/wholesale-prices');
+  const wsBody = { ...ws.wholesale, items: [{ group: 'gao', name: 'Smoke gạo ' + run, price: 12345, productId: siProductId }] };
+  await call('giá sỉ công khai: giá 0 → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, items: [{ ...wsBody.items[0], price: 0 }] }, { expect: [422] });
+  await call('giá sỉ công khai: ngày sai → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, date: '2027-02-31' }, { expect: [422] });
+  await call('giá sỉ công khai: sản phẩm không tồn tại → 422', 'PUT', '/admin/wholesale-prices', { ...wsBody, items: [{ ...wsBody.items[0], productId: 'khong-co' }] }, { expect: [422] });
+  await call('admin lưu giá sỉ công khai', 'PUT', '/admin/wholesale-prices', wsBody);
+  const wsPublic = await call('khách xem giá sỉ công khai', 'GET', '/pricing/wholesale', undefined, { auth: false });
+  check('giá sỉ công khai đúng giá vừa lưu', wsPublic.wholesale.items.length === 1 && wsPublic.wholesale.items[0].price === 12345, JSON.stringify(wsPublic).slice(0, 200));
+  await call('admin tắt giá sỉ công khai', 'PUT', '/admin/wholesale-prices', { ...wsBody, enabled: false });
+  const wsOff = await call('tắt → web không trả giá', 'GET', '/pricing/wholesale', undefined, { auth: false });
+  check('tắt giá sỉ → danh sách rỗng', wsOff.wholesale.enabled === false && wsOff.wholesale.items.length === 0, JSON.stringify(wsOff));
+  await sql`DELETE FROM app_settings WHERE key = 'wholesale'`;
+  if (wsBefore.length) await sql`INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('wholesale', ${wsBefore[0].value}, ${wsBefore[0].updated_at}, ${wsBefore[0].updated_by})`;
   await call('bảng giá bật nhưng chưa chọn nhóm → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, status: 'active', items: [{ productId: siProductId, minKg: 0, unitPrice: 190000 }] }, { expect: [400] });
   await call('bảng giá trùng ngưỡng → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, groups: ['wholesale'], items: [{ productId: siProductId, minKg: 0, unitPrice: 190000 }, { productId: siProductId, minKg: 0, unitPrice: 180000 }] }, { expect: [400] });
   await call('bảng giá đơn giá 0 → 400', 'POST', '/admin/price-lists', { name: 'Smoke bảng giá ' + run, groups: ['wholesale'], items: [{ productId: siProductId, minKg: 0, unitPrice: 0 }] }, { expect: [400] });
