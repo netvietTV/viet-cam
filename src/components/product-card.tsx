@@ -70,7 +70,7 @@ export function ProductCard({ product }: ProductCardProps) {
             {wholesalePrice ? (
               <>
                 <span className="price">{money(wholesalePrice)}<small>/kg</small></span>
-                <span className="pcard-bag">Giá sỉ</span>
+                <span className="pcard-bag">{'Giá sỉ · ' + money(wholesalePrice * 1000) + '/tấn'}</span>
               </>
             ) : contact ? (
               <>

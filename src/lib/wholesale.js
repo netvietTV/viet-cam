@@ -103,5 +103,20 @@ export function wholesalePriceOf(table, productId) {
 /** 1652 → '1.652', 0 → 'Liên hệ' */
 export const tonsText = (tons) => (Number(tons) > 0 ? Number(tons).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : 'Liên hệ');
 
+export const KG_PER_TON = 1000;
+
+/** Số tấn khách gõ: '2,5' = '2.5' = hai tấn rưỡi; '1.000' = một nghìn (dấu chấm + đúng 3 số là hàng nghìn); sai hoặc quá giới hạn → 0. */
+export function parseTons(value) {
+  let t = String(value || '').trim();
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,3})?$/.test(t)) t = t.replace(/\./g, '');
+  t = t.replace(',', '.');
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return 0;
+  const n = Number(t);
+  return n > 0 && n <= WHOLESALE_MAX_TONS ? n : 0;
+}
+
+/** Thành tiền (đồng) của số tấn theo giá đồng/kg. */
+export const tonsAmount = (pricePerKg, tons) => Math.round(Number(pricePerKg) * Math.round(Number(tons) * KG_PER_TON));
+
 /** '2027-01-01' → '01/01/2027' */
 export const wholesaleDate = (date) => String(date || '').split('-').reverse().join('/');

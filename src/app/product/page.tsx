@@ -257,7 +257,7 @@ export default function ProductPage({ params }: PageProps) {
                       <span className="pd-price-unit">/kg · giá sỉ</span>
                     </div>
                   ) : <span className="pd-price-big">Giá liên hệ</span>}
-                  <span className="tiny muted">{wholesalePrice ? <>Giá tham khảo, giá chốt theo báo giá. <a className="pa-link" href="/yeu-cau-bao-gia#bang-gia-si">Xem bảng giá sỉ</a></> : (product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
+                  <span className="tiny muted">{wholesalePrice ? <><b>{money(wholesalePrice * 1000) + '/tấn'}</b>. Giá tham khảo, giá chốt theo báo giá. <a className="pa-link" href={'/yeu-cau-bao-gia?tinh=' + encodeURIComponent(product.id)}>Tính tiền theo tấn</a></> : (product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
                 </div>
               ) : (
                 <>

@@ -4,7 +4,7 @@ import { Icon } from '../../components/icon.tsx';
 import { get } from '../../lib/api.ts';
 import { money } from '../../lib/money.ts';
 import { HOTLINE_HREF, BRAND } from '../../lib/brand.ts';
-import { tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
+import { KG_PER_TON, parseTons, tonsAmount, tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../../lib/wholesale.js';
 
 export interface WholesaleItem { group: string; name: string; price: number; tons: number; productId: string }
 export interface WholesaleTable { enabled: boolean; date: string; items: WholesaleItem[] }
@@ -43,6 +43,52 @@ export function ContactPrice({ id }: { id: string }) {
   return <>{price ? 'Giá sỉ ' + money(price) + '/kg' : 'Giá liên hệ'}</>;
 }
 
+/** Tính tiền theo số tấn (mặc định 1 tấn). */
+function TonCalculator({ groups }: { groups: Array<{ key: string; label: string; items: WholesaleItem[] }> }) {
+  const all = groups.flatMap((g) => g.items);
+  // ?tinh=<mã SP>: mở từ trang sản phẩm → chọn sẵn loại gạo đó và cuộn tới phần tính tiền.
+  const wanted = new URLSearchParams(location.search).get('tinh') || '';
+  const [index, setIndex] = React.useState(() => Math.max(0, all.findIndex((it) => wanted && it.productId === wanted)));
+  const box = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!wanted) return undefined;
+    const timer = setTimeout(() => { if (box.current) box.current.scrollIntoView({ block: 'center' }); }, 150);
+    return () => clearTimeout(timer);
+  }, []);
+  const [value, setValue] = React.useState('1');
+  const item = all[Math.min(index, all.length - 1)];
+  const tons = parseTons(value);
+  let at = -1;
+  return (
+    <div className="card pad ws-calc" id="tinh-tien-si" ref={box}>
+      <h3>Tính tiền theo tấn</h3>
+      <div className="ws-calc-row">
+        <label>Loại hàng
+          <select className="select" id="ws-calc-item" value={String(index)} onChange={(e: any) => setIndex(Number(e.target.value))}>
+            {groups.map((g) => (
+              <optgroup key={g.key} label={g.label}>
+                {g.items.map((it) => { at += 1; return <option key={at} value={String(at)}>{it.name}</option>; })}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label>Số tấn
+          <input className="input" id="ws-calc-tons" inputMode="decimal" maxLength={11} value={value} aria-invalid={!tons} onChange={(e: any) => setValue(e.target.value.replace(/[^\d.,]/g, ''))} />
+        </label>
+        <output className="ws-calc-out" htmlFor="ws-calc-item ws-calc-tons">
+          {tons ? (
+            <>
+              <span>{'Tạm tính ' + tonsText(tons) + ' tấn × ' + money(item.price * KG_PER_TON) + '/tấn'}</span>
+              <b>{money(tonsAmount(item.price, tons))}</b>
+            </>
+          ) : <span>Nhập số tấn cần mua, ví dụ 1 hoặc 2,5.</span>}
+        </output>
+      </div>
+      {tons && item.tons > 0 && tons > item.tons ? <p className="ws-calc-note">{'Hiện có ' + tonsText(item.tons) + ' tấn. Cần nhiều hơn, vui lòng gọi ' + BRAND.hotline + '.'}</p> : null}
+    </div>
+  );
+}
+
 /** Bảng giá sỉ trên trang Mua sỉ. */
 export function WholesaleSection() {
   const table = useWholesale();
@@ -59,13 +105,14 @@ export function WholesaleSection() {
           <div className="card ws-group" key={g.key}>
             <table className="ws-table">
               <caption>{g.label}</caption>
-              <thead><tr><th scope="col">Loại hàng</th><th scope="col">Số lượng (tấn)</th><th scope="col">Giá sỉ/kg</th></tr></thead>
+              <thead><tr><th scope="col">Loại hàng</th><th scope="col">Số lượng (tấn)</th><th scope="col" className="ws-kg">Giá 1 kg</th><th scope="col">Giá 1 tấn</th></tr></thead>
               <tbody>
                 {g.items.map((item: WholesaleItem, i: number) => (
                   <tr key={i}>
                     <th scope="row">{item.productId ? <a href={'/san-pham/' + encodeURIComponent(item.productId)}>{item.name}</a> : item.name}</th>
                     <td className="ws-tons">{tonsText(item.tons)}</td>
-                    <td>{money(item.price)}</td>
+                    <td className="ws-kg">{money(item.price)}</td>
+                    <td className="ws-ton">{money(item.price * KG_PER_TON)}<small>{money(item.price) + '/kg'}</small></td>
                   </tr>
                 ))}
               </tbody>
@@ -73,6 +120,7 @@ export function WholesaleSection() {
           </div>
         ))}
       </div>
+      <TonCalculator groups={groups} />
       <div className="ws-foot">
         <p>Giá tham khảo. Giá chốt cho từng đơn theo báo giá của Việt Cam.</p>
         <div>

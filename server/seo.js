@@ -12,7 +12,7 @@
 // thường; không bao giờ để SEO làm hỏng trang bán hàng.
 
 import { loadWholesale } from './lib/wholesale.js';
-import { tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
+import { KG_PER_TON, tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
 import { ruleText } from '../src/lib/insurance-rule.js';
 import { escapeHtml, textOf, truncate } from './lib/html.js';
 import { mapProduct } from './routes/catalog.js';
@@ -826,8 +826,8 @@ async function quoteRequestPage(env, origin, template) {
     '<p>Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp cần mua gạo Việt Cam số lượng lớn. Gửi yêu cầu trực tuyến, bộ phận kinh doanh lập báo giá và gửi lại trong tài khoản của bạn.</p>' +
     (priceGroups.length
       ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + '. Giá tham khảo, giá chốt cho từng đơn theo báo giá của Việt Cam.</p>' +
-        priceGroups.map((g) => '<h3>' + esc(g.label) + '</h3><table><thead><tr><th>Loại hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ mỗi kg</th></tr></thead><tbody>' + g.items.map((item) =>
-          '<tr><td>' + (item.productId ? '<a href="/san-pham/' + encodeURIComponent(item.productId) + '">' + esc(item.name) + '</a>' : esc(item.name)) + '</td><td>' + tonsText(item.tons) + '</td><td>' + item.price.toLocaleString('vi-VN') + '₫</td></tr>').join('') + '</tbody></table>').join('') + '</section>'
+        priceGroups.map((g) => '<h3>' + esc(g.label) + '</h3><table><thead><tr><th>Loại hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ 1 kg</th><th>Giá sỉ 1 tấn</th></tr></thead><tbody>' + g.items.map((item) =>
+          '<tr><td>' + (item.productId ? '<a href="/san-pham/' + encodeURIComponent(item.productId) + '">' + esc(item.name) + '</a>' : esc(item.name)) + '</td><td>' + tonsText(item.tons) + '</td><td>' + item.price.toLocaleString('vi-VN') + '₫</td><td>' + (item.price * KG_PER_TON).toLocaleString('vi-VN') + '₫</td></tr>').join('') + '</tbody></table>').join('') + '</section>'
       : '') +
     '<section><h2>Quy trình nhận báo giá</h2><ol>' + QUOTE_STEPS_SEO.map(([t, d]) => '<li><strong>' + esc(t) + '</strong>: ' + esc(d) + '</li>').join('') + '</ol></section>' +
     '<section><h2>Báo giá gồm những gì?</h2><p>Danh sách sản phẩm, số lượng, đơn giá, chiết khấu, phí vận chuyển, tổng tiền và thời hạn hiệu lực của báo giá.</p></section>' +
