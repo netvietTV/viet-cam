@@ -118,7 +118,11 @@ export interface AdminInventoryItem {
   active: boolean;
 }
 
+/** Lúa, gạo bán theo tấn (lấy từ Bảng giá sỉ). tons = null: chưa nhập số lượng. */
+export interface AdminBulkStock { group: string; name: string; price: number; tons: number | null; soldTons: number }
+
 export interface AdminInventoryResponse {
+  bulk: AdminBulkStock[];
   items: AdminInventoryItem[];
   summary: { skus: number; stock: number; value: number; outOfStock: number; low: number };
   total: number;

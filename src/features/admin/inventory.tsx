@@ -9,10 +9,13 @@ import { toast } from '../../features/toast/store.ts';
 import { errorMessage } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { money } from '../../lib/money.ts';
+import { WHOLESALE_GROUPS, tonsAmount, totalTons } from '../../lib/wholesale.js';
+import { canWrite } from '../../admin/perms.ts';
 import { MOVEMENT_KIND } from './labels.ts';
 import { compactMoney } from './format.ts';
 import { Chip, EmptyRow, ExportBar, Kpi, Modal, ModuleHead, Pager, SearchBox, collectAll } from './ui.tsx';
 import type {
+  AdminBulkStock,
   AdminInventoryItem,
   AdminInventoryResponse,
   AdminMovementsResponse,
@@ -81,6 +84,68 @@ function StockForm({
   );
 }
 
+const groupLabel = (key: string) => (WHOLESALE_GROUPS.find((g) => g.key === key) || { label: key }).label;
+const bulkValue = (items: AdminBulkStock[]) => items.reduce((sum, item) => sum + tonsAmount(item.price, item.tons || 0), 0);
+
+/** Lúa, gạo theo tấn. Chỉ xem: số tấn và giá sửa ở Bảng giá sỉ, tự trừ khi xác nhận đơn sỉ. */
+function BulkStock({ items }: { items: AdminBulkStock[] }) {
+  return (
+    <section className="adm-panel adm-table-tight" id="stock-bulk">
+      <div className="adm-panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2>Lúa, gạo theo tấn</h2>
+          <span className="tiny muted">Tự trừ khi xác nhận đơn sỉ</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ExportBar
+            filename="vietcam-ton-kho-lua-gao"
+            title="Tồn kho lúa, gạo theo tấn"
+            columns={[
+              { key: 'group', label: 'Nhóm' },
+              { key: 'name', label: 'Loại hàng' },
+              { key: 'price', label: 'Giá sỉ (đồng/kg)', type: 'number' },
+              { key: 'tons', label: 'Tồn (tấn)', type: 'number' },
+              { key: 'sold', label: 'Đã bán (tấn)', type: 'number' },
+              { key: 'value', label: 'Giá trị tồn (đồng)', type: 'number' },
+            ]}
+            items={items}
+            mapRow={(item: AdminBulkStock) => ({
+              group: groupLabel(item.group), name: item.name, price: item.price, tons: item.tons === null ? '' : item.tons, sold: item.soldTons, value: tonsAmount(item.price, item.tons || 0),
+            })}
+            summary={[['Tổng tồn kho', totalTons(items).toLocaleString('vi-VN') + ' tấn'], ['Tổng giá trị', money(bulkValue(items))]]}
+          />
+          {canWrite('bang-gia') ? <a className="btn btn-ghost btn-sm" href="/admin/bang-gia">Sửa số tấn</a> : null}
+        </div>
+      </div>
+      <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
+        <table className="tbl">
+          <thead><tr><th>Loại hàng</th><th>Nhóm</th><th>Giá sỉ</th><th>Tồn (tấn)</th><th>Đã bán (tấn)</th><th>Giá trị tồn</th></tr></thead>
+          <tbody>
+            {items.map((item, i) => (
+              <tr key={i}>
+                <td className="bold">{item.name}</td>
+                <td>{groupLabel(item.group)}</td>
+                <td className="adm-nowrap">{money(item.price) + '/kg'}</td>
+                <td><b style={{ color: item.tons === 0 ? 'var(--danger)' : undefined }}>{item.tons === null ? 'Chưa nhập' : item.tons.toLocaleString('vi-VN')}</b></td>
+                <td>{item.soldTons.toLocaleString('vi-VN')}</td>
+                <td className="adm-nowrap">{item.tons === null ? '—' : money(tonsAmount(item.price, item.tons))}</td>
+              </tr>
+            ))}
+            {items.length ? (
+              <tr id="stock-bulk-total">
+                <td className="bold">Tổng</td><td /><td />
+                <td><b>{totalTons(items).toLocaleString('vi-VN')}</b></td>
+                <td><b>{items.reduce((sum, item) => sum + item.soldTons, 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 })}</b></td>
+                <td className="adm-nowrap"><b>{money(bulkValue(items))}</b></td>
+              </tr>
+            ) : <EmptyRow colSpan={6} text="Không có loại hàng phù hợp." />}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export function InventoryModule() {
   const [input, setInput] = React.useState('');
   const [applied, setApplied] = React.useState('');
@@ -137,44 +202,53 @@ export function InventoryModule() {
     }
   };
 
+  const bulk = data.bulk || [];
+  const bulkShown = applied ? bulk.filter((item) => item.name.toLowerCase().includes(applied.toLowerCase())) : bulk;
+
   return (
     <>
-      <ModuleHead title="Tồn kho" sub="Mọi thay đổi đều được ghi vào sổ biến động để đối chiếu sau này.">
+      <ModuleHead title="Tồn kho" sub="Lúa, gạo bán sỉ tính theo tấn; hàng bán lẻ tính theo túi.">
         <SearchBox id="adm-stock-search" value={input} onChange={setInput} onSubmit={() => setApplied(input.trim())} placeholder="Tìm sản phẩm" />
-        <ExportBar
-          filename="vietcam-ton-kho"
-          title="Báo cáo tồn kho"
-          columns={[
-            { key: 'name', label: 'Sản phẩm' },
-            { key: 'stock', label: 'Tồn kho', type: 'number' },
-            { key: 'sold', label: 'Đã bán', type: 'number' },
-            { key: 'value', label: 'Giá trị tồn', type: 'number' },
-          ]}
-          items={rows}
-          mapRow={(item) => ({
-            name: item.name,
-            stock: item.stock,
-            sold: item.sold,
-            value: item.stock * item.price,
-          })}
-          loadAll={() => collectAll((page) => fetchInventory(page, applied), 'items')}
-        />
         <button className="btn btn-ghost btn-sm" type="button" onClick={reload} disabled={loading}>
           <Icon name="refresh-cw" size={15} /> Làm mới
         </button>
       </ModuleHead>
 
       <div className="adm-kpi">
-        <Kpi label="Mã hàng đang bán" value={data.summary.skus} icon="package" />
-        <Kpi label="Tổng túi trong kho" value={data.summary.stock} tone="green" icon="boxes" />
-        <Kpi label="Giá trị tồn kho" value={compactMoney(data.summary.value)} tone="blue" icon="wallet" />
-        <Kpi label="Cần nhập thêm" value={data.summary.low + data.summary.outOfStock} sub={data.summary.outOfStock + ' mã đã hết hàng'} icon="triangle-alert" />
+        <Kpi label="Lúa, gạo theo tấn" value={totalTons(bulk).toLocaleString('vi-VN') + ' tấn'} sub={bulk.length + ' loại'} tone="green" icon="wheat" />
+        <Kpi label="Giá trị lúa, gạo" value={compactMoney(bulkValue(bulk))} sub="Tính theo giá sỉ" tone="blue" icon="wallet" />
+        <Kpi label="Túi bán lẻ" value={data.summary.stock.toLocaleString('vi-VN') + ' túi'} sub={compactMoney(data.summary.value) + ' · ' + data.summary.skus + ' mã đang bán'} icon="boxes" />
+        <Kpi label="Túi lẻ cần nhập thêm" value={data.summary.low + data.summary.outOfStock} sub={data.summary.outOfStock + ' mã đã hết hàng'} icon="triangle-alert" />
       </div>
 
+      <BulkStock items={bulkShown} />
+
       <section className="adm-panel adm-table-tight">
-        <div className="adm-panel-head">
-          <h2>Danh sách tồn kho</h2>
-          <span className="tiny muted">Sắp xếp theo tồn kho tăng dần</span>
+        <div className="adm-panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2>Túi bán lẻ</h2>
+            <span className="tiny muted">Sắp xếp theo tồn kho tăng dần</span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <ExportBar
+              filename="vietcam-ton-kho"
+              title="Báo cáo tồn kho"
+              columns={[
+                { key: 'name', label: 'Sản phẩm' },
+                { key: 'stock', label: 'Tồn kho', type: 'number' },
+                { key: 'sold', label: 'Đã bán', type: 'number' },
+                { key: 'value', label: 'Giá trị tồn', type: 'number' },
+              ]}
+              items={rows}
+              mapRow={(item) => ({
+                name: item.name,
+                stock: item.stock,
+                sold: item.sold,
+                value: item.stock * item.price,
+              })}
+              loadAll={() => collectAll((page) => fetchInventory(page, applied), 'items')}
+            />
+          </div>
         </div>
         <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
           <table className="tbl">

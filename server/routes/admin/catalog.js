@@ -3,6 +3,7 @@
 import { json, bad, cleanText, clampInt, number, cacheDel } from '../../lib/http.js';
 import { paging, searchTerm, nowSeconds, CACHE_KEYS } from '../../lib/admin.js';
 import { saveImage } from '../media.js';
+import { loadStock } from '../../lib/wholesale.js';
 
 /** Bộ ảnh sản phẩm (trang chi tiết): chỉ link nội bộ /api/media/… hoặc https://, tối đa 8, không trùng;
  *  ảnh đại diện luôn đứng đầu. */
@@ -208,7 +209,7 @@ async function listInventory(request, env, url) {
   const where = q ? 'name LIKE ?' : '1 = 1';
   const binds = q ? ['%' + q + '%'] : [];
 
-  const [rows, totalRow, summaryRow] = await Promise.all([
+  const [rows, totalRow, summaryRow, bulk] = await Promise.all([
     env.DB.prepare(
       `SELECT id, name, thumb, category_slug, price, stock, sold, active
        FROM products WHERE ${where} ORDER BY stock ASC, sort_index ASC LIMIT ? OFFSET ?`,
@@ -222,10 +223,13 @@ async function listInventory(request, env, url) {
               COALESCE(SUM(CASE WHEN stock > 0 AND stock < ${LOW_STOCK} THEN 1 ELSE 0 END),0) AS low
        FROM products WHERE active = 1`,
     ).first(),
+    // Lúa, gạo bán theo tấn: cùng nguồn với Bảng giá sỉ, không lưu thêm bản thứ hai để số liệu không lệch nhau.
+    page === 1 ? loadStock(env) : null,
   ]);
 
   const total = Number((totalRow && totalRow.n) || 0);
   return json({
+    bulk: bulk ? bulk.items.map((item) => ({ group: item.group, name: item.name, price: item.price, tons: item.tons, soldTons: item.soldKg / 1000 })) : [],
     items: (rows.results || []).map((p) => ({
       id: p.id, name: p.name, thumb: p.thumb, categorySlug: p.category_slug,
       price: p.price, stock: p.stock, sold: p.sold, active: p.active !== 0,

@@ -705,6 +705,8 @@ try {
   const wsLine = 'Smoke gạo ' + run;
   const wsOrder = { lines: [{ line: wsLine, tons: 2.5, price: 12345 }], contactName: 'Khach Si Smoke', phone: '0900000007', province: 'Long An', district: 'Tân An', ward: 'Phường 1', detail: 'Kho số 1', payment: 'cod', idempotencyKey: 'smoke-' + run };
   const wsLeft = async () => (await (await fetch(BASE + '/api/pricing/wholesale')).json()).wholesale.items[0].tons;
+  const wsInv = await call('kho: tồn kho có lúa, gạo theo tấn', 'GET', '/admin/inventory');
+  check('kho: số tấn khớp bảng giá sỉ', JSON.stringify(wsInv.bulk.map((x) => [x.name, x.tons, x.price])) === JSON.stringify((await call('bảng giá sỉ để so', 'GET', '/admin/wholesale-prices')).wholesale.items.map((x) => [x.name, x.tons, x.price])));
   const wsPost = (label, patch, expect) => call('đặt sỉ: ' + label, 'POST', '/pricing/wholesale/order', { ...wsOrder, idempotencyKey: 'x-' + label + run, ...patch }, { expect: [expect] });
   await call('đặt sỉ chưa đăng nhập → 401', 'POST', '/pricing/wholesale/order', wsOrder, { auth: false, expect: [401] });
   token = retUser.accessToken;
