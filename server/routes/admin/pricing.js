@@ -13,8 +13,8 @@ import { json, bad, cleanText } from '../../lib/http.js';
 import { nowSeconds, shortCode } from '../../lib/admin.js';
 import { PARTNER_TYPES } from '../../lib/partners.js';
 import { TYPE_LABELS } from '../../lib/customers.js';
-import { loadWholesale } from '../../lib/wholesale.js';
-import { normalizeWholesale, validateWholesale } from '../../../src/lib/wholesale.js';
+import { loadStock, soldByLine } from '../../lib/wholesale.js';
+import { normalizeWholesale, validateWholesale, wholesaleLineName } from '../../../src/lib/wholesale.js';
 
 const MAX_ITEMS = 500;
 const MAX_PRICE = 1_000_000_000;
@@ -269,7 +269,8 @@ async function endCustomerPrice(env, id) {
 async function getWholesale(env) {
   const row = await env.DB.prepare("SELECT updated_at, updated_by FROM app_settings WHERE key = 'wholesale'").first();
   return json({
-    wholesale: await loadWholesale(env), products: await products(env),
+    // tons = số còn lại; line + soldKg gửi kèm để lúc lưu biết số này tính tới đơn nào.
+    wholesale: await loadStock(env), products: await products(env),
     updatedAt: row ? Number(row.updated_at || 0) : 0, updatedBy: row ? row.updated_by || '' : '',
   });
 }
@@ -280,6 +281,14 @@ async function putWholesale(request, env, guard) {
   const error = validateWholesale(body);
   if (error) return bad(error, 422);
   const table = normalizeWholesale(body);
+  // Đơn được xác nhận trong lúc admin đang sửa vẫn bị trừ: mốc là tổng đã bán lúc MỞ trang, không phải lúc lưu.
+  const sold = await soldByLine(env);
+  table.items.forEach((item, i) => {
+    const line = wholesaleLineName(item);
+    const now = sold.get(line) || 0;
+    const sent = body.items[i];
+    item.soldKg = sent.line === line && Number.isFinite(Number(sent.soldKg)) ? Math.max(0, Math.round(Number(sent.soldKg))) : now;
+  });
   const known = new Set((await products(env)).map((p) => p.id));
   const unknown = table.items.find((item) => item.productId && !known.has(item.productId));
   if (unknown) return bad('Sản phẩm gắn với "' + unknown.name + '" không còn tồn tại', 422);
@@ -287,7 +296,7 @@ async function putWholesale(request, env, guard) {
     `INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('wholesale', ?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
   ).bind(JSON.stringify(table), nowSeconds(), (guard && guard.user && guard.user.email) || 'owner').run();
-  return json({ ok: true, wholesale: table });
+  return json({ ok: true, wholesale: await loadStock(env) });
 }
 
 export async function handle(request, env, segments, url, guard) {

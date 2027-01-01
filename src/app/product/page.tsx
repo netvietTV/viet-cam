@@ -257,7 +257,7 @@ export default function ProductPage({ params }: PageProps) {
                       <span className="pd-price-unit">/kg · giá sỉ</span>
                     </div>
                   ) : <span className="pd-price-big">Giá liên hệ</span>}
-                  <span className="tiny muted">{wholesalePrice ? <><b>{money(wholesalePrice * 1000) + '/tấn'}</b>. Giá tham khảo, giá chốt theo báo giá. <a className="pa-link" href={'/yeu-cau-bao-gia?tinh=' + encodeURIComponent(product.id)}>Tính tiền theo tấn</a></> : (product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
+                  <span className="tiny muted">{wholesalePrice ? <><b>{money(wholesalePrice * 1000) + '/tấn'}</b>. Đặt mua theo tấn, chưa gồm phí vận chuyển.</> : (product.weightKg ? 'Túi ' + kgLabel(product.weightKg) + ' · ' : '') + 'Gọi hotline hoặc nhắn Zalo để Việt Cam báo giá và nhận đơn.'}</span>
                 </div>
               ) : (
                 <>
@@ -344,11 +344,17 @@ export default function ProductPage({ params }: PageProps) {
 
             {contact ? (
               <div className="pd-actions" ref={actionsRef}>
-                <a className="btn btn-lg" id="pd-call" href={HOTLINE_HREF}>
+                {wholesalePrice ? (
+                  <a className="btn btn-lg" id="pd-wholesale" href={'/yeu-cau-bao-gia?tinh=' + encodeURIComponent(product.id)}>
+                    <Icon name="shopping-bag" size={17} />
+                    Đặt mua sỉ
+                  </a>
+                ) : null}
+                <a className={'btn btn-lg' + (wholesalePrice ? ' btn-outline' : '')} id="pd-call" href={HOTLINE_HREF}>
                   <Icon name="phone" size={17} />
                   {'Gọi ' + BRAND.hotline}
                 </a>
-                {ZALO_HREF ? (
+                {ZALO_HREF && !wholesalePrice ? (
                   <a className="btn btn-outline btn-lg" id="pd-zalo" href={ZALO_HREF} target="_blank" rel="noopener">
                     <Icon name="message-circle" size={17} />
                     Nhắn Zalo báo giá
@@ -404,7 +410,9 @@ export default function ProductPage({ params }: PageProps) {
               )}
             </div>
             {contact ? (
-              <a className="btn pd-buybar-buy" href={HOTLINE_HREF} tabIndex={buyBar ? 0 : -1}>Gọi báo giá</a>
+              wholesalePrice
+                ? <a className="btn pd-buybar-buy" href={'/yeu-cau-bao-gia?tinh=' + encodeURIComponent(product.id)} tabIndex={buyBar ? 0 : -1}>Đặt mua sỉ</a>
+                : <a className="btn pd-buybar-buy" href={HOTLINE_HREF} tabIndex={buyBar ? 0 : -1}>Gọi báo giá</a>
             ) : stock > 0 ? (
               <>
                 <button className="btn btn-outline pd-buybar-add" type="button" aria-label="Thêm vào giỏ" tabIndex={buyBar ? 0 : -1} onClick={() => add(false)}>

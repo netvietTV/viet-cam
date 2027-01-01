@@ -92,7 +92,9 @@ async function listOrders(request, env, url, guard) {
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 
   const [rows, totalRow, sumRow] = await Promise.all([
-    env.DB.prepare(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    env.DB.prepare(`SELECT orders.*, (SELECT string_agg(i.name || ' × ' || CASE WHEN i.price_source = 'wholesale'
+        THEN REPLACE(TRIM_SCALE(i.qty / 1000.0)::text, '.', ',') || ' tấn' ELSE i.qty::text END, '; ' ORDER BY i.name)
+        FROM order_items i WHERE i.order_id = orders.id) AS lines_text FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
       .bind(...binds, pageSize, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where}`).bind(...binds).first(),
     env.DB.prepare(
@@ -115,7 +117,7 @@ async function listOrders(request, env, url, guard) {
       code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
       paymentMethod: o.payment_method, paymentStatus: o.payment_status || 'unpaid',
       paidAt: o.paid_at || null, paymentRef: o.payment_ref || '', paidBy: o.paid_by || '',
-      status: o.status, createdAt: o.created_at, orderType: o.order_type || 'retail',
+      status: o.status, createdAt: o.created_at, orderType: o.order_type || 'retail', linesText: o.lines_text || '',
       commission: o.commission || 0, refCode: o.ref_code || '',
     })),
     summary: {
@@ -173,6 +175,8 @@ async function updateOrderStatus(request, env, code, guard) {
       env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?').bind(status, code, order.status),
     ];
     for (const item of items || []) {
+      // Dòng mua sỉ theo kg không gắn kho túi: tồn sỉ tự cộng lại vì chỉ tính đơn đã xác nhận (lib/wholesale.js).
+      if (!item.product_id) continue;
       statements.push(
         env.DB.prepare('UPDATE products SET stock = stock + ?, sold = GREATEST(sold - ?, 0) WHERE id = ?')
           .bind(item.qty, item.qty, item.product_id),

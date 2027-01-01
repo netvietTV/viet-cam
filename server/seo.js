@@ -11,7 +11,7 @@
 // Nguyên tắc an toàn: mọi lỗi (database, thiếu dữ liệu) → trả index.html gốc, trang vẫn chạy bình
 // thường; không bao giờ để SEO làm hỏng trang bán hàng.
 
-import { loadWholesale } from './lib/wholesale.js';
+import { loadStock, loadWholesale } from './lib/wholesale.js';
 import { KG_PER_TON, tonsText, wholesaleDate, wholesaleGroups, wholesalePriceOf } from '../src/lib/wholesale.js';
 import { ruleText } from '../src/lib/insurance-rule.js';
 import { escapeHtml, textOf, truncate } from './lib/html.js';
@@ -387,7 +387,7 @@ async function productPage(env, origin, template, id) {
   const perKg = !contact && product.pricePerKg ? ' (' + product.pricePerKg.toLocaleString('vi-VN') + '₫/kg)' : '';
   const priceText = wholesale ? 'Giá sỉ ' + wholesale.toLocaleString('vi-VN') + '₫/kg' : contact ? 'Giá liên hệ' : price.toLocaleString('vi-VN') + '₫';
   const description = truncate(
-    (product.short || textOf(product.description) || product.name) + (wholesale ? ' ' + priceText + ', gửi yêu cầu để nhận báo giá theo số lượng.' : contact ? ' Giá liên hệ — gọi hoặc nhắn Zalo Việt Cam để được báo giá.' : ' Giá ' + priceText + perKg + '. Giao toàn quốc.'),
+    (product.short || textOf(product.description) || product.name) + (wholesale ? ' ' + priceText + ', đặt mua sỉ online theo tấn.' : contact ? ' Giá liên hệ — gọi hoặc nhắn Zalo Việt Cam để được báo giá.' : ' Giá ' + priceText + perKg + '. Giao toàn quốc.'),
     160,
   );
   const images = (product.images.length ? product.images : [product.thumb]).filter(Boolean).map((src) => absolute(origin, src));
@@ -814,7 +814,7 @@ const QUOTE_STEPS_SEO = [
 ];
 
 async function quoteRequestPage(env, origin, template) {
-  const table = await loadWholesale(env);
+  const table = await loadStock(env);
   const priceGroups = wholesaleGroups(table);
   const canonical = origin + '/yeu-cau-bao-gia';
   const description = 'Bảng giá sỉ lúa, gạo Việt Cam theo kg: Đài Thơm 8, Hương Lài, 5451, nếp, tấm. Gửi yêu cầu báo giá số lượng lớn và đặt hàng ngay trong tài khoản.';
@@ -825,7 +825,7 @@ async function quoteRequestPage(env, origin, template) {
     '<h1>' + esc(QUOTE_TITLE) + '</h1>' +
     '<p>Dành cho bếp ăn, nhà hàng, khách sạn, cửa hàng và doanh nghiệp cần mua gạo Việt Cam số lượng lớn. Gửi yêu cầu trực tuyến, bộ phận kinh doanh lập báo giá và gửi lại trong tài khoản của bạn.</p>' +
     (priceGroups.length
-      ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + '. Giá tham khảo, giá chốt cho từng đơn theo báo giá của Việt Cam.</p>' +
+      ? '<section><h2>Bảng giá sỉ lúa, gạo</h2><p>Áp dụng từ ' + esc(wholesaleDate(table.date)) + '. Đặt mua sỉ online theo tấn, tối thiểu ' + esc(tonsText(table.minTons)) + ' tấn mỗi loại. Giá chưa gồm phí vận chuyển.</p>' +
         priceGroups.map((g) => '<h3>' + esc(g.label) + '</h3><table><thead><tr><th>Loại hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ 1 kg</th><th>Giá sỉ 1 tấn</th></tr></thead><tbody>' + g.items.map((item) =>
           '<tr><td>' + (item.productId ? '<a href="/san-pham/' + encodeURIComponent(item.productId) + '">' + esc(item.name) + '</a>' : esc(item.name)) + '</td><td>' + tonsText(item.tons) + '</td><td>' + item.price.toLocaleString('vi-VN') + '₫</td><td>' + (item.price * KG_PER_TON).toLocaleString('vi-VN') + '₫</td></tr>').join('') + '</tbody></table>').join('') + '</section>'
       : '') +

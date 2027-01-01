@@ -1,7 +1,8 @@
 // Bảng giá sỉ công khai (đồng/kg) — dùng CHUNG cho server và giao diện.
 // Chủ dự án chốt 01/01/2027: trên web ghi giá sỉ, bán sỉ. Sửa trong Admin → Bảng giá sỉ → Giá sỉ công khai
 // (app_settings, khoá 'wholesale'). Chưa lưu lần nào thì dùng WHOLESALE_DEFAULTS.
-// Chỉ là giá THAM KHẢO để khách biết trước; giá chốt theo báo giá. Không ảnh hưởng giá đặt hàng online.
+// Khách đặt mua sỉ online theo đúng giá này (POST /api/pricing/wholesale/order, server/lib/wholesale.js).
+// tons = số tấn còn bán: null → "Liên hệ" (không đặt online), 0 → "Hết hàng".
 
 export const WHOLESALE_GROUPS = [
   { key: 'gao', label: 'Gạo' },
@@ -11,12 +12,16 @@ export const WHOLESALE_GROUPS = [
 export const WHOLESALE_MAX_ITEMS = 120;
 export const WHOLESALE_MAX_PRICE = 1_000_000;
 export const WHOLESALE_MAX_TONS = 1_000_000;
+export const WHOLESALE_MAX_LINES = 20;
+/** Chuyển khoản nhanh / VietQR chỉ nhận dưới 500 triệu mỗi lần → đơn từ mức này thanh toán theo hướng dẫn khi xác nhận. */
+export const WHOLESALE_BANK_LIMIT = 500_000_000;
 
 const row = (group, name, price, tons, productId = '') => ({ group, name, price, tons, productId });
 
 export const WHOLESALE_DEFAULTS = {
   enabled: true,
   date: '2027-01-01',
+  minTons: 1,
   items: [
     row('gao', 'Gạo Đài Thơm 8', 12875, 8500, 'ut-hanh-dai-thom-8-5kg'),
     row('gao', 'Gạo Hương Lài', 19055, 2450),
@@ -50,12 +55,34 @@ const GROUP_KEYS = WHOLESALE_GROUPS.map((g) => g.key);
 const text = (value, max) => String(value === null || value === undefined ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
 const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
+const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
+
+/** Tên dòng hàng trong đơn sỉ — duy nhất trong bảng giá: "Lúa ST vuông tôm (lúa khô)". */
+export function wholesaleLineName(item) {
+  const name = text(item.name, 120);
+  const group = WHOLESALE_GROUPS.find((g) => g.key === item.group);
+  return item.group === 'gao' || !group ? name : name + ' (' + group.label.toLowerCase() + ')';
+}
+
+/** Lý do chưa đặt được số tấn này, '' nếu đặt được. */
+export function tonsProblem(item, tons, minTons) {
+  if (item.tons === null) return 'Loại này cần gọi Việt Cam để đặt.';
+  if (item.tons <= 0) return 'Loại này đang hết hàng.';
+  if (!(tons > 0)) return 'Nhập số tấn, ví dụ 1 hoặc 2,5.';
+  if (tons > item.tons) return 'Hiện chỉ còn ' + tonsText(item.tons) + ' tấn.';
+  if (tons < minTons) return 'Đặt tối thiểu ' + tonsText(minTons) + ' tấn.';
+  return '';
+}
+
 /** Câu báo lỗi đầu tiên của bảng giá gửi lên, '' nếu hợp lệ. */
 export function validateWholesale(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return 'Dữ liệu bảng giá không hợp lệ';
   if (!validDate(text(raw.date, 20))) return 'Chọn ngày áp dụng của bảng giá';
   if (raw.items.length > WHOLESALE_MAX_ITEMS) return 'Bảng giá tối đa ' + WHOLESALE_MAX_ITEMS + ' dòng';
+  const min = Number(raw.minTons === undefined ? 1 : raw.minTons);
+  if (!Number.isFinite(min) || min < 0.001 || min > 10000) return 'Mức đặt tối thiểu phải từ 0,001 đến 10.000 tấn';
   const linked = new Set();
+  const names = new Set();
   for (const [i, item] of raw.items.entries()) {
     const at = 'Dòng ' + (i + 1) + ': ';
     if (!item || typeof item !== 'object') return at + 'dữ liệu không hợp lệ';
@@ -63,7 +90,9 @@ export function validateWholesale(raw) {
     if (!text(item.name, 120)) return at + 'nhập tên hàng';
     const price = Number(item.price);
     if (!Number.isInteger(price) || price <= 0 || price > WHOLESALE_MAX_PRICE) return at + 'giá phải là số nguyên từ 1 đến 1.000.000 đồng/kg';
-    // Số lượng (tấn) không bắt buộc; 0 hoặc để trống → web hiện "Liên hệ".
+    const line = wholesaleLineName(item);
+    if (names.has(line)) return at + 'trùng tên hàng trong cùng nhóm';
+    names.add(line);
     const tons = Number(item.tons || 0);
     if (!Number.isFinite(tons) || tons < 0 || tons > WHOLESALE_MAX_TONS) return at + 'số lượng phải từ 0 đến 1.000.000 tấn';
     const productId = text(item.productId, 80);
@@ -79,8 +108,11 @@ export function normalizeWholesale(raw) {
   return {
     enabled: src.enabled !== false,
     date: src.date,
+    minTons: round3(src.minTons === undefined ? 1 : src.minTons),
     items: src.items.map((item) => ({
-      group: item.group, name: text(item.name, 120), price: Number(item.price), tons: Math.round(Number(item.tons || 0) * 1000) / 1000, productId: text(item.productId, 80),
+      group: item.group, name: text(item.name, 120), price: Number(item.price), tons: item.tons === null || item.tons === undefined || item.tons === '' ? null : round3(item.tons), productId: text(item.productId, 80),
+      // Tổng kg đã bán (đơn đã xác nhận) tại lúc admin nhập số tấn này; server dùng để trừ dần.
+      soldKg: Math.max(0, Math.round(Number(item.soldKg) || 0)),
     })),
   };
 }
@@ -100,8 +132,8 @@ export function wholesalePriceOf(table, productId) {
   return found ? found.price : 0;
 }
 
-/** 1652 → '1.652', 0 → 'Liên hệ' */
-export const tonsText = (tons) => (Number(tons) > 0 ? Number(tons).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : 'Liên hệ');
+/** 1652 → '1.652', 0 → 'Hết hàng', null → 'Liên hệ' */
+export const tonsText = (tons) => (tons === null || tons === undefined ? 'Liên hệ' : Number(tons) > 0 ? Number(tons).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : 'Hết hàng');
 
 export const KG_PER_TON = 1000;
 

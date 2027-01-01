@@ -15,6 +15,7 @@ import { errorMessage } from '../../lib/api.ts';
 import { PAYMENT_LABELS, STATUS_MAP } from '../../constants/index.ts';
 import { formatDate } from '../../lib/format.ts';
 import { toast } from '../../features/toast/store.ts';
+import { tonsText } from '../../lib/wholesale.js';
 import { money } from '../../lib/money.ts';
 
 import type { InvoiceBuyer, Order, OrderInvoice, OrderItem, OrderPolicy, OrdersResponse, PageProps } from '../../types/index.ts';
@@ -43,12 +44,14 @@ function ItemsList({ items }: { items: OrderItem[] }) {
     <>
       {(items || []).map((item, index) => (
         <div className="mini-line" key={(item.productId || '') + index}>
-          <a href={'/san-pham/' + encodeURIComponent(item.productId || '')}>
-            <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
-          </a>
+          {item.unit === 'kg' ? <span className="mini-line-bulk"><Icon name="wheat" size={24} /></span> : (
+            <a href={'/san-pham/' + encodeURIComponent(item.productId || '')}>
+              <img src={item.thumb} alt={item.name} width={52} height={52} loading="lazy" />
+            </a>
+          )}
           <div>
             <div className="nm">{item.name}</div>
-            <div className="tiny muted">{money(item.price) + ' × ' + item.qty}</div>
+            <div className="tiny muted">{item.unit === 'kg' ? tonsText(item.qty / 1000) + ' tấn × ' + money(item.price * 1000) + '/tấn' : money(item.price) + ' × ' + item.qty}</div>
           </div>
           <div className="bold">{money(item.price * item.qty)}</div>
         </div>
@@ -56,6 +59,9 @@ function ItemsList({ items }: { items: OrderItem[] }) {
     </>
   );
 }
+
+/** Đơn mua sỉ theo tấn: phí vận chuyển Việt Cam báo khi gọi xác nhận. */
+const isBulk = (order: Order) => (order.items || []).some((item) => item.unit === 'kg');
 
 function SummaryRows({ order }: { order: Order }) {
   return (
@@ -66,7 +72,7 @@ function SummaryRows({ order }: { order: Order }) {
       </div>
       <div className="summary-row">
         <span>Phí vận chuyển</span>
-        <b>{order.shippingFee ? money(order.shippingFee) : 'Miễn phí'}</b>
+        <b>{order.shippingFee ? money(order.shippingFee) : isBulk(order) ? 'Báo khi xác nhận' : 'Miễn phí'}</b>
       </div>
       {order.discount ? (
         <div className="summary-row" style={{ color: '#0c7a37' }}>
@@ -325,7 +331,7 @@ function InvoiceCard({ order }: { order: Order }) {
         </>
       ) : (
         <>
-          <p className="tiny muted" style={{ margin: 0 }}>Cần hoá đơn có tên và mã số thuế? Gửi thông tin trước khi đơn giao xong. Không phải trả thêm.</p>
+          <p className="tiny muted" style={{ margin: 0 }}>Cần hoá đơn có tên và mã số thuế? Gửi thông tin trước khi đơn giao xong.{isBulk(order) ? '' : ' Không phải trả thêm.'}</p>
           <button className="btn btn-ghost btn-sm" type="button" id="inv-add" style={{ justifySelf: 'start' }} onClick={start}>Yêu cầu xuất hoá đơn</button>
         </>
       )}
@@ -444,7 +450,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
             <b style={{ fontSize: 15 }}>Trạng thái đơn hàng</b>
             <Timeline status={order.status} />
             <div className="notice" style={{ marginTop: 10 }}>
-              {statusNotice(order.status)}
+              {isBulk(order) && order.status === 'pending' ? 'Việt Cam đã nhận đơn sỉ và sẽ gọi xác nhận phí vận chuyển, lịch giao hàng.' : statusNotice(order.status)}
             </div>
           </section>
           <section className="card pad">
@@ -541,8 +547,9 @@ function OrderList({ list }: { list: OrdersResponse }) {
               </div>
               <div className="row-between" style={{ borderTop: '1px solid var(--line)', paddingTop: 10, flexWrap: 'wrap' }}>
                 <span className="tiny muted">
-                  {(order.items || []).reduce((count, item) => count + item.qty, 0) +
-                    ' sản phẩm · ' +
+                  {(isBulk(order)
+                    ? tonsText(order.items.reduce((kg, item) => kg + item.qty, 0) / 1000) + ' tấn · '
+                    : (order.items || []).reduce((count, item) => count + item.qty, 0) + ' sản phẩm · ') +
                     (PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod)}
                 </span>
                 <div className="row" style={{ gap: 10 }}>

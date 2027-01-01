@@ -83,7 +83,7 @@ async function overview(request, env) {
          (SELECT COUNT(*) FROM orders WHERE ${paidOrder()}) AS paid_orders,
          (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending,
          (SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id
-           WHERE o.status <> 'cancelled') AS bags,
+           WHERE o.status <> 'cancelled' AND COALESCE(i.price_source,'') <> 'wholesale') AS bags,
          (SELECT COUNT(*) FROM app_users) AS customers,
          (SELECT COUNT(*) FROM app_users WHERE is_affiliate = 1) AS affiliates,
          (SELECT COUNT(*) FROM products WHERE active = 1) AS products,
@@ -200,7 +200,7 @@ async function report(request, env, url) {
          (SELECT COUNT(*) FROM orders WHERE ${paidOrder()} AND created_at BETWEEN ? AND ?) AS paid_orders,
          (SELECT COUNT(*) FROM orders WHERE created_at BETWEEN ? AND ?) AS orders,
          (SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id
-           WHERE o.status <> 'cancelled' AND o.created_at BETWEEN ? AND ?) AS bags,
+           WHERE o.status <> 'cancelled' AND COALESCE(i.price_source,'') <> 'wholesale' AND o.created_at BETWEEN ? AND ?) AS bags,
          (SELECT COUNT(*) FROM insurance_policies WHERE issued_at BETWEEN ? AND ?) AS policies,
          (SELECT COUNT(*) FROM insurance_policies WHERE status = 'activated' AND issued_at BETWEEN ? AND ?) AS activated,
          (SELECT COALESCE(SUM(premium_fee),0) FROM insurance_policies
@@ -216,7 +216,7 @@ async function report(request, env, url) {
     ).bind(from, to).all(),
     env.DB.prepare(
       `SELECT p.category_slug AS k, COALESCE(c.name, 'Khác') AS name,
-              COALESCE(SUM(i.qty),0) AS bags, COALESCE(SUM(CASE WHEN ${paidOrder('o')} THEN i.qty * i.price ELSE 0 END),0) AS revenue
+              COALESCE(SUM(CASE WHEN COALESCE(i.price_source,'') <> 'wholesale' THEN i.qty ELSE 0 END),0) AS bags, COALESCE(SUM(CASE WHEN ${paidOrder('o')} THEN i.qty * i.price ELSE 0 END),0) AS revenue
        FROM order_items i
        JOIN orders o ON o.id = i.order_id
        LEFT JOIN products p ON p.id = i.product_id
@@ -225,7 +225,7 @@ async function report(request, env, url) {
        GROUP BY p.category_slug, c.name ORDER BY revenue DESC LIMIT 12`,
     ).bind(from, to).all(),
     env.DB.prepare(
-      `SELECT i.product_id AS id, i.name AS name, COALESCE(SUM(i.qty),0) AS bags,
+      `SELECT i.product_id AS id, i.name AS name, COALESCE(SUM(CASE WHEN COALESCE(i.price_source,'') <> 'wholesale' THEN i.qty ELSE 0 END),0) AS bags,
               COALESCE(SUM(CASE WHEN ${paidOrder('o')} THEN i.qty * i.price ELSE 0 END),0) AS revenue
        FROM order_items i JOIN orders o ON o.id = i.order_id
        WHERE o.status <> 'cancelled' AND o.created_at BETWEEN ? AND ?

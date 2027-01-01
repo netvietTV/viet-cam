@@ -248,6 +248,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             { key: 'name', label: 'Khách' },
             { key: 'phone', label: 'Điện thoại' },
             { key: 'address', label: 'Địa chỉ' },
+            { key: 'items', label: 'Hàng đặt' },
             { key: 'total', label: 'Giá trị', type: 'number' },
             { key: 'payment', label: 'Hình thức' },
             { key: 'paymentStatus', label: 'Thanh toán' },
@@ -273,6 +274,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             name: order.name,
             phone: order.phone,
             address: order.address,
+            items: order.linesText || '',
             total: order.total,
             payment: PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod,
             paymentStatus: labelOf(PAYMENT_STATUS, order.paymentStatus || 'unpaid').label,
@@ -366,6 +368,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                   <td>
                     <b>{order.code}</b>
                     {TYPE_LABELS[order.orderType || ''] ? <span className="chip chip-blue" style={{ marginLeft: 6, fontSize: 11 }}>{TYPE_LABELS[order.orderType || '']}</span> : null}
+                    {order.linesText ? <div className="tiny" style={{ maxWidth: 260 }}>{order.linesText}</div> : null}
                     <div className="tiny muted" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {order.address}
                     </div>

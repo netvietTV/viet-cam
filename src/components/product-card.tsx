@@ -92,7 +92,11 @@ export function ProductCard({ product }: ProductCardProps) {
               </span>
             )}
           </div>
-          {contact ? (
+          {wholesalePrice ? (
+            <a className="pcard-add" href={'/yeu-cau-bao-gia?tinh=' + encodeURIComponent(product.id)} aria-label={'Đặt mua sỉ ' + product.name}>
+              <Icon name="shopping-bag" size={17} />
+            </a>
+          ) : contact ? (
             <a className="pcard-add" href={HOTLINE_HREF} aria-label={'Gọi Việt Cam để được báo giá ' + product.name}>
               <Icon name="phone" size={17} />
             </a>

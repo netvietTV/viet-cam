@@ -1,6 +1,7 @@
 // Giá cho khách đang đăng nhập (GĐ4 mục 2) — chỉ để HIỂN THỊ; khi đặt hàng server tính lại từ đầu.
 //   GET  /api/pricing/products?ids=a,b     bậc giá sỉ + giá riêng của tài khoản cho các sản phẩm
 //   GET  /api/pricing/wholesale            bảng giá sỉ công khai (đồng/kg) — ai cũng xem được
+//   POST /api/pricing/wholesale/order      khách đăng nhập đặt mua sỉ theo tấn → tạo đơn hàng (giá, tồn do server kiểm tra)
 //   POST /api/pricing/quote { items:[{id, qty}] }   đơn giá từng dòng theo đúng quy tắc khi đặt hàng
 // Khách chưa đăng nhập / khách lẻ: chỉ nhận giá lẻ (và Flash Sale) như trang sản phẩm.
 
@@ -8,7 +9,7 @@ import { json, bad, cleanText, clampInt } from '../lib/http.js';
 import { currentUser } from '../lib/auth.js';
 import { loadAccess } from '../lib/rbac.js';
 import { LIVE_FLASH } from '../lib/flash.js';
-import { loadWholesale } from '../lib/wholesale.js';
+import { createWholesaleOrder, loadStock, publicTable } from '../lib/wholesale.js';
 import {
   PARTNER_MAX_QTY, PRICE_SOURCES, RETAIL_MAX_QTY, displayTiers, loadPartnerPricing, partnerRolesOf, priceLine,
 } from '../lib/pricing.js';
@@ -87,10 +88,10 @@ async function quote(request, env) {
 export async function handle(request, env, segments, url) {
   if (segments[0] !== 'pricing') return null;
   if (segments[1] === 'products' && request.method === 'GET') return productPricing(request, env, url);
-  if (segments[1] === 'wholesale' && request.method === 'GET') {
-    const table = await loadWholesale(env);
-    return json({ wholesale: table.enabled ? table : { enabled: false, date: table.date, items: [] } }, 200, { 'Cache-Control': 'public, max-age=60' });
+  if (segments[1] === 'wholesale' && !segments[2] && request.method === 'GET') {
+    return json({ wholesale: publicTable(await loadStock(env)) }, 200, { 'Cache-Control': 'public, max-age=30' });
   }
+  if (segments[1] === 'wholesale' && segments[2] === 'order' && request.method === 'POST') return createWholesaleOrder(request, env);
   if (segments[1] === 'quote' && request.method === 'POST') return quote(request, env);
   return null;
 }

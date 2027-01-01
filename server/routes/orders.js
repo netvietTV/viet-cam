@@ -97,12 +97,12 @@ async function itemsFor(env, orderIds) {
   if (!orderIds.length) return {};
   const placeholders = orderIds.map(() => '?').join(',');
   const { results } = await env.DB.prepare(
-    `SELECT order_id, product_id, name, thumb, price, qty FROM order_items WHERE order_id IN (${placeholders})`,
+    `SELECT order_id, product_id, name, thumb, price, qty, price_source FROM order_items WHERE order_id IN (${placeholders})`,
   ).bind(...orderIds).all();
   const grouped = {};
   for (const r of results || []) {
     if (!grouped[r.order_id]) grouped[r.order_id] = [];
-    grouped[r.order_id].push({ productId: r.product_id, name: r.name, thumb: r.thumb, price: r.price, qty: r.qty });
+    grouped[r.order_id].push({ productId: r.product_id, name: r.name, thumb: r.thumb, price: r.price, qty: r.qty, ...(r.price_source === 'wholesale' ? { unit: 'kg' } : {}) });
   }
   return grouped;
 }

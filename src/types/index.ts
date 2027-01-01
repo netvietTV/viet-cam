@@ -182,6 +182,8 @@ export interface OrderItem {
   thumb: string;
   price: number;
   qty: number;
+  /** 'kg' = dòng mua sỉ: qty là số kg, price là đồng/kg. */
+  unit?: 'kg';
 }
 
 export interface InvoiceConfig { goodsRate: number; companyNoVat: boolean; shippingRate: number }

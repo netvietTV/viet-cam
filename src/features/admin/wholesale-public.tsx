@@ -10,15 +10,16 @@ import type { WholesaleItem, WholesaleTable } from '../pricing/wholesale.tsx';
 import { EmptyRow } from './ui.tsx';
 
 interface Option { id: string; name: string; retailPrice: number; active: boolean }
-interface Row extends Omit<WholesaleItem, 'price' | 'tons'> { key: number; price: string; tons: string }
+interface Row extends Omit<WholesaleItem, 'price' | 'tons'> { key: number; price: string; tons: string; soldKg?: number }
 
 let nextKey = 1;
-const toRows = (items: WholesaleItem[]): Row[] => items.map((item) => ({ ...item, price: String(item.price), tons: item.tons ? String(item.tons).replace('.', ',') : '', key: nextKey++ }));
+const toRows = (items: WholesaleItem[]): Row[] => items.map((item) => ({ ...item, price: String(item.price), tons: item.tons === null ? '' : String(item.tons).replace('.', ','), key: nextKey++ }));
 
 export function WholesalePublicTab({ editable }: { editable: boolean }) {
   const { data, error, loading } = useLoad<{ wholesale: WholesaleTable; products: Option[] }>(() => get('/admin/wholesale-prices'), []);
   const [rows, setRows] = React.useState<Row[]>([]);
   const [date, setDate] = React.useState('');
+  const [minTons, setMinTons] = React.useState('1');
   const [enabled, setEnabled] = React.useState(true);
   const [dirty, setDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -26,6 +27,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
   const fill = (table: WholesaleTable) => {
     setRows(toRows(table.items));
     setDate(table.date);
+    setMinTons(String(table.minTons).replace('.', ','));
     setEnabled(table.enabled);
     setDirty(false);
   };
@@ -39,7 +41,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
     setDirty(true);
   };
   const save = async () => {
-    const body = { enabled, date, items: rows.map((r) => ({ group: r.group, name: r.name, price: Number(r.price), tons: Number(r.tons.replace(',', '.')), productId: r.productId })) };
+    const body = { enabled, date, minTons: Number(minTons.replace(',', '.')), items: rows.map((r) => ({ line: r.line, soldKg: r.soldKg, group: r.group, name: r.name, price: Number(r.price), tons: r.tons.trim() === '' ? null : Number(r.tons.replace(',', '.')), productId: r.productId })) };
     const problem = validateWholesale(body);
     if (problem) { toast(problem, 'err'); return; }
     setSaving(true);
@@ -60,12 +62,14 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
     <section className="adm-panel adm-table-tight" id="ws-admin">
       <div className="ws-edit-bar">
         <label>Ngày áp dụng<input className="input" type="date" value={date} disabled={!editable} onChange={(e: any) => { setDate(e.target.value); setDirty(true); }} /></label>
+        <label>Đặt tối thiểu (tấn)<input className="input" id="ws-min" inputMode="decimal" value={minTons} disabled={!editable} onChange={(e: any) => { setMinTons(e.target.value.replace(/[^\d,]/g, '').slice(0, 8)); setDirty(true); }} /></label>
         <label><input type="checkbox" checked={enabled} disabled={!editable} onChange={(e: any) => { setEnabled(e.target.checked); setDirty(true); }} /> Hiện giá sỉ trên web</label>
         <a className="tiny" href="/yeu-cau-bao-gia" target="_blank" rel="noopener">Xem trang Mua sỉ</a>
       </div>
+      <p className="tiny muted" style={{ margin: 0, padding: '0 16px 14px' }}>Số tấn tự trừ khi bạn xác nhận đơn sỉ và tự cộng lại nếu huỷ đơn đã xác nhận. Để trống: khách phải gọi để đặt. Nhập 0: hết hàng.</p>
       <div className="tbl-wrap" style={{ border: 0, borderRadius: 0 }}>
         <table className="tbl ws-edit">
-          <thead><tr><th>Nhóm</th><th>Tên hàng</th><th>Số lượng (tấn)</th><th>Giá sỉ (đồng/kg)</th><th>Hiện ở sản phẩm</th>{editable ? <th aria-label="Xoá" /> : null}</tr></thead>
+          <thead><tr><th>Nhóm</th><th>Tên hàng</th><th>Còn bán (tấn)</th><th>Giá sỉ (đồng/kg)</th><th>Hiện ở sản phẩm</th>{editable ? <th aria-label="Xoá" /> : null}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
@@ -92,7 +96,7 @@ export function WholesalePublicTab({ editable }: { editable: boolean }) {
       </div>
       {editable ? (
         <div className="ws-edit-bar">
-          <button className="btn btn-outline" type="button" disabled={rows.length >= WHOLESALE_MAX_ITEMS} onClick={() => { setRows((list) => [...list, { key: nextKey++, group: 'gao', name: '', price: '', tons: '', productId: '' }]); setDirty(true); }}>+ Thêm dòng</button>
+          <button className="btn btn-outline" type="button" disabled={rows.length >= WHOLESALE_MAX_ITEMS} onClick={() => { setRows((list) => [...list, { key: nextKey++, group: 'gao', name: '', price: '', tons: '', productId: '', line: '' }]); setDirty(true); }}>+ Thêm dòng</button>
           <button className="btn" type="button" id="ws-save" disabled={!dirty || saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu giá sỉ'}</button>
         </div>
       ) : null}

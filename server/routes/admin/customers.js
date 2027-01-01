@@ -123,7 +123,7 @@ async function customerDetail(env, id) {
     env.DB.prepare('SELECT * FROM customer_addresses WHERE user_id = ? ORDER BY is_default DESC, updated_at DESC').bind(id).all(),
     env.DB.prepare(
       `SELECT o.code, o.status, o.total, o.payment_method, o.payment_status, o.created_at,
-              (SELECT COALESCE(SUM(qty),0) FROM order_items i WHERE i.order_id = o.id) AS items
+              (SELECT COALESCE(SUM(qty),0) FROM order_items i WHERE i.order_id = o.id AND COALESCE(i.price_source,'') <> 'wholesale') AS items
        FROM orders o WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT 50`,
     ).bind(id).all(),
     env.DB.prepare(

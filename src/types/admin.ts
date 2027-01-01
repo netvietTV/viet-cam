@@ -163,6 +163,8 @@ export interface AdminOrder {
   refCode?: string;
   /** retail / b2b / quote */
   orderType?: string;
+  /** "Gạo ST25 × 2; Lúa OM (lúa tươi) × 2,5 tấn" */
+  linesText?: string;
   /** Không có quyền Thanh toán thì chỉ có status. */
   invoice?: (Partial<import('./index.ts').OrderInvoice> & { status: 'requested' | 'issued' }) | null;
 }
