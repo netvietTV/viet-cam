@@ -7,6 +7,7 @@
 
 import { DatePicker } from '../../components/date-picker.tsx';
 import { Icon } from '../../components/icon.tsx';
+import { PickList } from '../../components/pick-list.tsx';
 import { CreditInsuranceBand } from '../../components/credit-insurance.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -200,11 +201,11 @@ function RequestForm({ query }: { query: Record<string, string> }) {
         ) : <p className="muted qt-empty">Chưa có sản phẩm nào. Chọn sản phẩm ở ô bên dưới, sản phẩm sẽ được thêm vào danh sách.</p>}
         {lines.length < MAX_LINES && available.length ? (
           <div className="qt-add">
-            <label className="qt-sr" htmlFor="qt-pick">Chọn sản phẩm</label>
-            <select className="select" id="qt-pick" value={pick} onChange={(e: any) => add(e.target.value)}>
-              <option value="">{lines.length ? '+ Thêm sản phẩm khác…' : 'Chọn sản phẩm cần báo giá…'}</option>
-              {available.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            <PickList
+              id="qt-pick" label="Chọn sản phẩm" hideLabel value={pick} onChange={add}
+              placeholder={lines.length ? '+ Thêm sản phẩm khác' : 'Chọn sản phẩm cần báo giá'}
+              options={available.map((p) => ({ value: p.id, label: p.name, thumb: p.thumb, note: p.weightKg ? 'Túi ' + kgText(p.weightKg) : '' }))}
+            />
           </div>
         ) : null}
         {query.tu !== 'gio-hang' && getCart().length ? (

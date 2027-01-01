@@ -816,3 +816,35 @@ svg.lucide-loader, svg.lucide-loader-2, svg.lucide-loader-circle { animation: ic
 @keyframes cf-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cf-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cf-backdrop, .cf-modal { animation: none; } }
+
+/* Khung chọn có nhóm (components/pick-list.tsx) */
+.pkl { position: relative; display: grid; gap: 6px; min-width: 0; width: 100%; }
+.pkl-label { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.pkl-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px 8px 14px; text-align: left; font: inherit; color: var(--ink);
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pkl-btn:hover { border-color: #cfd4dc; }
+.pkl-btn:focus-visible, .pkl.open .pkl-btn { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(226, 35, 26, 0.15); }
+.pkl-btn > svg { flex: none; color: var(--muted); transition: transform 0.15s; }
+.pkl.open .pkl-btn > svg { transform: rotate(180deg); color: var(--brand); }
+.pkl-btn img, .pkl-opt img { border-radius: 8px; object-fit: cover; flex: none; background: var(--bg); }
+.pkl-value { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkl-value.empty { font-weight: 500; color: var(--muted); }
+.pkl-pop {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 130; background: #fff; border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.pkl-pop.up { top: auto; bottom: 54px; }
+.pkl-list { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; scrollbar-width: thin; }
+.pkl-group { position: sticky; top: 0; z-index: 1; margin: 0 -6px; padding: 10px 16px 6px; background: #fff; font-size: 12.5px; font-weight: 700; color: var(--brand-900); }
+.pkl-opt { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
+.pkl-list > .pkl-opt:first-child { margin-top: 6px; }
+.pkl-opt.active { background: var(--bg); }
+.pkl-opt.on { background: var(--brand-50); }
+.pkl-opt.on b { color: var(--brand-700); }
+.pkl-main { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.35; }
+.pkl-main b { font-size: 14.5px; font-weight: 600; }
+.pkl-main small { font-size: 12.5px; color: var(--muted); }
+.pkl-side { flex: none; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .pkl-btn, .pkl-btn > svg { transition: none; } }

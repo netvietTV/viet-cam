@@ -1,6 +1,7 @@
 // Giá sỉ công khai (đồng/kg): tải một lần cho cả phiên xem, dùng ở thẻ sản phẩm, trang sản phẩm và trang mua sỉ.
 
 import { Icon } from '../../components/icon.tsx';
+import { PickList } from '../../components/pick-list.tsx';
 import { get } from '../../lib/api.ts';
 import { money } from '../../lib/money.ts';
 import { HOTLINE_HREF, BRAND } from '../../lib/brand.ts';
@@ -58,20 +59,14 @@ function TonCalculator({ groups }: { groups: Array<{ key: string; label: string;
   const [value, setValue] = React.useState('1');
   const item = all[Math.min(index, all.length - 1)];
   const tons = parseTons(value);
-  let at = -1;
+  const options = groups.flatMap((g) => g.items.map((it) => ({ it, group: g.label }))).map(({ it, group }, i) => ({
+    value: String(i), label: it.name, group, note: it.tons > 0 ? 'Có ' + tonsText(it.tons) + ' tấn' : '', side: money(it.price * KG_PER_TON) + '/tấn',
+  }));
   return (
     <div className="card pad ws-calc" id="tinh-tien-si" ref={box}>
       <h3>Tính tiền theo tấn</h3>
       <div className="ws-calc-row">
-        <label>Loại hàng
-          <select className="select" id="ws-calc-item" value={String(index)} onChange={(e: any) => setIndex(Number(e.target.value))}>
-            {groups.map((g) => (
-              <optgroup key={g.key} label={g.label}>
-                {g.items.map((it) => { at += 1; return <option key={at} value={String(at)}>{it.name}</option>; })}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <PickList id="ws-calc-item" label="Loại hàng" options={options} value={String(index)} onChange={(v) => setIndex(Number(v))} />
         <label>Số tấn
           <input className="input" id="ws-calc-tons" inputMode="decimal" maxLength={11} value={value} aria-invalid={!tons} onChange={(e: any) => setValue(e.target.value.replace(/[^\d.,]/g, ''))} />
         </label>
