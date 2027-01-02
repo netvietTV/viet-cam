@@ -179,6 +179,8 @@ export interface AdminOrdersResponse {
   total: number;
   page: number;
   hasMore: boolean;
+  /** SePay đang tự xác nhận đơn chuyển khoản. */
+  sepayAuto?: boolean;
 }
 
 // -------------------------------------------------------------- banner trang chủ

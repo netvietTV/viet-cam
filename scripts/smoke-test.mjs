@@ -1189,6 +1189,7 @@ try {
   const t6 = await hook(txn(6, { accountNumber: accA, content: o3.code, transferAmount: o3.total }));
   const [t6row] = await sql`SELECT account_number, account_holder, bank_account_id FROM bank_transactions WHERE provider_txn_id = ${'smk' + run + '-6'}`;
   check('webhook từ tài khoản A → khớp; lưu tài khoản nhận tại thời điểm phát sinh', t6.data.status === 'matched' && t6row.account_number === accA && t6row.account_holder === 'CONG TY SMOKE D' && t6row.bank_account_id === rowA.id, JSON.stringify(t6row));
+  check('admin: danh sách đơn báo SePay đang tự xác nhận', (await call('admin xem đơn khi SePay đã liên kết', 'GET', '/admin/orders?q=' + o3.code)).sepayAuto === true);
   // Đơn sỉ lớn (từ 500 triệu) vẫn chọn chuyển khoản được, tiền về khớp đúng tổng thì tự xác nhận.
   await call('mở lại giá sỉ để thử đơn lớn', 'PUT', '/admin/wholesale-prices', wsBody);
   token = retUser.accessToken;

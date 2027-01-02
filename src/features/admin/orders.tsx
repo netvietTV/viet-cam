@@ -81,17 +81,19 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
   );
 }
 
-function PaymentCell({ order, onChanged }: { order: AdminOrder; onChanged: () => void }) {
+function PaymentCell({ order, sepayAuto, onChanged }: { order: AdminOrder; sepayAuto: boolean; onChanged: () => void }) {
   const [saving, setSaving] = React.useState(false);
   const state = labelOf(PAYMENT_STATUS, order.paymentStatus || 'unpaid');
   const editable = canWrite('thanh-toan');
+  // Đơn chuyển khoản: SePay báo tiền về thì tự sang "Đã thu", không cần bấm. Vẫn chừa lối xác nhận tay khi SePay gặp sự cố.
+  const waiting = sepayAuto && order.paymentMethod === 'bank' && order.paymentStatus === 'unpaid' && order.status !== 'cancelled';
 
   const update = async (next: string) => {
     let ref = '';
     if (next === 'paid') {
       const input = await promptDialog({
         title: 'Xác nhận đã thu ' + money(order.total),
-        message: 'Đơn ' + order.code + ' · ' + order.name,
+        message: 'Đơn ' + order.code + ' · ' + order.name + (waiting ? '. SePay chưa báo tiền về cho đơn này. Chỉ xác nhận tay khi bạn đã thấy tiền trong tài khoản ngân hàng.' : ''),
         label: 'Mã giao dịch / ghi chú (có thể để trống)',
         placeholder: 'VD: FT2612120001',
         maxLength: 120,
@@ -141,12 +143,15 @@ function PaymentCell({ order, onChanged }: { order: AdminOrder; onChanged: () =>
           {(order.paidAt ? formatDate(order.paidAt, true) : '') + (order.paymentRef ? ' · ' + order.paymentRef : '')}
         </div>
       ) : null}
+      {waiting ? <div className="muted" style={{ marginTop: 3 }}>Tự xác nhận khi SePay báo tiền về</div> : null}
       {order.paymentMethod === 'credit' && order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
         <div className="muted" style={{ marginTop: 3 }}>{order.status === 'pending' ? 'Ghi công nợ khi xác nhận đơn' : 'Thu tiền tại phân hệ Công nợ'}</div>
       ) : null}
       {editable && order.paymentMethod !== 'credit' ? (
         <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
+          {waiting ? (
+            <button className="qt-link tiny muted" style={{ color: 'inherit', fontSize: 12, fontWeight: 400, textDecoration: 'underline' }} type="button" disabled={saving} data-pay-manual={order.code} onClick={() => update('paid')}>Xác nhận tay</button>
+          ) : order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
             <button className="btn btn-ghost btn-sm" type="button" disabled={saving} data-pay={order.code} onClick={() => update('paid')}>
               Xác nhận đã thu
             </button>
@@ -210,6 +215,22 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     setPage(1);
     setHasMore(!!data.hasMore);
   }, [data]);
+
+  // Có đơn chuyển khoản đang chờ tiền: 20 giây hỏi lại một lần (chỉ khi đang xem tab này, ở trang đầu), có thay đổi mới tải lại.
+  const watching = !!(data && data.sepayAuto && page === 1 && data.orders.some((o) => o.paymentMethod === 'bank' && o.paymentStatus === 'unpaid' && o.status !== 'cancelled'));
+  React.useEffect(() => {
+    if (!watching || !data) return undefined;
+    const sign = (list: AdminOrder[]) => list.map((o) => o.code + o.paymentStatus + o.status).join();
+    const before = sign(data.orders);
+    let alive = true;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      fetchAdminOrders(1, status, applied, payment, orderType, invoice)
+        .then((fresh) => { if (alive && sign(fresh.orders || []) !== before) reload(); })
+        .catch(() => { /* thử lại lần sau */ });
+    }, 20000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [watching, data]);
 
   if (loading && !data) return <LoadingRow text="Đang tải đơn hàng…" />;
   if (error || !data) return <PageError message={error || 'Vui lòng thử lại.'} />;
@@ -383,7 +404,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                     <InvoiceCell order={order} onOpen={() => setInvoiceOrder(order)} />
                   </td>
                   <td>
-                    <PaymentCell order={order} onChanged={reload} />
+                    <PaymentCell order={order} sepayAuto={!!data.sepayAuto} onChanged={reload} />
                   </td>
                   <td>
                     <StatusSelect order={order} onChanged={(next) => patchRow(order.code, next)} />
@@ -403,7 +424,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
 
       <p className="adm-note">
         <Icon name="info" size={13} /> Khi đơn chuyển sang “Đã xác nhận” hoặc “Hoàn thành”, hệ thống tự cấp suất bảo hiểm cho các túi gạo hợp lệ của đơn.
-        Huỷ đơn tự nhập lại kho. Trạng thái thanh toán do kế toán xác nhận, độc lập với trạng thái giao hàng.
+        Huỷ đơn tự nhập lại kho. Đơn chuyển khoản tự sang “Đã thu” khi SePay báo tiền về; đơn COD do kế toán xác nhận. Trạng thái thanh toán độc lập với trạng thái giao hàng.
       </p>
     </>
   );

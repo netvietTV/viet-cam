@@ -7,6 +7,7 @@ import { activeProgram, activateOrderPolicies, issueForProgram } from '../../lib
 import { DAY_SECONDS } from '../../lib/credit.js';
 import { paidOrder, awaitingOrder } from '../../lib/revenue.js';
 import { can } from '../../lib/roles.js';
+import { sepayConfigured } from '../../lib/payments.js';
 import { cleanLookupUrl, invoiceOf, invoicesFor } from '../../lib/invoice.js';
 
 const PAYMENT_STATUSES = ['unpaid', 'paid', 'refunded'];
@@ -91,7 +92,7 @@ async function listOrders(request, env, url, guard) {
   if (q) { clauses.push('(code LIKE ? OR name LIKE ? OR phone LIKE ?)'); binds.push('%' + q + '%', '%' + q + '%', '%' + q + '%'); }
   const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
 
-  const [rows, totalRow, sumRow] = await Promise.all([
+  const [rows, totalRow, sumRow, linked] = await Promise.all([
     env.DB.prepare(`SELECT orders.*, (SELECT string_agg(i.name || ' × ' || CASE WHEN i.price_source = 'wholesale'
         THEN REPLACE(TRIM_SCALE(i.qty / 1000.0)::text, '.', ',') || ' tấn' ELSE i.qty::text END, '; ' ORDER BY i.name)
         FROM order_items i WHERE i.order_id = orders.id) AS lines_text FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
@@ -104,6 +105,7 @@ async function listOrders(request, env, url, guard) {
               COALESCE(SUM(CASE WHEN ${awaitingOrder()} THEN total ELSE 0 END),0) AS unpaid
        FROM orders WHERE ${where}`,
     ).bind(...binds).first(),
+    sepayConfigured(env) ? env.DB.prepare('SELECT 1 AS ok FROM bank_accounts WHERE is_active = 1 AND sepay_linked = 1 LIMIT 1').first() : null,
   ]);
 
   const total = Number((totalRow && totalRow.n) || 0);
@@ -129,6 +131,8 @@ async function listOrders(request, env, url, guard) {
     total,
     page,
     hasMore: offset + (rows.results || []).length < total,
+    // Đơn chuyển khoản tự sang "Đã thu" khi SePay báo tiền về (webhook đã cấu hình + có tài khoản đã liên kết).
+    sepayAuto: Boolean(linked),
   });
 }
 
