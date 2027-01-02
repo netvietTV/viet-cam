@@ -1406,6 +1406,19 @@ const EXTRA_MIGRATIONS = [
     sql: `ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_at INTEGER;
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_by TEXT;`,
   },
+  {
+    id: 91,
+    // v91 — (02/01/2027) Khách yêu cầu huỷ đơn đã thanh toán và hoàn tiền (lib/refunds.js). Mỗi đơn tối đa một yêu cầu đang mở.
+    sql: `CREATE TABLE IF NOT EXISTS refund_requests (
+        id TEXT PRIMARY KEY, order_id TEXT NOT NULL, order_code TEXT NOT NULL, user_id TEXT NOT NULL, amount INTEGER NOT NULL,
+        reason TEXT NOT NULL, note TEXT, bank_code TEXT NOT NULL, bank_bin TEXT NOT NULL, bank_name TEXT NOT NULL,
+        account_number TEXT NOT NULL, account_holder TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','refunded','withdrawn')),
+        decided_at INTEGER, decided_by TEXT, decision_note TEXT, refunded_at INTEGER, refunded_by TEXT, refund_ref TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_open ON refund_requests (order_id) WHERE status IN ('pending','approved');
+      CREATE INDEX IF NOT EXISTS idx_refund_order ON refund_requests (order_id, created_at DESC);`,
+  },
 ];
 
 function removeName360Sql() {

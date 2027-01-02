@@ -1,7 +1,9 @@
-// Nút của khách trên một đơn: "Huỷ đơn" (chờ xác nhận + chưa thanh toán) và "Đặt lại" (đơn đã huỷ).
+// Nút của khách trên một đơn: "Huỷ đơn" (chờ xác nhận + chưa thanh toán), "Yêu cầu huỷ và hoàn tiền" (đã thanh toán, chưa giao)
+// và "Đặt lại" (đơn đã huỷ).
 
 import { ConfirmDialog } from './confirm-dialog.tsx';
 import { Icon } from './icon.tsx';
+import { RefundButton, canRequestRefund } from './refund-request.tsx';
 import { addToCart } from '../features/cart/store.ts';
 import { toast } from '../features/toast/store.ts';
 import { errorMessage } from '../lib/api.ts';
@@ -9,7 +11,7 @@ import { navigate } from '../lib/router.ts';
 import { WHOLESALE_DRAFT_KEY } from '../lib/wholesale.js';
 import { fetchProduct } from '../services/catalog.ts';
 import { cancelOrder } from '../services/orders.ts';
-import type { Order } from '../types/index.ts';
+import type { Order, OrderRefund } from '../types/index.ts';
 
 export const canCancelOrder = (order: Order) => order.status === 'pending' && (order.paymentStatus || 'unpaid') === 'unpaid';
 
@@ -34,7 +36,7 @@ async function reorder(order: Order): Promise<void> {
   if (added) navigate('/gio-hang');
 }
 
-export function OrderActions({ order, onCancelled }: { order: Order; onCancelled: () => void }) {
+export function OrderActions({ order, onCancelled, onRefund }: { order: Order; onCancelled: () => void; onRefund: (refund: OrderRefund) => void }) {
   const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
@@ -76,6 +78,7 @@ export function OrderActions({ order, onCancelled }: { order: Order; onCancelled
       </>
     );
   }
+  if (canRequestRefund(order)) return <RefundButton order={order} onSent={onRefund} />;
   // Đơn theo báo giá có giá riêng, không đặt lại từ web được.
   if (order.status === 'cancelled' && order.orderType !== 'quote') {
     return (

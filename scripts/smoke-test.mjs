@@ -1220,6 +1220,84 @@ try {
     token = adminToken;
     const cList = await call('admin xem đơn khách huỷ', 'GET', '/admin/orders?q=' + c1.code);
     check('admin thấy "khách tự huỷ"', cList.orders[0].customerCancelled === true && cList.orders[0].cancelledAt > 0);
+    // Yêu cầu huỷ và hoàn tiền: đơn đã thanh toán, chưa giao
+    {
+      const rfBody = { reason: 'wrong_item', note: '', bankCode: 'VCB', accountNumber: '0123 456 789', accountHolder: 'Nguyễn Văn Đạt' };
+      const rfPath = (c, tail = '') => '/orders/' + c + '/refund' + tail;
+      const paidOrder = async (key, qty = 1) => {
+        token = retUser.accessToken;
+        const o = (await call('đặt đơn hoàn tiền ' + key, 'POST', '/orders', orderBody([{ id: siProductId, qty }], { payment: 'bank', idempotencyKey: 'smoke-rf' + key + '-' + run }), { expect: [201] })).order;
+        await hook(txn('rf' + key, { accountNumber: accA, content: o.code, transferAmount: o.total }));
+        return o;
+      };
+      const banks = await call('danh sách ngân hàng nhận hoàn tiền', 'GET', '/banks');
+      check('có tên các ngân hàng', banks.banks.length > 30 && banks.banks.some((b) => b.code === 'VCB' && b.name === 'Vietcombank'));
+      const rs0 = await stockOf();
+      const r1 = await paidOrder('1', 2);
+      await call('hoàn tiền: chưa đăng nhập → 401', 'POST', rfPath(r1.code), rfBody, { auth: false, expect: [401] });
+      for (const [field, value] of [['reason', 'x'], ['bankCode', 'KHONGCO'], ['accountNumber', '12'], ['accountHolder', '']]) {
+        const bad1 = await call('hoàn tiền: sai ' + field + ' → 400', 'POST', rfPath(r1.code), { ...rfBody, [field]: value }, { expect: [400] });
+        check('hoàn tiền: báo đúng ô sai ' + field, bad1.field === field);
+      }
+      await call('hoàn tiền: lý do khác phải ghi rõ → 400', 'POST', rfPath(r1.code), { ...rfBody, reason: 'other' }, { expect: [400] });
+      token = siUser.accessToken;
+      await call('hoàn tiền: đơn của người khác → 404', 'POST', rfPath(r1.code), rfBody, { expect: [404] });
+      token = retUser.accessToken;
+      const twice = await Promise.all([1, 2].map(() => fetch(BASE + '/api' + rfPath(r1.code), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(rfBody) }).then((r) => r.status)));
+      check('hoàn tiền: bấm gửi 2 lần cùng lúc → chỉ 1 yêu cầu', twice.sort().join() === '201,409', twice.join());
+      const rv = (await call('khách xem yêu cầu', 'GET', '/orders/' + r1.code)).order;
+      check('khách chỉ thấy số tài khoản che bớt', rv.status === 'pending' && rv.refund.status === 'pending' && rv.refund.amount === r1.total && rv.refund.accountHolder === 'NGUYEN VAN DAT' && !JSON.stringify(rv).includes('0123456789'));
+      check('danh sách đơn có trạng thái hoàn tiền', (await call('khách xem danh sách', 'GET', '/orders')).orders.find((o) => o.code === r1.code).refund.status === 'pending');
+      await call('khách rút yêu cầu', 'POST', rfPath(r1.code, '/withdraw'), {});
+      await call('rút lần 2 → 409', 'POST', rfPath(r1.code, '/withdraw'), {}, { expect: [409] });
+      await call('gửi lại sau khi rút', 'POST', rfPath(r1.code), rfBody, { expect: [201] });
+      await call('khách tự duyệt qua API admin → 401', 'POST', '/admin/orders/' + r1.code + '/refund/approve', {}, { expect: [401] });
+      token = adminToken;
+      const rl = await call('admin lọc đơn xin hoàn tiền', 'GET', '/admin/orders?refund=open&q=' + r1.code);
+      check('admin thấy yêu cầu + số đang chờ, danh sách không kèm số tài khoản', rl.orders.length === 1 && rl.orders[0].refundStatus === 'pending' && rl.refundsOpen >= 1 && !JSON.stringify(rl).includes('0123456789'));
+      await call('đổi trạng thái đơn khi đang xin hoàn tiền → 409', 'PATCH', '/admin/orders/' + r1.code, { status: 'confirmed' }, { expect: [409] });
+      await call('đánh dấu hoàn tiền khi chưa duyệt → 409', 'PATCH', '/admin/orders/' + r1.code + '/payment', { status: 'refunded', ref: 'X1' }, { expect: [409] });
+      token = accLogin.accessToken;
+      await call('kế toán (chỉ xem đơn hàng) duyệt → 403', 'POST', '/admin/orders/' + r1.code + '/refund/approve', {}, { expect: [403] });
+      token = adminToken;
+      const ap = await Promise.all([1, 2].map(() => fetch(BASE + '/api/admin/orders/' + r1.code + '/refund/approve', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: '{}' }).then((r) => r.status)));
+      const [r1row] = await sql`SELECT status, payment_status FROM orders WHERE code = ${r1.code}`;
+      check('duyệt (bấm 2 lần cùng lúc) → huỷ 1 lần, trả đúng kho, tiền vẫn chờ hoàn', ap.sort().join() === '200,409' && r1row.status === 'cancelled' && r1row.payment_status === 'paid' && (await stockOf()) === rs0, ap.join() + ' ' + JSON.stringify(r1row));
+      token = retUser.accessToken;
+      await call('rút yêu cầu đã duyệt → 409', 'POST', rfPath(r1.code, '/withdraw'), {}, { expect: [409] });
+      token = accLogin.accessToken;
+      const rd = (await call('kế toán xem yêu cầu đã duyệt', 'GET', '/admin/orders/' + r1.code + '/refund')).refund;
+      check('kế toán thấy đủ số tài khoản + QR chuyển tiền', rd.accountNumber === '0123456789' && /^<svg/.test(rd.qrSvg) && rd.content === 'HOAN TIEN ' + r1.code);
+      await call('hoàn tiền không có mã giao dịch → 400', 'PATCH', '/admin/orders/' + r1.code + '/payment', { status: 'refunded' }, { expect: [400] });
+      await call('đơn đã duyệt hoàn không chuyển về chưa thu → 409', 'PATCH', '/admin/orders/' + r1.code + '/payment', { status: 'unpaid' }, { expect: [409] });
+      await call('kế toán ghi đã hoàn tiền', 'PATCH', '/admin/orders/' + r1.code + '/payment', { status: 'refunded', ref: 'FTHOAN1' });
+      await call('sửa lại sau khi đã hoàn → 409', 'PATCH', '/admin/orders/' + r1.code + '/payment', { status: 'unpaid' }, { expect: [409] });
+      token = retUser.accessToken;
+      const rdone = (await call('khách xem đơn đã hoàn tiền', 'GET', '/orders/' + r1.code)).order;
+      check('khách thấy đã hoàn tiền + mã giao dịch', rdone.paymentStatus === 'refunded' && rdone.refund.status === 'refunded' && rdone.refund.refundRef === 'FTHOAN1');
+      // Từ chối → đơn giữ nguyên, sau đó giao và hoàn thành thì hết quyền huỷ
+      const r2 = await paidOrder('2');
+      await call('gửi yêu cầu đơn 2', 'POST', rfPath(r2.code), rfBody, { expect: [201] });
+      token = adminToken;
+      await call('từ chối không ghi lý do → 400', 'POST', '/admin/orders/' + r2.code + '/refund/reject', { note: '' }, { expect: [400] });
+      await call('từ chối có lý do', 'POST', '/admin/orders/' + r2.code + '/refund/reject', { note: 'Hàng đã đóng gói theo yêu cầu' });
+      token = retUser.accessToken;
+      const rno = (await call('khách xem yêu cầu bị từ chối', 'GET', '/orders/' + r2.code)).order;
+      check('từ chối → đơn giữ nguyên, khách thấy lý do', rno.status === 'pending' && rno.paymentStatus === 'paid' && rno.refund.status === 'rejected' && /đóng gói/.test(rno.refund.decisionNote));
+      for (const st of ['shipping', 'completed']) {
+        token = adminToken;
+        await call('đơn 2 chuyển sang ' + st, 'PATCH', '/admin/orders/' + r2.code, { status: st });
+        token = retUser.accessToken;
+        await call('đơn ' + st + ': khách xin hoàn tiền → 409', 'POST', rfPath(r2.code), rfBody, { expect: [409] });
+        await call('đơn ' + st + ': khách huỷ → 409', 'POST', '/orders/' + r2.code + '/cancel', {}, { expect: [409] });
+      }
+      token = adminToken;
+      await call('đơn đã hoàn thành: admin huỷ → 409', 'PATCH', '/admin/orders/' + r2.code, { status: 'cancelled' }, { expect: [409] });
+      const c4 = (await (token = retUser.accessToken, call('đặt đơn COD chưa trả tiền', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { idempotencyKey: 'smoke-rf4-' + run }), { expect: [201] }))).order;
+      await call('xin hoàn tiền đơn chưa thanh toán → 409', 'POST', rfPath(c4.code), rfBody, { expect: [409] });
+      await call('huỷ đơn COD', 'POST', '/orders/' + c4.code + '/cancel', {});
+      token = adminToken;
+    }
     // Giới hạn 5 đơn sỉ chưa thanh toán: huỷ bớt một đơn thì đặt lại được ngay
     await call('mở giá sỉ để thử giới hạn 5 đơn', 'PUT', '/admin/wholesale-prices', wsBody);
     token = retUser.accessToken;

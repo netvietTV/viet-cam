@@ -12,15 +12,17 @@ export const CANCELLED_BY_CUSTOMER = 'customer';
 /**
  * order: { id, code, status, voucher_code, payment_method } vừa đọc từ DB.
  * onlyUnpaid: chỉ huỷ khi đơn vẫn chưa thanh toán tại thời điểm ghi (tiền có thể vừa về qua SePay).
+ * extra: câu lệnh chạy đầu tiên trong cùng giao dịch (vd. duyệt yêu cầu hoàn tiền).
  * Trả { restocked, voidedPolicies } hoặc { error, status }.
  */
-export async function cancelOrder(env, order, { by, onlyUnpaid = false }) {
+export async function cancelOrder(env, order, { by, onlyUnpaid = false, extra = [] }) {
   const now = nowSeconds();
   const isCredit = order.payment_method === 'credit';
   const { results: items } = await env.DB.prepare(
     'SELECT id, product_id, qty, flash_item_id FROM order_items WHERE order_id = ?',
   ).bind(order.id).all();
   const statements = [
+    ...extra,
     env.DB.prepare(
       `UPDATE orders SET status = 'cancelled', cancelled_at = ?, cancelled_by = ? WHERE id = ? AND status = ?${onlyUnpaid ? " AND payment_status = 'unpaid'" : ''}`,
     ).bind(now, by, order.id, order.status),

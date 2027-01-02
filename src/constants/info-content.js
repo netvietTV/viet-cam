@@ -364,7 +364,7 @@ export const INFO_PAGES = {
         items: [
           ['Làm sao để đặt hàng?', 'Chọn sản phẩm → Thêm vào giỏ (hoặc Mua ngay) → Đăng nhập → Điền địa chỉ nhận hàng → Chọn phương thức vận chuyển & thanh toán → Đặt hàng. Bạn sẽ nhận mã đơn để tra cứu trong mục "Đơn hàng của tôi".'],
           ['Tôi muốn xuất hoá đơn VAT?', 'Ở trang thanh toán, tích "Tôi cần xuất hoá đơn" rồi điền tên, mã số thuế, địa chỉ và email. Đã đặt đơn rồi thì mở đơn trong "Đơn hàng của tôi" và bấm "Yêu cầu xuất hoá đơn" trước khi đơn giao xong. Giá trên web đã gồm thuế GTGT nên bạn không phải trả thêm.'],
-          ['Cách huỷ đơn hàng?', 'Mở đơn trong "Đơn hàng của tôi" và bấm "Huỷ đơn" khi đơn còn "Chờ xác nhận" và chưa thanh toán; huỷ xong bạn có thể bấm "Đặt lại". Đơn đã thanh toán hoặc đã được xác nhận, vui lòng gọi hotline để được hỗ trợ. Sau khi đơn đã bàn giao cho đơn vị vận chuyển, bạn có thể từ chối nhận hàng khi shipper liên hệ.'],
+          ['Cách huỷ đơn hàng?', 'Mở đơn trong "Đơn hàng của tôi" và bấm "Huỷ đơn" khi đơn còn "Chờ xác nhận" và chưa thanh toán; huỷ xong bạn có thể bấm "Đặt lại". Đơn đã thanh toán nhưng chưa giao, bấm "Yêu cầu huỷ và hoàn tiền" và nhập tài khoản nhận tiền; Việt Cam duyệt xong sẽ chuyển tiền trong 3–5 ngày làm việc. Đơn trả tiền khi nhận hàng đã được xác nhận, hoặc đơn đang giao, vui lòng gọi hotline. Đơn đã hoàn thành không huỷ được; nếu gạo bị lỗi hoặc giao sai, xem trang Đổi trả & hoàn tiền.'],
         ],
       },
       {

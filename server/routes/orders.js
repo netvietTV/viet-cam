@@ -2,7 +2,7 @@ import { LIVE_FLASH } from '../lib/flash.js';
 import { orderInsuranceOffer, orderPolicies, validateInsured, issueForOrder, CHECKOUT_INSURED_MAX } from '../lib/insurance.js';
 import { can } from '../lib/roles.js';
 import { loadAccess } from '../lib/rbac.js';
-import { json, bad, cleanText, clampInt, isOwner, clientIp } from '../lib/http.js';
+import { json, bad, cleanText, clampInt, isOwner, clientIp, checkRateLimit } from '../lib/http.js';
 import { notify, vnd } from '../lib/notify.js';
 import { requireUser, currentUser } from '../lib/auth.js';
 import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, priceLine } from '../lib/pricing.js';
@@ -10,6 +10,9 @@ import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBl
 import { paymentTarget, snapshotStatement, transferInfo } from '../lib/payments.js';
 import { invoiceOf, invoiceStatement, loadInvoiceConfig, readInvoiceBuyer } from '../lib/invoice.js';
 import { CANCELLED_BY_CUSTOMER, cancelOrder } from '../lib/order-cancel.js';
+import { createRefund, customerRefund, handedOver, latestRefund, openRefund, refundsFor } from '../lib/refunds.js';
+import { BANKS, bankByCode } from '../lib/banks.js';
+import { refundableOrder, validateRefund } from '../../src/lib/refund.js';
 import { loadShipping, publicShipping, shippingFeeOf, shippingMethodOf } from '../lib/shipping.js';
 // 'credit' = mua hàng công nợ: chỉ tài khoản có chính sách công nợ đang áp dụng (GĐ5/GĐ6).
 const PAYMENT_METHODS = ['cod', 'bank', 'vnpay', 'credit'];
@@ -393,11 +396,12 @@ async function myOrders(request, env, url) {
   ]);
 
   const list = rows.results || [];
-  const grouped = await itemsFor(env, list.map((o) => o.id));
+  const ids = list.map((o) => o.id);
+  const [grouped, refunds] = await Promise.all([itemsFor(env, ids), refundsFor(env, ids)]);
   const total = Number((totalRow && totalRow.n) || 0);
 
   return json({
-    orders: list.map((o) => formatOrder(o, grouped[o.id] || [])),
+    orders: list.map((o) => ({ ...formatOrder(o, grouped[o.id] || []), refund: customerRefund(refunds[o.id]) })),
     page,
     total,
     hasMore: offset + list.length < total,
@@ -415,13 +419,13 @@ async function orderDetail(request, env, code) {
     const access = await loadAccess(env, user.id);
     if (!can(access.permissions, 'don-hang', 'r')) return bad('Bạn không có quyền xem đơn hàng này', 403);
   }
-  const [grouped, transfer, insurance, insuranceOffer, invoice] = await Promise.all([
+  const [grouped, transfer, insurance, insuranceOffer, invoice, refund] = await Promise.all([
     itemsFor(env, [row.id]), transferInfo(env, row), orderPolicies(env, row.code).catch(() => []),
-    orderInsuranceOffer(env, row).catch(() => null), invoiceOf(env, row.id),
+    orderInsuranceOffer(env, row).catch(() => null), invoiceOf(env, row.id), latestRefund(env, row.id),
   ]);
   // Đơn chuyển khoản chưa thanh toán: thông tin tài khoản + QR VietQR theo số tiền (dữ liệu từ bank_accounts).
   // insurance: suất bảo hiểm của đơn (có hiệu lực từ khi Việt Cam xác nhận đơn) — khách bổ sung CCCD tại đây.
-  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance, insuranceOffer, invoice: row.user_id === user.id ? invoice : null } }, 200, { 'Cache-Control': 'private, no-store' });
+  return json({ order: { ...formatOrder(row, grouped[row.id] || []), bankTransfer: transfer, insurance, insuranceOffer, invoice: row.user_id === user.id ? invoice : null, refund: row.user_id === user.id ? customerRefund(refund) : null } }, 200, { 'Cache-Control': 'private, no-store' });
 }
 
 /** Khách thêm / sửa yêu cầu hoá đơn sau khi đặt — trước khi giao xong, vì hoá đơn phải lập lúc giao hàng. */
@@ -461,7 +465,7 @@ async function cancelMine(request, env, code) {
   if (!order) return bad('Không tìm thấy đơn hàng', 404);
   if (order.status === 'cancelled') return json({ ok: true, status: 'cancelled' });
   if (order.status !== 'pending') return bad('Việt Cam đã xác nhận đơn này. Vui lòng gọi hotline để được hỗ trợ huỷ.', 409);
-  if (order.payment_status !== 'unpaid') return bad('Đơn đã thanh toán. Vui lòng gọi hotline để được hỗ trợ huỷ và hoàn tiền.', 409);
+  if (order.payment_status !== 'unpaid') return bad('Đơn đã thanh toán. Hãy tải lại trang và bấm "Yêu cầu huỷ và hoàn tiền".', 409);
   // Có khoản chuyển mang mã đơn này đang chờ đối soát (vd. chuyển thiếu) → không để khách huỷ làm khoản tiền mất đơn.
   const money = await env.DB.prepare(
     "SELECT 1 AS ok FROM bank_transactions WHERE order_code = ? AND status = 'review' AND transfer_type = 'in' LIMIT 1",
@@ -476,13 +480,67 @@ async function cancelMine(request, env, code) {
   return json({ ok: true, status: 'cancelled' });
 }
 
+/** Khách yêu cầu huỷ đơn ĐÃ thanh toán (chưa giao) và nhận lại tiền. Đơn giữ nguyên tới khi Việt Cam duyệt. */
+async function requestRefund(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (!user) return response;
+  let body;
+  try { body = await request.json(); } catch (_) { return bad('Dữ liệu không hợp lệ'); }
+  const { errors, data } = validateRefund(body);
+  const bank = bankByCode(data.bankCode);
+  if (!bank && !errors.bankCode) errors.bankCode = 'Ngân hàng không có trong danh sách';
+  const field = Object.keys(errors)[0];
+  if (field) return json({ error: errors[field], field }, 400);
+
+  const order = await env.DB.prepare(
+    'SELECT id, code, name, total, status, payment_method, payment_status FROM orders WHERE code = ? AND user_id = ?',
+  ).bind(code, user.id).first();
+  if (!order) return bad('Không tìm thấy đơn hàng', 404);
+  if (await openRefund(env, order.id)) return bad('Bạn đã gửi yêu cầu hoàn tiền cho đơn này.', 409);
+  if (order.status === 'completed') return bad('Đơn đã hoàn thành nên không huỷ được. Nếu gạo bị lỗi hoặc giao sai, vui lòng gọi hotline.', 409);
+  if (order.status === 'shipping' || (await handedOver(env, order.code))) return bad('Đơn đã bàn giao cho đơn vị vận chuyển nên không huỷ được. Vui lòng gọi hotline để được hỗ trợ.', 409);
+  if (!refundableOrder({ paymentStatus: order.payment_status, status: order.status, paymentMethod: order.payment_method })) {
+    return bad('Chỉ gửi được yêu cầu hoàn tiền cho đơn đã thanh toán và chưa giao.', 409);
+  }
+  if (!(await checkRateLimit(request, 'refund:' + user.id, 10, 86400))) return bad('Bạn đã gửi nhiều yêu cầu trong hôm nay. Vui lòng gọi hotline để được hỗ trợ.', 429);
+  if (!(await createRefund(env, order, data, bank))) return bad('Đơn hàng vừa được cập nhật. Vui lòng tải lại trang.', 409);
+  // Không đưa số tài khoản của khách vào thông báo.
+  await notify(env, {
+    type: 'refund.new', module: 'don-hang', ref: order.code, link: '/admin/don-hang',
+    title: 'Khách xin huỷ và hoàn tiền đơn ' + order.code, body: order.name + ' · ' + vnd(order.total),
+  });
+  return json({ refund: customerRefund(await latestRefund(env, order.id)) }, 201);
+}
+
+/** Khách rút lại yêu cầu khi Việt Cam chưa duyệt → đơn tiếp tục như cũ. */
+async function withdrawRefund(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (!user) return response;
+  const order = await env.DB.prepare('SELECT id, code, name FROM orders WHERE code = ? AND user_id = ?').bind(code, user.id).first();
+  if (!order) return bad('Không tìm thấy đơn hàng', 404);
+  const result = await env.DB.prepare(
+    "UPDATE refund_requests SET status = 'withdrawn', updated_at = ? WHERE order_id = ? AND status = 'pending'",
+  ).bind(Math.floor(Date.now() / 1000), order.id).run();
+  if (!result.meta || !result.meta.changes) return bad('Yêu cầu đã được xử lý nên không rút lại được. Vui lòng tải lại trang.', 409);
+  await notify(env, {
+    type: 'refund.withdrawn', module: 'don-hang', ref: order.code, link: '/admin/don-hang',
+    title: 'Khách rút yêu cầu hoàn tiền đơn ' + order.code, body: order.name + ' · đơn tiếp tục như cũ',
+  });
+  return json({ refund: customerRefund(await latestRefund(env, order.id)) });
+}
+
 export async function handle(request, env, segments, url) {
   if (segments[0] === 'orders') {
     if (!segments[1] && request.method === 'POST') return createOrder(request, env);
     if (!segments[1] && request.method === 'GET') return myOrders(request, env, url);
     if (segments[1] && segments[2] === 'invoice' && request.method === 'PUT') return saveInvoice(request, env, segments[1]);
     if (segments[1] && segments[2] === 'cancel' && request.method === 'POST') return cancelMine(request, env, segments[1]);
+    if (segments[1] && segments[2] === 'refund' && !segments[3] && request.method === 'POST') return requestRefund(request, env, segments[1]);
+    if (segments[1] && segments[2] === 'refund' && segments[3] === 'withdraw' && request.method === 'POST') return withdrawRefund(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return orderDetail(request, env, segments[1]);
+  }
+  if (segments[0] === 'banks' && request.method === 'GET') {
+    return json({ banks: BANKS.map((b) => ({ code: b.code, name: b.shortName, fullName: b.name })) }, 200, { 'Cache-Control': 'public, max-age=86400' });
   }
   if (segments[0] === 'vouchers' && segments[1] === 'check' && request.method === 'POST') {
     let body;

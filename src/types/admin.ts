@@ -1,5 +1,7 @@
 // Kiểu dữ liệu cho dashboard quản trị — phản chiếu đúng JSON mà server/routes/admin/*.js trả về.
 
+import type { OrderRefund } from './index.ts';
+
 export interface AdminProgramSummary {
   id: string;
   code: string;
@@ -174,6 +176,19 @@ export interface AdminOrder {
   linesText?: string;
   /** Không có quyền Thanh toán thì chỉ có status. */
   invoice?: (Partial<import('./index.ts').OrderInvoice> & { status: 'requested' | 'issued' }) | null;
+  /** Trạng thái yêu cầu hoàn tiền mới nhất ('' = không có). */
+  refundStatus?: string;
+}
+
+export interface AdminRefund extends OrderRefund {
+  id: string;
+  decidedBy: string;
+  refundedBy: string;
+  /** Có quyền Thanh toán: thấy số tài khoản đầy đủ, nội dung và QR chuyển tiền. */
+  fullBank: boolean;
+  accountNumber?: string;
+  content?: string;
+  qrSvg?: string;
 }
 
 export interface AdminOrdersResponse {
@@ -184,6 +199,8 @@ export interface AdminOrdersResponse {
   hasMore: boolean;
   /** SePay đang tự xác nhận đơn chuyển khoản. */
   sepayAuto?: boolean;
+  /** Số yêu cầu hoàn tiền chờ duyệt / chờ chuyển tiền. */
+  refundsOpen?: number;
 }
 
 // -------------------------------------------------------------- banner trang chủ

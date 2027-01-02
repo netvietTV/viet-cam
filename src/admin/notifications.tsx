@@ -20,6 +20,9 @@ const TYPE_ICONS: Record<string, string> = {
   'order.new': 'shopping-bag',
   'order.paid': 'badge-check',
   'order.cancelled': 'file-x',
+  'refund.new': 'wallet',
+  'refund.approved': 'wallet',
+  'refund.withdrawn': 'file-x',
   'payment.review': 'alert-triangle',
   'quote.new': 'file-text',
   'quote.accepted': 'file-check',
@@ -33,7 +36,7 @@ const TYPE_ICONS: Record<string, string> = {
   'review.new': 'star',
 };
 const TONES: Record<string, string> = {
-  'order.new': 'brand', 'order.paid': 'ok', 'payment.review': 'warn', 'order.cancelled': 'muted', 'quote.declined': 'muted', 'quote.cancelled': 'muted',
+  'order.new': 'brand', 'order.paid': 'ok', 'payment.review': 'warn', 'order.cancelled': 'muted', 'refund.new': 'warn', 'refund.approved': 'warn', 'refund.withdrawn': 'muted', 'quote.declined': 'muted', 'quote.cancelled': 'muted',
 };
 
 function timeAgo(ts: number, now: number): string {

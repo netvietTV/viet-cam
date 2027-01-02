@@ -226,11 +226,28 @@ export interface Order {
   insuranceOffer?: InsuranceOffer | null;
   /** Yêu cầu xuất hoá đơn (chỉ ở trang chi tiết, chỉ chủ đơn thấy). */
   invoice?: OrderInvoice | null;
+  /** Yêu cầu huỷ và hoàn tiền mới nhất. */
+  refund?: OrderRefund | null;
   status: string;
   voucherCode: string;
   commission: number;
   createdAt: number;
   items: OrderItem[];
+}
+
+export interface OrderRefund {
+  status: 'pending' | 'approved' | 'rejected' | 'refunded' | 'withdrawn';
+  amount: number;
+  reason: string;
+  note: string;
+  bankName: string;
+  accountMasked: string;
+  accountHolder: string;
+  createdAt: number;
+  decidedAt: number | null;
+  decisionNote: string;
+  refundedAt: number | null;
+  refundRef: string;
 }
 
 export interface BankTransfer {

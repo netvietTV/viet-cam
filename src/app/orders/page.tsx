@@ -2,6 +2,7 @@ import { INSURER_NAMES } from '../../lib/insurance-rule.js';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
 import { OrderActions } from '../../components/order-actions.tsx';
+import { RefundCard, RefundChip } from '../../components/refund-request.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -19,7 +20,7 @@ import { toast } from '../../features/toast/store.ts';
 import { tonsText } from '../../lib/wholesale.js';
 import { money } from '../../lib/money.ts';
 
-import type { InvoiceBuyer, Order, OrderInvoice, OrderItem, OrderPolicy, OrdersResponse, PageProps } from '../../types/index.ts';
+import type { InvoiceBuyer, Order, OrderInvoice, OrderItem, OrderPolicy, OrderRefund, OrdersResponse, PageProps } from '../../types/index.ts';
 
 type OrdersData = { kind: 'detail'; order: Order } | { kind: 'list'; list: OrdersResponse };
 
@@ -417,6 +418,9 @@ function OrderDetail({ order: initial }: { order: Order }) {
   const [paidOpen, setPaidOpen] = React.useState(false);
   const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); };
   const onCancelled = () => { fetchOrder(order.code).then((r) => setOrder(r.order)).catch(() => setOrder((o) => ({ ...o, status: 'cancelled', bankTransfer: null }))); };
+  const onRefund = (refund: OrderRefund) => setOrder((o) => ({ ...o, refund }));
+  const refreshOrder = () => { fetchOrder(order.code).then((r) => setOrder(r.order)).catch((error) => toast(errorMessage(error), 'err')); };
+  const refundShown = !!order.refund && order.refund.status !== 'withdrawn';
   const canRegister = !!registerUrlOf(order);
   React.useEffect(() => {
     // Tự mở khi vừa nhận tiền, hoặc lần đầu khách mở đơn đã đủ điều kiện đăng ký bảo hiểm.
@@ -443,7 +447,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
           </p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <OrderActions order={order} onCancelled={onCancelled} />
+          <OrderActions order={order} onCancelled={onCancelled} onRefund={onRefund} />
           <a className="btn btn-ghost btn-sm" href="/don-hang">
             <Icon name="arrow-left" size={14} /> Tất cả đơn hàng
           </a>
@@ -452,7 +456,8 @@ function OrderDetail({ order: initial }: { order: Order }) {
 
       <div className="checkout-grid">
         <div style={{ display: 'grid', gap: 14 }}>
-          {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
+          <RefundCard order={order} onChanged={refreshOrder} />
+          {order.paymentMethod === 'bank' && order.paymentStatus === 'paid' ? (order.status === 'cancelled' || (refundShown && order.refund?.status !== 'rejected')) ? null : <PaidCard order={order} justPaid={justPaid} /> : <BankTransferCard order={order} onPaid={onPaid} />}
           {registerUrlOf(order) && order.paymentMethod !== 'bank' && order.insuranceOffer ? <InsuranceRegisterCard offer={order.insuranceOffer} url={registerUrlOf(order)} /> : null}
           {qrOpen && canRegister && order.insuranceOffer ? (
             <InsuranceQrModal offer={order.insuranceOffer} url={registerUrlOf(order)} orderCode={order.code} heading={qrHeading} amount={order.total} onClose={() => setQrOpen(false)} />
@@ -499,7 +504,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
                     : order.status === 'pending'
                       ? 'Công nợ được ghi nhận khi Việt Cam xác nhận đơn.'
                       : 'Đơn đã ghi vào công nợ — xem hạn thanh toán tại trang Công nợ.'
-                  : order.paymentStatus === 'paid' ? 'Đã thanh toán.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
+                  : order.paymentStatus === 'paid' ? 'Đã thanh toán.' : order.paymentStatus === 'refunded' ? 'Đã hoàn tiền.' : 'Đơn hàng ở trạng thái chờ thanh toán.'}
             </p>
           </section>
           <a className="btn btn-ghost" href="/tro-giup">
@@ -529,6 +534,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
       setBusy(false);
     }
   };
+  const markRefund = (code: string, refund: OrderRefund) => setOrders((cur) => cur.map((o) => (o.code === code ? { ...o, refund } : o)));
   const markCancelled = (code: string) => setOrders((cur) => cur.map((o) => (o.code === code ? { ...o, status: 'cancelled' } : o)));
 
   if (!orders.length) {
@@ -569,6 +575,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
                 <span className="tiny muted">{formatDate(order.createdAt, true)}</span>
               </div>
               <StatusChip status={order.status} />
+              <RefundChip refund={order.refund} />
               {order.orderType === 'quote' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Theo báo giá</span> : order.orderType === 'b2b' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Đơn sỉ</span> : null}
             </div>
             <div className="order-body">
@@ -585,7 +592,7 @@ function OrderList({ list }: { list: OrdersResponse }) {
                 <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                   <span className="tiny muted">Thành tiền</span>
                   <span className="price">{money(order.total)}</span>
-                  <OrderActions order={order} onCancelled={() => markCancelled(order.code)} />
+                  <OrderActions order={order} onCancelled={() => markCancelled(order.code)} onRefund={(refund) => markRefund(order.code, refund)} />
                   <a className="btn btn-outline btn-sm" href={'/don-hang/' + encodeURIComponent(order.code)}>
                     Chi tiết
                   </a>

@@ -3046,6 +3046,29 @@ ul.gcn-p { padding-left: 18px; }
 .inv-info dt { color: var(--muted); }
 .inv-info dd { margin: 0; overflow-wrap: anywhere; }
 
+/* ------------------------------------------- yêu cầu huỷ và hoàn tiền */
+.rf-amount { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); }
+.rf-amount b { font-size: 20px; }
+.rf-sub { font-size: 14px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rf-modal .input[aria-invalid='true'] { border-color: var(--red); }
+.rf-card { display: grid; gap: 12px; font-size: 14px; }
+.rf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rf-steps li { display: grid; gap: 6px; justify-items: start; color: var(--muted); font-size: 13px; padding-top: 10px; border-top: 3px solid var(--line); }
+.rf-steps li.done { color: var(--ink); border-top-color: #1f9d4c; }
+.rf-steps small { display: block; color: var(--muted); font-size: 12px; }
+.rf-steps .rf-dot { display: none; }
+.rf-pay { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 18px; align-items: start; }
+.rf-qr { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
+.rf-qr svg { width: 100%; height: auto; display: block; }
+@media (max-width: 560px) {
+  .rf-steps { grid-template-columns: 1fr; gap: 10px; }
+  .rf-steps li { grid-template-columns: 22px 1fr; border-top: 0; padding: 0; }
+  .rf-steps .rf-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); }
+  .rf-steps li.done .rf-dot { background: #1f9d4c; border-color: #1f9d4c; color: #fff; }
+  .rf-pay { grid-template-columns: 1fr; }
+  .rf-qr { max-width: 220px; margin: 0 auto; }
+}
+
 /* Đăng ký bảo hiểm: chọn đơn vị bảo hiểm, 2 số seri, tóm tắt MIC */
 .ap-term { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #f0faf4; color: #17492f; font-size: 14px; line-height: 1.5; }
 .ap-term svg { flex: none; margin-top: 2px; color: var(--green); }

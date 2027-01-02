@@ -16,13 +16,15 @@ import { compactMoney } from './format.ts';
 import { Chip, EmptyRow, ExportBar, Kpi, ModuleHead, Pager, SearchBox, collectAll, confirmDialog, promptDialog } from './ui.tsx';
 import { PAYMENT_STATUS, labelOf } from './labels.ts';
 import { InvoiceCell, InvoiceModal, InvoiceSettingsModal } from './invoice.tsx';
+import { RefundCell, RefundModal } from './refund.tsx';
 import { BUYER_TYPE_LABELS } from '../../lib/invoice-tax.js';
 import type { AdminOrder, AdminOrdersResponse } from '../../types/admin.ts';
 
 function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (next: string) => void }) {
   const [saving, setSaving] = React.useState(false);
 
-  const editable = canWrite('don-hang') && order.status !== 'cancelled';
+  const refunding = order.refundStatus === 'pending';
+  const editable = canWrite('don-hang') && order.status !== 'cancelled' && !refunding;
 
   const change = async (event: any) => {
     const next = event.target.value;
@@ -68,11 +70,12 @@ function StatusSelect({ order, onChanged }: { order: AdminOrder; onChanged: (nex
       data-status={order.code}
       value={order.status}
       disabled={saving || !editable}
-      title={!editable ? (order.status === 'cancelled' ? 'Đơn đã huỷ' : 'Bạn chỉ có quyền xem') : undefined}
+      title={!editable ? (order.status === 'cancelled' ? 'Đơn đã huỷ' : refunding ? 'Khách đang xin huỷ và hoàn tiền: duyệt hoặc từ chối yêu cầu trước' : 'Bạn chỉ có quyền xem') : undefined}
       onChange={change}
       style={{ padding: '6px 8px', fontSize: 12.5, width: 'auto' }}
     >
-      {ORDER_STATUSES.map((status) => (
+      {/* Đơn đã hoàn thành không huỷ được. */}
+      {ORDER_STATUSES.filter((status) => !(order.status === 'completed' && status[0] === 'cancelled')).map((status) => (
         <option value={status[0]} key={status[0]}>
           {status[1]}
         </option>
@@ -147,7 +150,7 @@ function PaymentCell({ order, sepayAuto, onChanged }: { order: AdminOrder; sepay
       {order.paymentMethod === 'credit' && order.paymentStatus !== 'paid' && order.status !== 'cancelled' ? (
         <div className="muted" style={{ marginTop: 3 }}>{order.status === 'pending' ? 'Ghi công nợ khi xác nhận đơn' : 'Thu tiền tại phân hệ Công nợ'}</div>
       ) : null}
-      {editable && order.paymentMethod !== 'credit' ? (
+      {editable && order.paymentMethod !== 'credit' && !['pending', 'approved', 'refunded'].includes(order.refundStatus || '') ? (
         <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {waiting ? (
             <button className="qt-link tiny muted" style={{ color: 'inherit', fontSize: 12, fontWeight: 400, textDecoration: 'underline' }} type="button" disabled={saving} data-pay-manual={order.code} onClick={() => update('paid')}>Xác nhận tay</button>
@@ -198,6 +201,8 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
   const [orderType, setOrderType] = React.useState('');
   const [invoice, setInvoice] = React.useState('');
   const [invoiceOrder, setInvoiceOrder] = React.useState<AdminOrder | null>(null);
+  const [refund, setRefund] = React.useState('');
+  const [refundOrder, setRefundOrder] = React.useState<AdminOrder | null>(null);
   const [taxOpen, setTaxOpen] = React.useState(false);
   const [input, setInput] = React.useState(initialQuery);
   const [applied, setApplied] = React.useState(initialQuery);
@@ -206,8 +211,8 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
 
-  const key = status + '|' + applied + '|' + payment + '|' + orderType + '|' + invoice;
-  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment, orderType, invoice), [key]);
+  const key = status + '|' + applied + '|' + payment + '|' + orderType + '|' + invoice + '|' + refund;
+  const { data, error, loading, reload } = useLoad<AdminOrdersResponse>(() => fetchAdminOrders(1, status, applied, payment, orderType, invoice, refund), [key]);
 
   React.useEffect(() => {
     if (!data) return;
@@ -225,7 +230,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     let alive = true;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      fetchAdminOrders(1, status, applied, payment, orderType, invoice)
+      fetchAdminOrders(1, status, applied, payment, orderType, invoice, refund)
         .then((fresh) => { if (alive && sign(fresh.orders || []) !== before) reload(); })
         .catch(() => { /* thử lại lần sau */ });
     }, 20000);
@@ -239,7 +244,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const result = await fetchAdminOrders(next, status, applied, payment, orderType, invoice);
+      const result = await fetchAdminOrders(next, status, applied, payment, orderType, invoice, refund);
       setRows((current) => [...current, ...(result.orders || [])]);
       setPage(next);
       setHasMore(!!result.hasMore);
@@ -312,7 +317,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
             invNet: order.invoice?.tax ? order.invoice.tax.net : '',
             invVat: order.invoice?.tax ? order.invoice.tax.vat : '',
           })}
-          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment, orderType, invoice), 'orders')}
+          loadAll={() => collectAll((page) => fetchAdminOrders(page, status, applied, payment, orderType, invoice, refund), 'orders')}
         />
       </ModuleHead>
 
@@ -324,14 +329,19 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
       </div>
 
       <div className="adm-tabs">
-        <button className={status === '' ? 'active' : ''} type="button" onClick={() => setStatus('')}>
+        <button className={status === '' && !refund ? 'active' : ''} type="button" onClick={() => { setStatus(''); setRefund(''); }}>
           Tất cả
         </button>
         {ORDER_STATUSES.map(([value, label]) => (
-          <button key={value} className={status === value ? 'active' : ''} type="button" onClick={() => setStatus(value)}>
+          <button key={value} className={status === value && !refund ? 'active' : ''} type="button" onClick={() => { setStatus(value); setRefund(''); }}>
             {label}
           </button>
         ))}
+        {data.refundsOpen || refund ? (
+          <button className={refund ? 'active' : ''} type="button" id="adm-refunds" onClick={() => { setStatus(''); setRefund('open'); }}>
+            {'Xin hoàn tiền (' + (data.refundsOpen || 0) + ')'}
+          </button>
+        ) : null}
         <select
           className="select"
           id="adm-order-type"
@@ -409,6 +419,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                   <td>
                     <StatusSelect order={order} onChanged={(next) => patchRow(order.code, next)} />
                     {order.customerCancelled ? <div className="tiny muted" style={{ marginTop: 3 }}>{'Khách tự huỷ' + (order.cancelledAt ? ' ' + formatDate(order.cancelledAt, true) : '')}</div> : null}
+                    <RefundCell order={order} onOpen={() => setRefundOrder(order)} />
                   </td>
                   <td className="tiny muted adm-nowrap">{formatDate(order.createdAt, true)}</td>
                 </tr>
@@ -421,11 +432,12 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
       </section>
 
       {invoiceOrder ? <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} onSaved={() => { setInvoiceOrder(null); reload(); }} /> : null}
+      {refundOrder ? <RefundModal order={rows.find((o) => o.code === refundOrder.code) || refundOrder} onClose={() => setRefundOrder(null)} onChanged={reload} /> : null}
       {taxOpen ? <InvoiceSettingsModal onClose={() => setTaxOpen(false)} /> : null}
 
       <p className="adm-note">
         <Icon name="info" size={13} /> Khi đơn chuyển sang “Đã xác nhận” hoặc “Hoàn thành”, hệ thống tự cấp suất bảo hiểm cho các túi gạo hợp lệ của đơn.
-        Huỷ đơn tự nhập lại kho. Đơn chuyển khoản tự sang “Đã thu” khi SePay báo tiền về; đơn COD do kế toán xác nhận. Trạng thái thanh toán độc lập với trạng thái giao hàng.
+        Huỷ đơn tự nhập lại kho; đơn đã hoàn thành không huỷ được. Đơn chuyển khoản tự sang “Đã thu” khi SePay báo tiền về; đơn COD do kế toán xác nhận. Trạng thái thanh toán độc lập với trạng thái giao hàng.
       </p>
     </>
   );

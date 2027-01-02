@@ -48,7 +48,7 @@ export function snapshotStatement(env, orderId, account) {
     account.branch || null, orderId);
 }
 
-function qrSvg(payload) {
+export function qrSvg(payload) {
   const qr = qrcode(0, 'M');
   qr.addData(payload);
   qr.make();

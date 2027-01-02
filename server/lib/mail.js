@@ -1,4 +1,4 @@
-// Gửi email (mã OTP đăng ký bảo hiểm, báo đã nhận thanh toán) qua Gmail SMTP bằng "mật khẩu ứng dụng".
+// Gửi email (mã OTP đăng ký bảo hiểm, báo đã nhận thanh toán, kết quả yêu cầu hoàn tiền) qua Gmail SMTP bằng "mật khẩu ứng dụng".
 //
 // Cấu hình trong admin → Tích hợp API → "Email (Gmail)", lưu ở app_settings key 'mail':
 //   user         địa chỉ Gmail gửi đi (vd. vietcam.cskh@gmail.com)
@@ -9,6 +9,7 @@
 
 import nodemailer from 'nodemailer';
 import { openSecret } from './secret-box.js';
+import { REFUND_DAYS } from '../../src/lib/refund.js';
 
 export const DEFAULT_FROM_NAME = 'Việt Cam';
 export const OTP_CHANNELS = ['sms', 'email'];
@@ -173,11 +174,50 @@ export function paidEmail(p) {
   return { subject, text, html };
 }
 
+const REFUND_MAILS = {
+  approved: { subject: 'Việt Cam đã duyệt hoàn tiền đơn hàng ', color: '#15803d', lead: 'Việt Cam đã duyệt yêu cầu của bạn. Đơn hàng đã huỷ.', next: 'Tiền sẽ được chuyển về tài khoản của bạn trong ' + REFUND_DAYS + '.' },
+  rejected: { subject: 'Việt Cam chưa duyệt yêu cầu hoàn tiền đơn hàng ', color: '#b45309', lead: 'Việt Cam chưa duyệt yêu cầu huỷ và hoàn tiền. Đơn hàng vẫn được giữ.', next: 'Nếu cần trao đổi thêm, bạn vui lòng gọi hotline Việt Cam.' },
+  refunded: { subject: 'Việt Cam đã hoàn tiền đơn hàng ', color: '#15803d', lead: 'Việt Cam đã chuyển tiền hoàn cho bạn.', next: 'Tuỳ ngân hàng, tiền có thể vào tài khoản sau ít phút đến một ngày làm việc.' },
+};
+
+/** Email kết quả yêu cầu hoàn tiền: kind = approved | rejected | refunded; r = { code, name, amount, bankName, accountMasked, note, ref, url }. */
+export function refundEmail(kind, r) {
+  const t = REFUND_MAILS[kind];
+  const rows = [['Mã đơn hàng', r.code], ['Số tiền', money(r.amount)]];
+  if (kind === 'rejected') rows.push(['Lý do', r.note]);
+  else rows.push(['Tài khoản nhận', r.bankName + ' ' + r.accountMasked]);
+  if (kind === 'refunded') rows.push(['Mã giao dịch', r.ref]);
+  const hello = 'Xin chào' + (r.name ? ' ' + r.name : '') + ',';
+  const text = [hello, '', t.lead, '', ...rows.map(([k, v]) => k + ': ' + v), '', t.next, r.url, '', 'Việt Cam'].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#1c1917">
+<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:28px">
+<p style="margin:0 0 12px">${escapeHtml(hello)}</p>
+<p style="margin:0 0 16px"><b style="color:${t.color}">${escapeHtml(t.lead)}</b></p>
+<table style="width:100%;border-collapse:collapse;margin:0 0 20px">${rows.map(([k, v]) => `<tr><td style="padding:8px 12px 8px 0;border-bottom:1px solid #e7e5e4;color:#78716c;white-space:nowrap">${k}</td><td style="padding:8px 0;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:700">${escapeHtml(v)}</td></tr>`).join('')}</table>
+<p style="margin:0 0 16px">${escapeHtml(t.next)}</p>
+<p style="margin:0"><a href="${escapeHtml(r.url)}" style="display:inline-block;background:#dc2626;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">Xem đơn hàng</a></p>
+</div></body></html>`;
+  return { subject: t.subject + r.code, text, html };
+}
+
+/** Báo khách kết quả yêu cầu hoàn tiền. row = dòng refund_requests sau khi cập nhật. */
+export function sendRefundEmail(env, kind, row, origin) {
+  return sendOrderEmail(env, row.order_id, origin, (o) => refundEmail(kind, {
+    ...o, amount: row.amount, bankName: row.bank_name, accountMasked: '•••• ' + String(row.account_number).slice(-4),
+    note: row.decision_note || '', ref: row.refund_ref || '',
+  }));
+}
+
+/** Báo khách qua email là đã nhận chuyển khoản. Gọi SAU khi đơn đã ghi nhận thanh toán. */
+export function sendPaidEmail(env, orderId, { amount, paidAt, origin, waitMs }) {
+  return sendOrderEmail(env, orderId, origin, (o) => paidEmail({ ...o, amount, paidAt }), waitMs);
+}
+
 /**
- * Báo khách qua email là đã nhận chuyển khoản. Gọi SAU khi đơn đã ghi nhận thanh toán; không bao giờ làm hỏng nghiệp vụ:
- * chưa cấu hình Gmail / khách không có email / gửi lỗi → chỉ bỏ qua. Chờ tối đa `waitMs` để SePay không phải đợi lâu.
+ * Gửi email về một đơn cho khách. build({ code, name, url }) trả { subject, text, html }. Không bao giờ làm hỏng nghiệp vụ:
+ * chưa cấu hình Gmail / khách không có email / gửi lỗi → chỉ bỏ qua. Chờ tối đa `waitMs` để bên gọi (vd. SePay) không phải đợi lâu.
  */
-export async function sendPaidEmail(env, orderId, { amount, paidAt, origin, waitMs = 5000 }) {
+async function sendOrderEmail(env, orderId, origin, build, waitMs = 5000) {
   let timer;
   try {
     const cfg = await resolveMail(env);
@@ -187,11 +227,11 @@ export async function sendPaidEmail(env, orderId, { amount, paidAt, origin, wait
     ).bind(orderId).first();
     const to = order && [order.email, order.account_email].map((e) => String(e || '').trim()).find(isEmail);
     if (!to) return false;
-    const mail = paidEmail({ code: order.code, name: order.name, amount, paidAt, url: origin + '/don-hang/' + order.code });
+    const mail = build({ code: order.code, name: order.name, url: origin + '/don-hang/' + order.code });
     const timeout = new Promise((done) => { timer = setTimeout(() => done({ ok: false }), waitMs); });
     return (await Promise.race([sendMail(cfg, to, mail), timeout])).ok;
   } catch (error) {
-    console.error('[mail] báo nhận tiền', error && error.message);
+    console.error('[mail] báo tình trạng đơn', error && error.message);
     return false;
   } finally {
     clearTimeout(timer);

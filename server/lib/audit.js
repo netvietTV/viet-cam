@@ -88,7 +88,7 @@ const SPECIFIC = {
 export function describe(method, rest, url) {
   const head = rest[0] || '';
   const label = MODULE_LABELS[head] || head;
-  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel', 'status', 'suspend', 'resume', 'default', 'activate', 'deactivate', 'sepay', 'resolve'].includes(part)).join('/');
+  const target = rest.slice(1).filter((part) => part && !['payment', 'reset-password', 'issue', 'qr', 'reorder', 'import', 'approve', 'reject', 'revoke', 'end', 'claim', 'cancel', 'status', 'suspend', 'resume', 'default', 'activate', 'deactivate', 'sepay', 'resolve', 'refund'].includes(part)).join('/');
   let summary = SPECIFIC[head + ' ' + method + (rest[1] ? ' id' : '')] || '';
   if (head === 'products' && method === 'PATCH' && url && url.searchParams.get('restore')) summary = 'Hiện lại sản phẩm';
   if (head === 'products' && method === 'DELETE') summary = url && url.searchParams.get('hard') ? 'Xoá hẳn sản phẩm' : 'Ẩn sản phẩm';
@@ -96,6 +96,7 @@ export function describe(method, rest, url) {
   if (head === 'policies' && rest[2] === 'qr') summary = 'Tạo lại mã QR';
   if (head === 'premiums' && rest[1] === 'pay') summary = 'Ghi nhận thanh toán phí bảo hiểm';
   if (head === 'orders' && rest[2] === 'payment') summary = 'Cập nhật thanh toán đơn';
+  if (head === 'orders' && rest[2] === 'refund') summary = rest[3] === 'approve' ? 'Duyệt huỷ đơn và hoàn tiền' : 'Từ chối yêu cầu hoàn tiền';
   if (head === 'staff' && rest[2] === 'reset-password') summary = 'Đặt lại mật khẩu nhân viên';
   if ((head === 'staff' || head === 'users') && rest[2] === 'revoke-sessions') summary = 'Thu hồi phiên đăng nhập';
   if (head === 'banners' && rest[1] === 'reorder') summary = 'Sắp xếp lại banner';
