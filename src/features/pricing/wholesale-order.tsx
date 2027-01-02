@@ -12,7 +12,7 @@ import { BRAND } from '../../lib/brand.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/router.ts';
 import { payOptionsFor, useBankTransfer } from '../../lib/payment-methods.ts';
-import { KG_PER_TON, WHOLESALE_MAX_LINES, parseTons, tonsAmount, tonsProblem, tonsText } from '../../lib/wholesale.js';
+import { KG_PER_TON, WHOLESALE_DRAFT_KEY as DRAFT_KEY, WHOLESALE_MAX_LINES, parseTons, tonsAmount, tonsProblem, tonsText } from '../../lib/wholesale.js';
 import { CREDIT_PAY_OPTION, PROVINCES } from '../../constants/index.ts';
 import type { PayOption } from '../../constants/index.ts';
 import { fetchProfile } from '../../services/account.ts';
@@ -24,7 +24,6 @@ import type { WholesaleItem, WholesaleTable } from './wholesale.tsx';
 interface Group { key: string; label: string; items: WholesaleItem[] }
 interface Row { key: number; line: string; tons: string }
 
-const DRAFT_KEY = 'vc_ws_order';
 const PATH = '/yeu-cau-bao-gia';
 const PAY_TEXT: Record<string, { label: string; desc: string }> = {
   cod: { label: 'Thanh toán khi nhận hàng', desc: 'Kiểm tra hàng trước khi thanh toán' },
@@ -65,6 +64,7 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
   const [credit, setCredit] = React.useState<CreditLedger | null>(null);
   const [payment, setPayment] = React.useState('cod');
   const [error, setError] = React.useState('');
+  const [tooMany, setTooMany] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const orderKey = React.useRef(crypto.randomUUID());
   const box = React.useRef<HTMLDivElement | null>(null);
@@ -130,6 +130,7 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
     if (pay === 'credit' && credit && total > credit.available) { setError('Đơn vượt hạn mức công nợ còn lại ' + money(credit.available) + '.'); return; }
     setSaving(true);
     setError('');
+    setTooMany(false);
     try {
       const res = await post<{ code: string }>('/pricing/wholesale/order', {
         ...form, payment: pay, idempotencyKey: orderKey.current,
@@ -140,6 +141,7 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
       navigate('/don-hang/' + encodeURIComponent(res.code));
     } catch (submitError) {
       setError(errorMessage(submitError));
+      setTooMany(!!(submitError && (submitError as any).data && (submitError as any).data.code === 'too_many_pending'));
       setSaving(false);
     }
   };
@@ -240,7 +242,7 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
               ))}
             </div>
           </fieldset>
-          {error ? <p className="field-error" role="alert">{error}</p> : null}
+          {error ? <p className="field-error" role="alert">{error}{tooMany ? <> <a className="pa-link" href="/don-hang">Xem và huỷ đơn</a></> : null}</p> : null}
           <div className="acc-form-foot">
             <small className="muted">Cần hoá đơn: nhập thông tin ở trang đơn hàng sau khi đặt.</small>
             <button className="btn btn-lg" type="submit" id="ws-submit" disabled={saving}>{saving ? 'Đang đặt…' : 'Đặt mua ' + money(total)}</button>

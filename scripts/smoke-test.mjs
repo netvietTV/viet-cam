@@ -1190,6 +1190,52 @@ try {
   const [t6row] = await sql`SELECT account_number, account_holder, bank_account_id FROM bank_transactions WHERE provider_txn_id = ${'smk' + run + '-6'}`;
   check('webhook từ tài khoản A → khớp; lưu tài khoản nhận tại thời điểm phát sinh', t6.data.status === 'matched' && t6row.account_number === accA && t6row.account_holder === 'CONG TY SMOKE D' && t6row.bank_account_id === rowA.id, JSON.stringify(t6row));
   check('admin: danh sách đơn báo SePay đang tự xác nhận', (await call('admin xem đơn khi SePay đã liên kết', 'GET', '/admin/orders?q=' + o3.code)).sepayAuto === true);
+  // Khách tự huỷ đơn chờ xác nhận, chưa thanh toán
+  {
+    token = retUser.accessToken;
+    const stockOf = async () => Number((await sql`SELECT stock FROM products WHERE id = ${siProductId}`)[0].stock);
+    const s0 = await stockOf();
+    const c1 = (await call('đặt đơn để huỷ', 'POST', '/orders', orderBody([{ id: siProductId, qty: 2 }], { payment: 'bank', idempotencyKey: 'smoke-cx1-' + run }), { expect: [201] })).order;
+    check('đặt đơn → trừ 2 túi', (await stockOf()) === s0 - 2);
+    await call('huỷ đơn khi chưa đăng nhập → 401', 'POST', '/orders/' + c1.code + '/cancel', {}, { auth: false, expect: [401] });
+    token = siUser.accessToken;
+    await call('huỷ đơn của người khác → 404', 'POST', '/orders/' + c1.code + '/cancel', {}, { expect: [404] });
+    token = retUser.accessToken;
+    const both = await Promise.all([1, 2].map(() => fetch(BASE + '/api/orders/' + c1.code + '/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: '{}' }).then((r) => r.status)));
+    const [c1row] = await sql`SELECT status, cancelled_by, cancelled_at FROM orders WHERE code = ${c1.code}`;
+    check('khách huỷ (bấm 2 lần cùng lúc) → huỷ 1 lần, trả đúng 2 túi', both.includes(200) && c1row.status === 'cancelled' && c1row.cancelled_by === 'customer' && Number(c1row.cancelled_at) > 0 && (await stockOf()) === s0, both.join(',') + ' ' + (await stockOf()) + '/' + s0);
+    const cView = await call('xem đơn đã huỷ', 'GET', '/orders/' + c1.code);
+    check('đơn đã huỷ không còn mã QR chuyển khoản', cView.order.status === 'cancelled' && !cView.order.bankTransfer);
+    const cLate = await hook(txn('late', { accountNumber: accA, content: c1.code, transferAmount: c1.total }));
+    check('tiền về sau khi khách huỷ → cần xử lý, không mất dấu', cLate.data.status === 'review');
+    await call('huỷ đơn đã thanh toán → 409', 'POST', '/orders/' + o3.code + '/cancel', {}, { expect: [409] });
+    const c2 = (await call('đặt đơn chuyển thiếu tiền', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { payment: 'bank', idempotencyKey: 'smoke-cx2-' + run }), { expect: [201] })).order;
+    await hook(txn('short', { accountNumber: accA, content: c2.code, transferAmount: c2.total - 1000 }));
+    await call('huỷ đơn đã có khoản chuyển thiếu → 409', 'POST', '/orders/' + c2.code + '/cancel', {}, { expect: [409] });
+    const c3 = (await call('đặt đơn COD', 'POST', '/orders', orderBody([{ id: siProductId, qty: 1 }], { idempotencyKey: 'smoke-cx3-' + run }), { expect: [201] })).order;
+    token = adminToken;
+    await call('admin xác nhận đơn COD', 'PATCH', '/admin/orders/' + c3.code, { status: 'confirmed' });
+    token = retUser.accessToken;
+    await call('khách huỷ đơn đã xác nhận → 409', 'POST', '/orders/' + c3.code + '/cancel', {}, { expect: [409] });
+    token = adminToken;
+    const cList = await call('admin xem đơn khách huỷ', 'GET', '/admin/orders?q=' + c1.code);
+    check('admin thấy "khách tự huỷ"', cList.orders[0].customerCancelled === true && cList.orders[0].cancelledAt > 0);
+    // Giới hạn 5 đơn sỉ chưa thanh toán: huỷ bớt một đơn thì đặt lại được ngay
+    await call('mở giá sỉ để thử giới hạn 5 đơn', 'PUT', '/admin/wholesale-prices', wsBody);
+    token = retUser.accessToken;
+    const wsNew = (n, expect) => call('đơn sỉ thứ ' + n, 'POST', '/pricing/wholesale/order', { ...wsOrder, idempotencyKey: 'smoke-lim' + n + '-' + run }, { expect: [expect] });
+    const limits = [];
+    for (let n = 1; n <= 5; n += 1) limits.push(await wsNew(n, 201));
+    const wsBlock = await wsNew(6, 409);
+    check('đơn sỉ thứ 6 bị chặn, có hướng dẫn huỷ bớt', wsBlock.code === 'too_many_pending' && /huỷ bớt/.test(wsBlock.error), JSON.stringify(wsBlock));
+    await call('khách huỷ một đơn sỉ', 'POST', '/orders/' + limits[0].code + '/cancel', {});
+    await wsNew(7, 201);
+    await wsNew(8, 409);
+    await sql`UPDATE orders SET payment_status = 'paid' WHERE code = ${limits[1].code}`;
+    await wsNew(9, 201);
+    await sql`UPDATE orders SET status = 'cancelled' WHERE user_id = ${retUserId} AND status = 'pending' AND id IN (SELECT order_id FROM order_items WHERE price_source = 'wholesale')`;
+    token = adminToken;
+  }
   // Đơn sỉ lớn (từ 500 triệu) vẫn chọn chuyển khoản được, tiền về khớp đúng tổng thì tự xác nhận.
   await call('mở lại giá sỉ để thử đơn lớn', 'PUT', '/admin/wholesale-prices', wsBody);
   token = retUser.accessToken;

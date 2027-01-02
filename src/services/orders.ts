@@ -33,6 +33,9 @@ export const fetchOrders = (page = 1): Promise<OrdersResponse> => get<OrdersResp
 export const fetchOrder = (code: string): Promise<{ order: Order }> =>
   api<{ order: Order }>('/orders/' + encodeURIComponent(code));
 
+/** Khách tự huỷ đơn chờ xác nhận, chưa thanh toán. */
+export const cancelOrder = (code: string) => post<{ ok: boolean; status: string }>('/orders/' + encodeURIComponent(code) + '/cancel', {});
+
 export const saveOrderInvoice = (code: string, buyer: InvoiceBuyer): Promise<{ invoice: OrderInvoice }> =>
   put<{ invoice: OrderInvoice }>('/orders/' + encodeURIComponent(code) + '/invoice', buyer);
 

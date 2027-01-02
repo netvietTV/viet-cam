@@ -7,6 +7,7 @@ import { activeProgram, activateOrderPolicies, issueForProgram } from '../../lib
 import { DAY_SECONDS } from '../../lib/credit.js';
 import { paidOrder, awaitingOrder } from '../../lib/revenue.js';
 import { can } from '../../lib/roles.js';
+import { CANCELLED_BY_CUSTOMER, cancelOrder } from '../../lib/order-cancel.js';
 import { sepayConfigured } from '../../lib/payments.js';
 import { cleanLookupUrl, invoiceOf, invoicesFor } from '../../lib/invoice.js';
 
@@ -119,6 +120,7 @@ async function listOrders(request, env, url, guard) {
       code: o.code, name: o.name, phone: o.phone, address: o.address, total: o.total,
       paymentMethod: o.payment_method, paymentStatus: o.payment_status || 'unpaid',
       paidAt: o.paid_at || null, paymentRef: o.payment_ref || '', paidBy: o.paid_by || '',
+      cancelledAt: o.cancelled_at || null, customerCancelled: o.cancelled_by === CANCELLED_BY_CUSTOMER,
       status: o.status, createdAt: o.created_at, orderType: o.order_type || 'retail', linesText: o.lines_text || '',
       commission: o.commission || 0, refCode: o.ref_code || '',
     })),
@@ -169,61 +171,10 @@ async function updateOrderStatus(request, env, code, guard) {
   let voidedPolicies = 0;
   let receivableRecorded = false;
   if (status === 'cancelled') {
-    // Huỷ đơn → trả hàng về kho + ghi sổ kho, trong MỘT giao dịch. Mã phiếu kho cố định theo
-    // (đơn, dòng hàng) nên hai lần bấm huỷ cùng lúc không thể nhập lại kho hai lần: lần thứ hai
-    // vướng khoá chính và cả giao dịch bị huỷ.
-    const { results: items } = await env.DB.prepare(
-      'SELECT id, product_id, qty, flash_item_id FROM order_items WHERE order_id = ?',
-    ).bind(order.id).all();
-    const statements = [
-      env.DB.prepare('UPDATE orders SET status = ? WHERE code = ? AND status = ?').bind(status, code, order.status),
-    ];
-    for (const item of items || []) {
-      // Dòng mua sỉ theo kg không gắn kho túi: tồn sỉ tự cộng lại vì chỉ tính đơn đã xác nhận (lib/wholesale.js).
-      if (!item.product_id) continue;
-      statements.push(
-        env.DB.prepare('UPDATE products SET stock = stock + ?, sold = GREATEST(sold - ?, 0) WHERE id = ?')
-          .bind(item.qty, item.qty, item.product_id),
-        env.DB.prepare(
-          `INSERT INTO inventory_movements (id, product_id, product_name, kind, qty, stock_after, note, created_at)
-           SELECT ?, id, name, 'cancel', ?, stock, ?, ? FROM products WHERE id = ?`,
-        ).bind('cancel-' + item.id, item.qty, 'Huỷ đơn ' + code + ' — nhập lại kho', nowSeconds(), item.product_id),
-      );
-      // Trả lại suất Flash Sale (nếu dòng hàng mua theo giá flash) để khách khác mua tiếp.
-      if (item.flash_item_id) {
-        statements.push(
-          env.DB.prepare('UPDATE flash_sale_items SET sold = GREATEST(sold - ?, 0) WHERE id = ?').bind(item.qty, item.flash_item_id),
-        );
-      }
-      restocked += Number(item.qty) || 0;
-    }
-    // Trả lại lượt dùng mã giảm giá của đơn huỷ (để khách / khách khác dùng lại).
-    if (order.voucher_code) {
-      statements.push(
-        env.DB.prepare('UPDATE vouchers SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?').bind(order.voucher_code),
-      );
-    }
-    // Đơn công nợ: khoản phải thu (nếu đã ghi nhận, chưa thu đồng nào) huỷ theo; đã có khoản thu → huỷ cả giao dịch.
-    if (isCredit) {
-      statements.push(
-        env.DB.prepare('SELECT 1 / (CASE WHEN EXISTS (SELECT 1 FROM receivables WHERE order_id = ? AND paid_amount > 0) THEN 0 ELSE 1 END) AS ok').bind(order.id),
-        env.DB.prepare("UPDATE receivables SET status = 'cancelled', updated_at = ? WHERE order_id = ? AND status = 'open' AND paid_amount = 0").bind(nowSeconds(), order.id),
-      );
-    }
-    statements.push(
-      // Suất theo đơn web có hiệu lực từ khi xác nhận đơn → huỷ đơn thì huỷ luôn các suất của đơn.
-      env.DB.prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE order_code = ? AND status IN ('issued', 'activated')").bind(code),
-    );
-    try {
-      const results = await env.DB.batch(statements);
-      const last = results && results[results.length - 1];
-      voidedPolicies = Number((last && last.meta && last.meta.changes) || 0);
-    } catch (error) {
-      const msg = String((error && error.message) || '');
-      if (/duplicate|unique|already exists/i.test(msg)) return bad('Đơn hàng đã được huỷ trước đó', 409);
-      if (/division by zero/i.test(msg)) return bad('Đơn công nợ vừa có khoản thanh toán — không huỷ được.', 409);
-      throw error;
-    }
+    const done = await cancelOrder(env, { ...order, code }, { by: guard && guard.user ? guard.user.email : 'owner' });
+    if (done.error) return bad(done.error, done.status);
+    restocked = done.restocked;
+    voidedPolicies = done.voidedPolicies;
   } else if (recordReceivable) {
     // Đổi trạng thái + ghi công nợ trong MỘT giao dịch. Hạn thanh toán = ngày xác nhận + thời hạn trong chính sách.
     const now = nowSeconds();

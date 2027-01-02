@@ -1400,6 +1400,12 @@ const EXTRA_MIGRATIONS = [
     // v89 — (31/12/2026) Bỏ tên gọi "Việt Cam 360 / VietCam 360" khỏi bài viết. Chỉ thay đúng câu cũ, bài đã sửa tay thì giữ nguyên.
     sql: removeName360Sql(),
   },
+  {
+    id: 90,
+    // v90 — (02/01/2027) Khách tự huỷ đơn chờ xác nhận: lưu thời điểm + người huỷ ('customer' hoặc email nhân viên).
+    sql: `ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_at INTEGER;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_by TEXT;`,
+  },
 ];
 
 function removeName360Sql() {

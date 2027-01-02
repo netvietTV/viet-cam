@@ -1,6 +1,7 @@
 import { INSURER_NAMES } from '../../lib/insurance-rule.js';
 import { InsuranceOfferNote } from '../../components/insurance-offer.tsx';
 import { InsuranceQrModal, InsuranceRegisterCard } from '../../components/insurance-register.tsx';
+import { OrderActions } from '../../components/order-actions.tsx';
 import { Icon } from '../../components/icon.tsx';
 import { EmptyState } from '../../components/empty-state.tsx';
 import { LoadingRow } from '../../components/loading-row.tsx';
@@ -93,7 +94,7 @@ function statusNotice(status: string): string {
   if (status === 'confirmed') return 'Đơn đã được xác nhận và đang chuẩn bị hàng.';
   if (status === 'shipping') return 'Đơn đang trên đường giao tới bạn.';
   if (status === 'completed') return 'Đơn đã giao thành công. Cảm ơn bạn đã mua sắm tại Việt Cam!';
-  return 'Đơn hàng đã bị huỷ. Gửi yêu cầu tại trang Liên hệ nếu cần hỗ trợ.';
+  return 'Đơn hàng đã huỷ. Nếu cần hỗ trợ, vui lòng liên hệ Việt Cam.';
 }
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -415,6 +416,7 @@ function OrderDetail({ order: initial }: { order: Order }) {
   const [qrOpen, setQrOpen] = React.useState(false);
   const [paidOpen, setPaidOpen] = React.useState(false);
   const onPaid = (fresh: Order) => { setOrder(fresh); setJustPaid(true); };
+  const onCancelled = () => { fetchOrder(order.code).then((r) => setOrder(r.order)).catch(() => setOrder((o) => ({ ...o, status: 'cancelled', bankTransfer: null }))); };
   const canRegister = !!registerUrlOf(order);
   React.useEffect(() => {
     // Tự mở khi vừa nhận tiền, hoặc lần đầu khách mở đơn đã đủ điều kiện đăng ký bảo hiểm.
@@ -440,9 +442,12 @@ function OrderDetail({ order: initial }: { order: Order }) {
             {order.orderType === 'quote' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Theo báo giá</span> : order.orderType === 'b2b' ? <span className="chip chip-blue" style={{ marginLeft: 6 }}>Đơn sỉ</span> : null}
           </p>
         </div>
-        <a className="btn btn-ghost btn-sm" href="/don-hang">
-          <Icon name="arrow-left" size={14} /> Tất cả đơn hàng
-        </a>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <OrderActions order={order} onCancelled={onCancelled} />
+          <a className="btn btn-ghost btn-sm" href="/don-hang">
+            <Icon name="arrow-left" size={14} /> Tất cả đơn hàng
+          </a>
+        </div>
       </div>
 
       <div className="checkout-grid">
@@ -507,7 +512,24 @@ function OrderDetail({ order: initial }: { order: Order }) {
 }
 
 function OrderList({ list }: { list: OrdersResponse }) {
-  const orders = list.orders || [];
+  const [orders, setOrders] = React.useState<Order[]>(list.orders || []);
+  const [page, setPage] = React.useState(1);
+  const [more, setMore] = React.useState(!!list.hasMore);
+  const [busy, setBusy] = React.useState(false);
+  const loadMore = async () => {
+    setBusy(true);
+    try {
+      const next = await fetchOrders(page + 1);
+      setOrders((cur) => [...cur, ...(next.orders || []).filter((o) => !cur.some((c) => c.code === o.code))]);
+      setPage(page + 1);
+      setMore(!!next.hasMore);
+    } catch (loadError) {
+      toast(errorMessage(loadError), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const markCancelled = (code: string) => setOrders((cur) => cur.map((o) => (o.code === code ? { ...o, status: 'cancelled' } : o)));
 
   if (!orders.length) {
     return (
@@ -560,9 +582,10 @@ function OrderList({ list }: { list: OrdersResponse }) {
                     : (order.items || []).reduce((count, item) => count + item.qty, 0) + ' sản phẩm · ') +
                     (PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod)}
                 </span>
-                <div className="row" style={{ gap: 10 }}>
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                   <span className="tiny muted">Thành tiền</span>
                   <span className="price">{money(order.total)}</span>
+                  <OrderActions order={order} onCancelled={() => markCancelled(order.code)} />
                   <a className="btn btn-outline btn-sm" href={'/don-hang/' + encodeURIComponent(order.code)}>
                     Chi tiết
                   </a>
@@ -571,6 +594,11 @@ function OrderList({ list }: { list: OrdersResponse }) {
             </div>
           </article>
         ))}
+        {more ? (
+          <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={loadMore} style={{ justifySelf: 'center' }}>
+            {busy ? 'Đang tải…' : 'Xem thêm đơn hàng'}
+          </button>
+        ) : null}
       </div>
     </div>
   );

@@ -111,10 +111,10 @@ export async function createWholesaleOrder(request, env) {
   if (before) return json({ code: before.code, duplicate: true }, 200, NO_STORE);
 
   const pending = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM orders o WHERE o.user_id = ? AND o.status = 'pending'
+    `SELECT COUNT(*) AS n FROM orders o WHERE o.user_id = ? AND o.status = 'pending' AND o.payment_status = 'unpaid'
      AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.price_source = 'wholesale')`,
   ).bind(user.id).first();
-  if (Number(pending.n) >= MAX_PENDING) return bad('Bạn đang có ' + MAX_PENDING + ' đơn sỉ chờ xác nhận. Vui lòng chờ Việt Cam gọi xác nhận.', 409);
+  if (Number(pending.n) >= MAX_PENDING) return bad('Bạn đang có ' + MAX_PENDING + ' đơn sỉ chưa thanh toán, đang chờ xác nhận. Bạn huỷ bớt đơn không cần nữa rồi đặt lại, hoặc chờ Việt Cam gọi xác nhận.', 409, { code: 'too_many_pending' });
   if (!(await checkRateLimit(request, 'wholesale:' + user.id, 20, 86400))) {
     return bad('Bạn đã đặt quá nhiều đơn sỉ trong hôm nay, vui lòng gọi hotline để được hỗ trợ', 429);
   }

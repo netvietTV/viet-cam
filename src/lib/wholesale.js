@@ -13,6 +13,8 @@ export const WHOLESALE_MAX_ITEMS = 120;
 export const WHOLESALE_MAX_PRICE = 1_000_000;
 export const WHOLESALE_MAX_TONS = 1_000_000;
 export const WHOLESALE_MAX_LINES = 20;
+/** sessionStorage: các dòng đang chọn ở ô đặt sỉ, [{ line, tons }] — nút "Đặt lại" của đơn đã huỷ cũng điền vào đây. */
+export const WHOLESALE_DRAFT_KEY = 'vc_ws_order';
 
 const row = (group, name, price, tons, productId = '') => ({ group, name, price, tons, productId });
 

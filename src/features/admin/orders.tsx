@@ -408,6 +408,7 @@ export function OrdersModule({ initialStatus = '', initialQuery = '' }: { initia
                   </td>
                   <td>
                     <StatusSelect order={order} onChanged={(next) => patchRow(order.code, next)} />
+                    {order.customerCancelled ? <div className="tiny muted" style={{ marginTop: 3 }}>{'Khách tự huỷ' + (order.cancelledAt ? ' ' + formatDate(order.cancelledAt, true) : '')}</div> : null}
                   </td>
                   <td className="tiny muted adm-nowrap">{formatDate(order.createdAt, true)}</td>
                 </tr>

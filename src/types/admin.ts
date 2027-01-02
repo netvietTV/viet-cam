@@ -161,6 +161,9 @@ export interface AdminOrder {
   paidAt: number | null;
   paymentRef: string;
   paidBy: string;
+  cancelledAt?: number | null;
+  /** Khách tự huỷ trên web. */
+  customerCancelled?: boolean;
   status: string;
   createdAt: number;
   commission: number;

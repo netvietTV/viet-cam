@@ -9,6 +9,7 @@ import { PARTNER_MAX_QTY, RETAIL_MAX_QTY, loadPartnerPricing, partnerRolesOf, pr
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from '../lib/credit.js';
 import { paymentTarget, snapshotStatement, transferInfo } from '../lib/payments.js';
 import { invoiceOf, invoiceStatement, loadInvoiceConfig, readInvoiceBuyer } from '../lib/invoice.js';
+import { CANCELLED_BY_CUSTOMER, cancelOrder } from '../lib/order-cancel.js';
 import { loadShipping, publicShipping, shippingFeeOf, shippingMethodOf } from '../lib/shipping.js';
 // 'credit' = mua hàng công nợ: chỉ tài khoản có chính sách công nợ đang áp dụng (GĐ5/GĐ6).
 const PAYMENT_METHODS = ['cod', 'bank', 'vnpay', 'credit'];
@@ -450,11 +451,37 @@ async function saveInvoice(request, env, code) {
   return json({ invoice: await invoiceOf(env, row.id) });
 }
 
+/** Khách tự huỷ đơn của mình: chỉ khi Việt Cam chưa xác nhận và chưa nhận tiền. */
+async function cancelMine(request, env, code) {
+  const { user, response } = await requireUser(request, env);
+  if (!user) return response;
+  const order = await env.DB.prepare(
+    'SELECT id, code, name, total, status, voucher_code, payment_method, payment_status FROM orders WHERE code = ? AND user_id = ?',
+  ).bind(code, user.id).first();
+  if (!order) return bad('Không tìm thấy đơn hàng', 404);
+  if (order.status === 'cancelled') return json({ ok: true, status: 'cancelled' });
+  if (order.status !== 'pending') return bad('Việt Cam đã xác nhận đơn này. Vui lòng gọi hotline để được hỗ trợ huỷ.', 409);
+  if (order.payment_status !== 'unpaid') return bad('Đơn đã thanh toán. Vui lòng gọi hotline để được hỗ trợ huỷ và hoàn tiền.', 409);
+  // Có khoản chuyển mang mã đơn này đang chờ đối soát (vd. chuyển thiếu) → không để khách huỷ làm khoản tiền mất đơn.
+  const money = await env.DB.prepare(
+    "SELECT 1 AS ok FROM bank_transactions WHERE order_code = ? AND status = 'review' AND transfer_type = 'in' LIMIT 1",
+  ).bind(order.code).first();
+  if (money) return bad('Việt Cam đã nhận một khoản chuyển cho đơn này và đang kiểm tra. Vui lòng gọi hotline để được hỗ trợ huỷ.', 409);
+  const done = await cancelOrder(env, order, { by: CANCELLED_BY_CUSTOMER, onlyUnpaid: true });
+  if (done.error) return bad(done.error, done.status);
+  await notify(env, {
+    type: 'order.cancelled', module: 'don-hang', ref: order.code, link: '/admin/don-hang',
+    title: 'Khách huỷ đơn ' + order.code, body: order.name + ' · ' + vnd(order.total),
+  });
+  return json({ ok: true, status: 'cancelled' });
+}
+
 export async function handle(request, env, segments, url) {
   if (segments[0] === 'orders') {
     if (!segments[1] && request.method === 'POST') return createOrder(request, env);
     if (!segments[1] && request.method === 'GET') return myOrders(request, env, url);
     if (segments[1] && segments[2] === 'invoice' && request.method === 'PUT') return saveInvoice(request, env, segments[1]);
+    if (segments[1] && segments[2] === 'cancel' && request.method === 'POST') return cancelMine(request, env, segments[1]);
     if (segments[1] && request.method === 'GET') return orderDetail(request, env, segments[1]);
   }
   if (segments[0] === 'vouchers' && segments[1] === 'check' && request.method === 'POST') {
