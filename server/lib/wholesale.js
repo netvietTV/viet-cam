@@ -12,7 +12,7 @@ import { nowSec, parseContact } from './quotations.js';
 import { creditAccount, creditGuardStatement, creditLockStatement, creditOrderBlock } from './credit.js';
 import { paymentTarget, snapshotStatement } from './payments.js';
 import {
-  KG_PER_TON, WHOLESALE_BANK_LIMIT, WHOLESALE_MAX_LINES, normalizeWholesale, tonsProblem, tonsText, wholesaleLineName,
+  KG_PER_TON, WHOLESALE_MAX_LINES, normalizeWholesale, tonsProblem, tonsText, wholesaleLineName,
 } from '../../src/lib/wholesale.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -98,7 +98,6 @@ export async function createWholesaleOrder(request, env) {
   if (!payment) return bad('Vui lòng chọn phương thức thanh toán');
   const target = payment === 'bank' ? await paymentTarget(env) : null;
   if (payment === 'bank' && !target) return bad('Việt Cam đang tạm ngưng nhận chuyển khoản. Vui lòng chọn hình thức thanh toán khác.', 422);
-  if (payment === 'bank' && total >= WHOLESALE_BANK_LIMIT) return bad('Đơn từ 500 triệu không quét VietQR được. Vui lòng chọn hình thức thanh toán khác.', 422);
   if (payment === 'credit') {
     const block = creditOrderBlock(await creditAccount(env, user.id), total);
     if (block) return bad(block.error, block.status, { code: block.code || 'credit_blocked' });

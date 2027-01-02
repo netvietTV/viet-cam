@@ -13,8 +13,6 @@ export const WHOLESALE_MAX_ITEMS = 120;
 export const WHOLESALE_MAX_PRICE = 1_000_000;
 export const WHOLESALE_MAX_TONS = 1_000_000;
 export const WHOLESALE_MAX_LINES = 20;
-/** Chuyển khoản nhanh / VietQR chỉ nhận dưới 500 triệu mỗi lần → đơn từ mức này thanh toán theo hướng dẫn khi xác nhận. */
-export const WHOLESALE_BANK_LIMIT = 500_000_000;
 
 const row = (group, name, price, tons, productId = '') => ({ group, name, price, tons, productId });
 

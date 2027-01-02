@@ -112,6 +112,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** Chuyển nhanh 24/7 (kể cả quét VietQR) thường chỉ nhận dưới 500 triệu mỗi lần → đơn lớn hơn được nhắc cách chuyển, không chặn. */
+const INSTANT_TRANSFER_LIMIT = 500_000_000;
+
 /** Thanh toán chuyển khoản: QR VietQR theo số tiền + thông tin tài khoản (server cấp từ cấu hình Admin). */
 function BankTransferCard({ order, onPaid }: { order: Order; onPaid: (fresh: Order) => void }) {
   const t = order.bankTransfer;
@@ -177,6 +180,11 @@ function BankTransferCard({ order, onPaid }: { order: Order; onPaid: (fresh: Ord
         {'Vui lòng chuyển đúng số tiền và giữ nguyên nội dung "' + t.content + '" để Việt Cam đối soát. '}
         {t.autoConfirm ? 'Đơn hàng được tự động ghi nhận đã thanh toán ngay khi tiền về.' : 'Việt Cam sẽ xác nhận sau khi kiểm tra giao dịch.'}
       </p>
+      {t.amount >= INSTANT_TRANSFER_LIMIT ? (
+        <p className="notice" style={{ margin: 0 }}>
+          Nếu ứng dụng ngân hàng không cho chuyển nhanh số tiền này, hãy chọn <b>chuyển khoản thường</b> hoặc chuyển tại quầy, với đúng số tài khoản, số tiền và nội dung ở trên. Chuyển thường có thể đến trong ngày làm việc.
+        </p>
+      ) : null}
       {order.insuranceOffer ? <InsuranceOfferNote offer={order.insuranceOffer} /> : null}
       <p className="bt-waiting" role="status"><span className="bt-dot" aria-hidden="true" /> Đang chờ thanh toán — trang này sẽ tự báo khi Việt Cam nhận được tiền.</p>
     </section>

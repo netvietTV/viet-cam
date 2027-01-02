@@ -12,7 +12,7 @@ import { BRAND } from '../../lib/brand.ts';
 import { money } from '../../lib/money.ts';
 import { navigate } from '../../lib/router.ts';
 import { payOptionsFor, useBankTransfer } from '../../lib/payment-methods.ts';
-import { KG_PER_TON, WHOLESALE_BANK_LIMIT, WHOLESALE_MAX_LINES, parseTons, tonsAmount, tonsProblem, tonsText } from '../../lib/wholesale.js';
+import { KG_PER_TON, WHOLESALE_MAX_LINES, parseTons, tonsAmount, tonsProblem, tonsText } from '../../lib/wholesale.js';
 import { CREDIT_PAY_OPTION, PROVINCES } from '../../constants/index.ts';
 import type { PayOption } from '../../constants/index.ts';
 import { fetchProfile } from '../../services/account.ts';
@@ -113,7 +113,7 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
   const unused = all.filter((it) => !rows.some((r) => r.line === it.line));
 
   const payOptions: PayOption[] = [
-    ...payOptionsFor(bankOn).filter((o) => o.key !== 'bank' || total < WHOLESALE_BANK_LIMIT).map((o) => ({ ...o, ...(PAY_TEXT[o.key] || {}) })),
+    ...payOptionsFor(bankOn).map((o) => ({ ...o, ...(PAY_TEXT[o.key] || {}) })),
     ...(credit ? [CREDIT_PAY_OPTION] : []),
   ];
   const pay = payOptions.some((o) => o.key === payment) ? payment : 'cod';
@@ -239,7 +239,6 @@ export function WholesaleOrder({ table, groups }: { table: WholesaleTable; group
                 </label>
               ))}
             </div>
-            {bankOn && total >= WHOLESALE_BANK_LIMIT ? <p className="ws-calc-note">Đơn từ 500 triệu không quét VietQR được. Nếu muốn chuyển khoản, Việt Cam hướng dẫn khi gọi xác nhận.</p> : null}
           </fieldset>
           {error ? <p className="field-error" role="alert">{error}</p> : null}
           <div className="acc-form-foot">

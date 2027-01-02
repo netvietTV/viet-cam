@@ -1189,6 +1189,19 @@ try {
   const t6 = await hook(txn(6, { accountNumber: accA, content: o3.code, transferAmount: o3.total }));
   const [t6row] = await sql`SELECT account_number, account_holder, bank_account_id FROM bank_transactions WHERE provider_txn_id = ${'smk' + run + '-6'}`;
   check('webhook từ tài khoản A → khớp; lưu tài khoản nhận tại thời điểm phát sinh', t6.data.status === 'matched' && t6row.account_number === accA && t6row.account_holder === 'CONG TY SMOKE D' && t6row.bank_account_id === rowA.id, JSON.stringify(t6row));
+  // Đơn sỉ lớn (từ 500 triệu) vẫn chọn chuyển khoản được, tiền về khớp đúng tổng thì tự xác nhận.
+  await call('mở lại giá sỉ để thử đơn lớn', 'PUT', '/admin/wholesale-prices', wsBody);
+  token = retUser.accessToken;
+  const wsBig = await call('đặt sỉ 200 tấn (2,469 tỷ) bằng chuyển khoản', 'POST', '/pricing/wholesale/order', { ...wsOrder, lines: [{ line: wsLine, tons: 200, price: 12345 }], payment: 'bank', idempotencyKey: 'smoke-wsbig-' + run });
+  const wsBigView = await call('khách xem đơn sỉ lớn', 'GET', '/orders/' + wsBig.code);
+  const wsBigPay = wsBigView.order.bankTransfer;
+  check('đơn sỉ lớn: có QR đúng số tiền', wsBigPay && wsBigPay.amount === 2469000000 && wsBigPay.content === wsBig.code && /^<svg/.test(wsBigPay.qrSvg), JSON.stringify(wsBigView).slice(0, 200));
+  const tBig = await hook(txn('big', { accountNumber: accA, content: wsBig.code, transferAmount: 2469000000 }));
+  const [wsBigPaid] = await sql`SELECT payment_status FROM orders WHERE code = ${wsBig.code}`;
+  check('đơn sỉ lớn: tiền về → tự xác nhận đã thanh toán', tBig.data.status === 'matched' && wsBigPaid.payment_status === 'paid', JSON.stringify(tBig.data));
+  token = adminToken;
+  await sql`DELETE FROM app_settings WHERE key = 'wholesale'`;
+  if (wsBefore.length) await sql`INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('wholesale', ${wsBefore[0].value}, ${wsBefore[0].updated_at}, ${wsBefore[0].updated_by})`;
   const t7 = await hook(txn(7, { content: 'chuyen tien mua gao', transferAmount: 100000 }));
   check('sai nội dung (không có mã) → cần xử lý', t7.data.status === 'review');
   const t8 = await hook(txn(8, { content: o4.code, transferAmount: o4.total - 1000 }));
