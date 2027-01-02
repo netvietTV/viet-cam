@@ -15,6 +15,7 @@
 import { json, bad, cleanText } from '../../lib/http.js';
 import { paging } from '../../lib/admin.js';
 import { BANKS, bankByCode } from '../../lib/banks.js';
+import { sendPaidEmail } from '../../lib/mail.js';
 import { formatBankAccount, sepayConfigured } from '../../lib/payments.js';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -311,6 +312,7 @@ async function resolve(request, env, id, guard) {
     if (/division by zero/i.test(String(error && error.message))) return bad('Giao dịch hoặc đơn hàng vừa thay đổi, vui lòng tải lại', 409);
     throw error;
   }
+  await sendPaidEmail(env, order.id, { amount: txn.amount, paidAt: txn.transaction_at || now, origin: new URL(request.url).origin });
   return json({ ok: true, orderCode: order.code, amountMatches: Number(order.total) === Number(txn.amount) });
 }
 

@@ -14,6 +14,7 @@
 // Trả {"success": true} cho mọi giao dịch đã ghi nhận (kể cả trùng / cần xử lý) để SePay không gửi lại.
 
 import { cleanText } from '../lib/http.js';
+import { sendPaidEmail } from '../lib/mail.js';
 import { notify, vnd } from '../lib/notify.js';
 import { sepayConfigured } from '../lib/payments.js';
 
@@ -174,6 +175,7 @@ async function sepay(request, env) {
     type: 'order.paid', module: 'don-hang', ref: order.code, link: '/admin/don-hang',
     title: 'Đã nhận thanh toán đơn ' + order.code, body: vnd(base.amount) + ' · chuyển khoản qua SePay',
   });
+  await sendPaidEmail(env, order.id, { amount: base.amount, paidAt: base.transactionAt, origin: new URL(request.url).origin });
   return ok({ status: 'matched', order: order.code });
 }
 

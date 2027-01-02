@@ -1,4 +1,4 @@
-// Gửi email (mã OTP đăng ký bảo hiểm) qua Gmail SMTP bằng "mật khẩu ứng dụng".
+// Gửi email (mã OTP đăng ký bảo hiểm, báo đã nhận thanh toán) qua Gmail SMTP bằng "mật khẩu ứng dụng".
 //
 // Cấu hình trong admin → Tích hợp API → "Email (Gmail)", lưu ở app_settings key 'mail':
 //   user         địa chỉ Gmail gửi đi (vd. vietcam.cskh@gmail.com)
@@ -146,6 +146,55 @@ export async function sendMail(cfg, to, { subject, text, html }) {
     return mailError(error);
   } finally {
     transport.close();
+  }
+}
+
+const money = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + ' ₫';
+const vnTime = (sec) => new Date(Number(sec) * 1000).toLocaleString('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
+/** Nội dung email báo đã nhận chuyển khoản: p = { code, name, amount, paidAt, url }. */
+export function paidEmail(p) {
+  const subject = 'Việt Cam đã nhận thanh toán đơn hàng ' + p.code;
+  const rows = [['Mã đơn hàng', p.code], ['Số tiền đã nhận', money(p.amount)], ['Thời gian', vnTime(p.paidAt)]];
+  const hello = 'Xin chào' + (p.name ? ' ' + p.name : '') + ',';
+  const next = 'Việt Cam sẽ liên hệ xác nhận và giao hàng. Bạn xem tình trạng đơn tại:';
+  const text = [hello, '', 'Việt Cam đã nhận được tiền chuyển khoản của bạn. Cảm ơn bạn đã đặt hàng!', '',
+    ...rows.map(([k, v]) => k + ': ' + v), '', next, p.url, '', 'Việt Cam'].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#1c1917">
+<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:28px">
+<p style="margin:0 0 12px">${escapeHtml(hello)}</p>
+<p style="margin:0 0 16px"><b style="color:#15803d">Việt Cam đã nhận được tiền chuyển khoản của bạn.</b> Cảm ơn bạn đã đặt hàng!</p>
+<table style="width:100%;border-collapse:collapse;margin:0 0 20px">${rows.map(([k, v]) => `<tr><td style="padding:8px 0;border-bottom:1px solid #e7e5e4;color:#78716c">${k}</td><td style="padding:8px 0;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:700">${escapeHtml(v)}</td></tr>`).join('')}</table>
+<p style="margin:0 0 16px">Việt Cam sẽ liên hệ xác nhận và giao hàng.</p>
+<p style="margin:0"><a href="${escapeHtml(p.url)}" style="display:inline-block;background:#dc2626;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">Xem đơn hàng</a></p>
+</div></body></html>`;
+  return { subject, text, html };
+}
+
+/**
+ * Báo khách qua email là đã nhận chuyển khoản. Gọi SAU khi đơn đã ghi nhận thanh toán; không bao giờ làm hỏng nghiệp vụ:
+ * chưa cấu hình Gmail / khách không có email / gửi lỗi → chỉ bỏ qua. Chờ tối đa `waitMs` để SePay không phải đợi lâu.
+ */
+export async function sendPaidEmail(env, orderId, { amount, paidAt, origin, waitMs = 5000 }) {
+  let timer;
+  try {
+    const cfg = await resolveMail(env);
+    if (!mailReady(cfg)) return false;
+    const order = await env.DB.prepare(
+      'SELECT o.code, o.name, o.email, u.email AS account_email FROM orders o LEFT JOIN app_users u ON u.id = o.user_id WHERE o.id = ?',
+    ).bind(orderId).first();
+    const to = order && [order.email, order.account_email].map((e) => String(e || '').trim()).find(isEmail);
+    if (!to) return false;
+    const mail = paidEmail({ code: order.code, name: order.name, amount, paidAt, url: origin + '/don-hang/' + order.code });
+    const timeout = new Promise((done) => { timer = setTimeout(() => done({ ok: false }), waitMs); });
+    return (await Promise.race([sendMail(cfg, to, mail), timeout])).ok;
+  } catch (error) {
+    console.error('[mail] báo nhận tiền', error && error.message);
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
