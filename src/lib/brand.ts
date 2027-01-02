@@ -23,6 +23,7 @@ export const BRAND = BRAND_DATA as {
   readonly hotline: string; readonly email: string; readonly zalo: string; readonly officeLabel: string; readonly address: string;
   readonly addressLines: readonly string[]; readonly workHours: string; readonly taxId: string;
   readonly companyName: string; readonly legalRepresentatives: readonly { readonly name: string; readonly title: string }[]; readonly taxIdIssuedDate: string; readonly taxIdIssuedBy: string;
+  readonly canThoLabel: string; readonly canThoCode: string; readonly canThoAddress: string;
   readonly companyLabel: string; readonly companyAddress: string; readonly companyAddressLines: readonly string[];
 };
 

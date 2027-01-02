@@ -22,6 +22,10 @@ export const BRAND_DATA = {
     'Lầu 6 Financinat Building, Số 34 Bạch Đằng 2',
     'Phường Tân Sơn Hòa, Thành phố Hồ Chí Minh',
   ],
+  /** Văn phòng đại diện tại Cần Thơ — chép đúng Giấy chứng nhận đăng ký hoạt động, cấp lần đầu 28/12/2026. */
+  canThoLabel: 'Văn phòng đại diện Cần Thơ',
+  canThoCode: '0311243171-007',
+  canThoAddress: 'Thửa đất số 109, Tờ bản đồ số 10, đường Lê Hồng Phong, Phường Thới An Đông, Thành phố Cần Thơ',
   workHours: '8h30–17h30, thứ 2 đến thứ 6',
   /** Tên pháp lý đầy đủ của công ty (footer). */
   companyName: 'CÔNG TY CỔ PHẦN XUẤT NHẬP KHẨU ĐẦU TƯ THƯƠNG MẠI DỊCH VỤ VIỆT CAM',

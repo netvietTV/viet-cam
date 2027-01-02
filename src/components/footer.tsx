@@ -137,6 +137,13 @@ export function Footer() {
                 </span>
               </li>
               <li>
+                <Icon name="map-pin" size={15} />
+                <span>
+                  <b>{BRAND.canThoLabel}</b>
+                  {BRAND.canThoAddress}
+                </span>
+              </li>
+              <li>
                 <Icon name="building-2" size={15} />
                 <span>
                   <b>{BRAND.companyLabel}</b>

@@ -483,7 +483,7 @@ async function categoryPage(env, origin, template, slug) {
 // ------------------------------------------------------------------ trang thông tin /trang/:slug
 function organizationLd(origin) {
   const B = BRAND_DATA;
-  const postal = (street) => ({ '@type': 'PostalAddress', streetAddress: street, addressLocality: 'Thành phố Hồ Chí Minh', addressCountry: 'VN' });
+  const postal = (street, city = 'Thành phố Hồ Chí Minh') => ({ '@type': 'PostalAddress', streetAddress: street, addressLocality: city, addressCountry: 'VN' });
   return {
     '@context': 'https://schema.org',
     '@type': ['Organization', 'Store'],
@@ -501,6 +501,7 @@ function organizationLd(origin) {
     location: [
       { '@type': 'Place', name: B.officeLabel, address: postal(B.address.replace(/, Thành phố Hồ Chí Minh$/, '')) },
       { '@type': 'Place', name: B.companyLabel, address: postal(B.companyAddress.replace(/, Thành phố Hồ Chí Minh$/, '')) },
+      { '@type': 'Place', name: B.canThoLabel, address: postal(B.canThoAddress.replace(/, Thành phố Cần Thơ$/, ''), 'Thành phố Cần Thơ') },
     ],
     openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:30', closes: '17:30' }],
     contactPoint: [{ '@type': 'ContactPoint', telephone: '+84' + B.hotline.replace(/\s/g, '').replace(/^0/, ''), contactType: 'customer service', areaServed: 'VN', availableLanguage: 'Vietnamese' }],
@@ -543,7 +544,7 @@ function infoBodyHtml(slug, page) {
     html += h2('Tầm nhìn') + p(page.vision) + h2('Sứ mệnh') + p(page.mission) + h2('Giá trị cốt lõi') + list(page.coreValues);
     html += h2('Vì sao chọn Việt Cam?') + list(page.values.map((v) => v.title + ': ' + v.text));
     html += h2(page.message.title) + page.message.lines.map(p).join('');
-    html += h2('Thông tin doanh nghiệp') + list(['Tên doanh nghiệp: ' + page.legalName, B.companyLabel + ': ' + B.companyAddress, 'Mã số thuế: ' + B.taxId, B.officeLabel + ': ' + B.address, 'Hotline: ' + B.hotline, 'Email: ' + B.email]);
+    html += h2('Thông tin doanh nghiệp') + list(['Tên doanh nghiệp: ' + page.legalName, B.companyLabel + ': ' + B.companyAddress, 'Mã số thuế: ' + B.taxId, B.officeLabel + ': ' + B.address, B.canThoLabel + ': ' + B.canThoAddress, 'Hotline: ' + B.hotline, 'Email: ' + B.email]);
   } else if (slug === 'chuong-trinh-bao-hiem') {
     html += p(page.planNote) + list(page.plans.map((x) => x.name + ': ' + x.amount));
     html += h2('Cách nhận quyền lợi') + '<ol>' + page.steps.map((x) => '<li>' + escapeHtml(x.title + ' — ' + x.text) + '</li>').join('') + '</ol>';

@@ -347,6 +347,7 @@ function About({ page }: { page: AnyPage }) {
           <div><dt>{BRAND.companyLabel}</dt><dd>{BRAND.companyAddress}</dd></div>
           <div><dt>Mã số thuế</dt><dd>{BRAND.taxId}</dd></div>
           <div><dt>{BRAND.officeLabel}</dt><dd>{BRAND.address}</dd></div>
+          <div><dt>{BRAND.canThoLabel}</dt><dd>{BRAND.canThoAddress}</dd></div>
           <div><dt>Hotline</dt><dd><a href={HOTLINE_HREF}>{BRAND.hotline}</a> · {BRAND.workHours}</dd></div>
           <div><dt>Email</dt><dd><a href={'mailto:' + BRAND.email}>{BRAND.email}</a></dd></div>
           <div><dt>Giấy tờ</dt><dd><a href="/chung-nhan">Giấy chứng nhận đối tác &amp; kết quả kiểm nghiệm gạo →</a></dd></div>

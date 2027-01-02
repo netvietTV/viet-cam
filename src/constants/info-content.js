@@ -171,7 +171,7 @@ export const INFO_PAGES = {
     nav: 'Chứng nhận & đối tác',
     seoTitle: 'Giấy chứng nhận đối tác & kết quả kiểm nghiệm gạo | Việt Cam',
     description:
-      'Giấy chứng nhận đủ điều kiện buôn bán phân bón của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Bảo hiểm MIC Đông Sài Gòn, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
+      'Giấy chứng nhận đủ điều kiện buôn bán phân bón, giấy đăng ký văn phòng đại diện Cần Thơ của Việt Cam, giấy chứng nhận đối tác chiến lược với Bảo Minh Bến Nghé, Bảo hiểm MIC Đông Sài Gòn, Mitsubishi Ô tô Trường Chinh, phiếu kết quả kiểm nghiệm gạo tại CASE-SMQ và giấy chứng nhận an toàn thực phẩm của nhà máy đóng gói Công Thành Út Hạnh.',
     kicker: 'Minh bạch',
     lead: 'Giấy tờ được đăng nguyên bản để bạn tự kiểm tra: giấy phép của Việt Cam, đối tác bảo hiểm, đối tác chiến lược, phiếu kết quả kiểm nghiệm gạo và nhà máy đóng gói.',
     image: '/images/hero-3.jpg',
@@ -191,6 +191,15 @@ export const INFO_PAGES = {
             date: '2024-05-03',
             summary: 'Chứng nhận Việt Cam đủ điều kiện buôn bán phân bón. Mã số doanh nghiệp 0311243171. Thông tin cá nhân của người đại diện đã được che.',
             pages: ['vietcam-phanbon-1'],
+          },
+          {
+            id: 'van-phong-dai-dien-can-tho',
+            kind: 'Giấy chứng nhận đăng ký hoạt động văn phòng đại diện',
+            title: 'Văn phòng đại diện Việt Cam tại Cần Thơ',
+            issuer: 'Phòng Đăng ký kinh doanh, Sở Tài chính thành phố Cần Thơ · Mã số ' + BRAND.canThoCode,
+            date: '2026-12-28',
+            summary: 'Đăng ký lần đầu ngày 28/12/2026. Địa chỉ: ' + BRAND.canThoAddress + '. Thông tin cá nhân của người đứng đầu đã được che.',
+            pages: ['vietcam-vpdd-cantho-1'],
           },
         ],
       },
@@ -466,7 +475,7 @@ export const INFO_PAGES = {
     title: 'Liên hệ Việt Cam',
     nav: 'Liên hệ',
     seoTitle: 'Liên hệ Việt Cam — Hotline ' + BRAND.hotline + ', địa chỉ văn phòng',
-    description: 'Liên hệ Việt Cam: hotline ' + BRAND.hotline + ' (' + BRAND.workHours + '), email ' + BRAND.email + '. Văn phòng đại diện tại 34 Bạch Đằng 2, Tân Sơn Hòa, TP.HCM — bản đồ chỉ đường.',
+    description: 'Liên hệ Việt Cam: hotline ' + BRAND.hotline + ' (' + BRAND.workHours + '), email ' + BRAND.email + '. Văn phòng đại diện tại 34 Bạch Đằng 2, Tân Sơn Hòa, TP.HCM và tại Cần Thơ — bản đồ chỉ đường.',
     kicker: 'Liên hệ',
     lead: 'Hỗ trợ về đơn hàng, đổi trả, chương trình quyền lợi và hợp tác — Việt Cam phản hồi trong giờ làm việc.',
     image: '/images/hero-2.jpg',
@@ -478,6 +487,7 @@ export const INFO_PAGES = {
     places: [
       { label: BRAND.officeLabel, address: BRAND.address, mapQuery: 'Số 34 Bạch Đằng 2, Tân Sơn Hòa, Thành phố Hồ Chí Minh' },
       { label: BRAND.companyLabel, address: BRAND.companyAddress, mapQuery: 'Số 69 đường số 1, KDC City Land, Hạnh Thông, Thành phố Hồ Chí Minh', extra: 'Mã số thuế: ' + BRAND.taxId },
+      { label: BRAND.canThoLabel, address: BRAND.canThoAddress, mapQuery: 'Đường Lê Hồng Phong, Thới An Đông, Cần Thơ', extra: 'Mã số văn phòng: ' + BRAND.canThoCode + '. Bản đồ chỉ tới đường Lê Hồng Phong, vui lòng gọi hotline trước khi đến.' },
     ],
   },
 };
